@@ -212,6 +212,10 @@ const ContractScheduleScreen = lazyScreen(
   'ContractScheduleScreen',
 );
 const MenuScreen = lazyScreen(() => import('@/features/storefronts/screens'), 'MenuScreen');
+const CounterSaleScreen = lazyScreen(
+  () => import('@/features/storefronts/screens'),
+  'CounterSaleScreen',
+);
 const SalesSummaryScreen = lazyScreen(
   () => import('@/features/storefronts/screens'),
   'SalesSummaryScreen',
@@ -454,7 +458,7 @@ function NotFoundScreen() {
         Không tìm thấy trang.
       </p>
       <p className="max-w-[40ch] text-body-md text-muted">
-        Đường dẫn này không có ô nào. Có thể trang đã đổi chỗ hoặc gõ nhầm địa chỉ.
+        Không có trang nào ở địa chỉ này. Có thể trang đã được chuyển đi hoặc địa chỉ bị gõ nhầm.
       </p>
       <Link
         to={home}
@@ -644,6 +648,7 @@ export function AppRouter() {
           <Route path="store/food-safety/:id/edit" element={<FoodSafetyApplyScreen />} />
           <Route path="store/orders" element={<VendorOrdersScreen />} />
           <Route path="store/sales" element={<SalesSummaryScreen />} />
+          <Route path="store/counter" element={<CounterSaleScreen />} />
           <Route path="orders" element={<VendorOrdersScreen />} />
           <Route path="orders/sales-summary" element={<SalesSummaryScreen />} />
           <Route path="orders/scan" element={<VendorPickupScanScreen />} />
@@ -652,7 +657,7 @@ export function AppRouter() {
 
         <Route
           path="/ward"
-          element={<RoleShell role="WARD_AUTHORITY" roleLabel="Cán bộ Phường" items={WARD_TABS} />}
+          element={<RoleShell role="WARD_AUTHORITY" roleLabel="Cán bộ phường" items={WARD_TABS} />}
         >
           <Route path="dashboard" element={<WardDashboardScreen />} />
           <Route path="reports" element={<CollectionReportScreen />} />

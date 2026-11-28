@@ -36,6 +36,11 @@ export type WardSlot = {
   versionToken: string;
   /** Photos in order; the first is the cover. */
   imageUrls: string[];
+  /**
+   * Compass bearing (0 = north, clockwise, 0 to under 180) of the slot's length side, the side
+   * along the street. null/absent: not set, the map lays it along its zone's street.
+   */
+  bearingDegrees?: number | null;
 };
 
 export type StreetFeatureType =
@@ -330,7 +335,11 @@ export const wardConfigApi = {
     input: SlotPlacementInput &
       SlotFacilities &
       SlotPhotos &
-      WarningAcknowledgement & { slotCode: string },
+      WarningAcknowledgement & {
+        slotCode: string;
+        /** Omit (or null) to keep the slot's bearing. */
+        bearingDegrees?: number | null;
+      },
   ) =>
     apiPut<SlotMutationResult>(`/ward/slot-grid/${slot.slotId}`, {
       ...input,
@@ -421,11 +430,11 @@ export const slotStatusLabels: Record<WardSlot['status'], string> = {
 };
 
 export const businessCategoryLabels: Record<string, string> = {
-  FOOD_BEVERAGE: 'Ăn uống',
+  FOOD_BEVERAGE: 'Ẩm thực & Đồ uống',
   RETAIL: 'Bán lẻ',
   SERVICES: 'Dịch vụ',
-  CRAFTS: 'Thủ công',
-  GENERAL: 'Tổng hợp',
+  CRAFTS: 'Thủ công & Lưu niệm',
+  GENERAL: 'Đa ngành',
 };
 
 /** Haversine distance in metres; same formula as the backend's GeoMath.DistanceMeters. */
