@@ -9,7 +9,8 @@
  */
 import { clearOfflinePermits } from '@/core/pwa/permit-offline-store';
 
-const STORAGE_KEY = 'streetbiz-tokens';
+export const TOKENS_STORAGE_KEY = 'streetbiz-tokens';
+const STORAGE_KEY = TOKENS_STORAGE_KEY;
 
 export type AuthTokens = {
   accessToken: string;
@@ -50,6 +51,11 @@ export function clearTokens(): void {
   } catch {
     // Nothing to do — the in-memory copy is already cleared.
   }
+}
+
+/** Another tab changed the stored tokens: read them again on next use instead of this tab's copy. */
+export function forgetCachedTokens(): void {
+  cached = undefined;
 }
 
 export function getAccessToken(): string | null {

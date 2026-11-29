@@ -176,7 +176,7 @@ export function WardGate({ children }: { children: ReactNode }) {
           className="shrink-0 text-tertiary"
         />
         <span className="min-w-0 truncate text-body-md font-semibold text-text">
-          {profile.data?.name} · Phường #{profile.data?.wardId}
+          {profile.data?.name} · {profile.data?.wardName ?? `Phường #${profile.data?.wardId}`}
         </span>
         <span className="hidden shrink-0 text-body-sm text-muted sm:inline">
           Tài khoản cán bộ đã xác minh
