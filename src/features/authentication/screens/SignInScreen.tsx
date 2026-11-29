@@ -33,6 +33,11 @@ export function SignInScreen() {
   const switchRoleDemo = useAuthStore((s) => s.switchRoleDemo);
   const sessionExpired = useAuthStore((s) => s.sessionExpired);
   const clearSessionExpired = useAuthStore((s) => s.clearSessionExpired);
+  // Someone is already signed in on this browser (another tab, or a bookmark to this page): say
+  // who, instead of a blank form that would silently replace that account in every open tab.
+  const current = useAuthStore((s) => s.user);
+  const signOut = useAuthStore((s) => s.signOut);
+  const [leaving, setLeaving] = useState(false);
 
   // Set by VerifyPhoneScreen after a successful registration, so the new user is
   // told why they are here and does not have to retype the number.
@@ -116,6 +121,42 @@ export function SignInScreen() {
       {registered ? (
         <AuthNotice role="status" tone="success" popIcon>
           Tạo tài khoản thành công. Vui lòng đăng nhập bằng mật khẩu bạn vừa đặt.
+        </AuthNotice>
+      ) : null}
+
+      {current ? (
+        <AuthNotice
+          role="status"
+          tone="safe"
+          icon="account-circle-outline"
+          action={
+            <div className="flex flex-wrap gap-xs">
+              <Button
+                label={`Vào trang ${ROLE_LABELS[current.role_code].toLowerCase()}`}
+                size="sm"
+                fullWidth={false}
+                onPress={() => navigate(ROLE_HOME_ROUTE[current.role_code], { replace: true })}
+              />
+              <Button
+                label="Đăng xuất để đổi tài khoản"
+                variant="outline"
+                size="sm"
+                fullWidth={false}
+                loading={leaving}
+                onPress={async () => {
+                  setLeaving(true);
+                  try {
+                    await signOut();
+                  } finally {
+                    setLeaving(false);
+                  }
+                }}
+              />
+            </div>
+          }
+        >
+          Trình duyệt này đang đăng nhập là {current.fullName} ({ROLE_LABELS[current.role_code]}).
+          Đăng nhập tài khoản khác sẽ đổi tài khoản ở mọi tab đang mở.
         </AuthNotice>
       ) : null}
 

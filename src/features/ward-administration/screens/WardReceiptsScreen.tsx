@@ -159,7 +159,7 @@ function WardReceiptsContent() {
             <TextField
               value={query}
               onChangeText={setQuery}
-              placeholder="Tìm theo hộ, ô, số hoá đơn hoặc mã giao dịch"
+              placeholder="Tìm hộ, ô, số hoá đơn, mã GD"
             />
           </div>
         </div>
