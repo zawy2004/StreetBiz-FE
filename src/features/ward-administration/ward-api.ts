@@ -41,6 +41,8 @@ export type WardProfile = {
   name: string;
   /** Null unless this officer may sign a WARD-13 sanction decision (Chairman/Vice-Chairman, or a written delegate). */
   sanctionAuthorityTitle: string | null;
+  /** The ward's own name ("Phường Hải Châu 1"); absent from servers older than it. */
+  wardName?: string | null;
 };
 export type CasePage = { items: WardCase[]; page: number; hasMore: boolean };
 

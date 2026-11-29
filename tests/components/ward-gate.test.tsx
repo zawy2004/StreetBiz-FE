@@ -67,6 +67,21 @@ describe('ward gate', () => {
     expect(document.querySelector('input[type="password"]')).toBeNull();
   });
 
+  it('names the ward in the header when the server sends its name', async () => {
+    vi.spyOn(wardApi, 'me').mockResolvedValue({
+      userId: '1',
+      wardId: 10,
+      name: 'Nguyễn Thị Hồng Vân',
+      sanctionAuthorityTitle: null,
+      wardName: 'Phường Hải Châu 1',
+    });
+
+    mount();
+
+    expect(await screen.findByText('Nguyễn Thị Hồng Vân · Phường Hải Châu 1')).toBeInTheDocument();
+    expect(screen.queryByText(/Phường #10/)).not.toBeInTheDocument();
+  });
+
   it('explains a missing ward assignment and offers no retry', async () => {
     // WardActorResolver answers 403 when the account is not an ACTIVE ward
     // officer with a ward assigned -- nothing the user can fix from here.

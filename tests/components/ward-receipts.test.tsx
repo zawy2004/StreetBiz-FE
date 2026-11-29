@@ -156,9 +156,9 @@ describe('Ward receipt history', () => {
     expect(within(screen.getByRole('region', { name: 'Tổng thu' })).getByText('Đã thu (theo bộ lọc)')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /Mọi hình thức/ }));
-    fireEvent.change(screen.getByPlaceholderText(/Tìm theo hộ/), { target: { value: 'pham thi 14001' } });
+    fireEvent.change(screen.getByPlaceholderText(/Tìm hộ, ô/), { target: { value: 'pham thi 14001' } });
     expect(screen.queryByText('Hoàng Văn Tám')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/Tìm theo hộ/), { target: { value: 'không có ai' } });
+    fireEvent.change(screen.getByPlaceholderText(/Tìm hộ, ô/), { target: { value: 'không có ai' } });
     expect(screen.getByText('Không có khoản thu nào khớp bộ lọc')).toBeInTheDocument();
   });
 
