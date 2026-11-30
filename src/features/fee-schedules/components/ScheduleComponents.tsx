@@ -24,6 +24,18 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
   );
 }
 
+/**
+ * An instalment's status. The shared label for PENDING is "Chờ duyệt", which is right for an
+ * application but wrong for a fee: nobody approves it, the vendor still has to pay it.
+ */
+export function FeeItemStatusChip({ status }: { status: string }) {
+  return status === 'PENDING' ? (
+    <StatusChip label="Chưa nộp" tone="pending" />
+  ) : (
+    <StatusChip code={status} />
+  );
+}
+
 export function DueBadge({ item }: { item: Parameters<typeof dueBadge>[0] }) {
   const badge = dueBadge(item);
   return <StatusChip label={badge.label} tone={badge.tone} />;

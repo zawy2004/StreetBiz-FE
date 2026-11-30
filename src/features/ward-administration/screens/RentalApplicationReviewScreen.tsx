@@ -6,6 +6,7 @@ import { TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { ErrorState, showToast } from '@/components/feedback';
+import { ApiError } from '@/core/api/problem';
 import { isLiveApi } from '@/core/config/env';
 import { useMediaQuery } from '@/hooks/useBreakpoint';
 import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
@@ -19,6 +20,7 @@ import {
   RecordedDecision,
 } from '../components/review/Primitives';
 import {
+  DecisionClosedNote,
   DecisionDeskCard,
   FeeReceipt,
   IssuanceStrip,
@@ -116,6 +118,9 @@ export function RentalApplicationReviewScreen() {
   const ownerName = liveDetail ? null : (mockVendor?.owner_name ?? 'Đại diện hộ kinh doanh');
   const vendorPhone = liveDetail?.vendorPhone ?? mockVendor?.phone ?? '';
   const status = liveDetail?.status ?? mockApplication?.application_status ?? 'PENDING';
+  // Only an open application can be decided (the server refuses the rest): an approved one
+  // already has its contract and permit, so "Từ chối" there would contradict them.
+  const decidable = status === 'PENDING' || status === 'UNDER_REVIEW';
   const slotCode = liveDetail?.slotCode ?? mockSlot?.slot_code ?? '';
   const slotStreet = liveDetail?.slotStreet ?? mockSlot?.street ?? '';
   const mockSizeM2 = mockSlot?.size_m2 ?? 3;
@@ -174,6 +179,8 @@ export function RentalApplicationReviewScreen() {
         return;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Lỗi xử lý hồ sơ cấp phép');
+        // Decided elsewhere meanwhile: reload so the stale buttons give way to the outcome.
+        if (err instanceof ApiError && err.status === 409) live.retry();
         return;
       }
     }
@@ -249,7 +256,7 @@ export function RentalApplicationReviewScreen() {
     <Screen
       width="wide"
       footer={
-        wide ? undefined : (
+        wide || !decidable ? undefined : (
           <StickyActions>
             <div className="flex-1">
               <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
@@ -394,37 +401,44 @@ export function RentalApplicationReviewScreen() {
             <LegalBasisLink anchor="duyet-ho-so" />
           </div>
 
-          {wide ? null : noteField}
+          {wide || !decidable ? null : noteField}
+          {!wide && !decidable ? <DecisionClosedNote status={status} /> : null}
         </div>
 
         {wide ? (
           <div className="flex flex-col gap-md pb-[88px] xl:sticky xl:top-md">
             {receipt}
             <DecisionDeskCard title="Quyết định cấp phép">
-              {noteField}
-              <div className="flex flex-col gap-sm">
-                <Button
-                  label="Duyệt & Cấp phép số"
-                  variant="approve"
-                  icon={approveIcon}
-                  disabled={!canApprove}
-                  onPress={() => act('APPROVE')}
-                />
-                {!canApprove ? (
-                  <p className="flex items-start gap-xs text-body-sm text-muted">
-                    <Icon
-                      name="lock-outline"
-                      size={15}
-                      color="currentColor"
-                      className="mt-0.5 shrink-0"
+              {decidable ? (
+                <>
+                  {noteField}
+                  <div className="flex flex-col gap-sm">
+                    <Button
+                      label="Duyệt & Cấp phép số"
+                      variant="approve"
+                      icon={approveIcon}
+                      disabled={!canApprove}
+                      onPress={() => act('APPROVE')}
                     />
-                    Chưa đủ điều kiện cấp phép
-                  </p>
-                ) : null}
-                <div className="pt-xs">
-                  <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
-                </div>
-              </div>
+                    {!canApprove ? (
+                      <p className="flex items-start gap-xs text-body-sm text-muted">
+                        <Icon
+                          name="lock-outline"
+                          size={15}
+                          color="currentColor"
+                          className="mt-0.5 shrink-0"
+                        />
+                        Chưa đủ điều kiện cấp phép
+                      </p>
+                    ) : null}
+                    <div className="pt-xs">
+                      <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <DecisionClosedNote status={status} />
+              )}
             </DecisionDeskCard>
           </div>
         ) : null}

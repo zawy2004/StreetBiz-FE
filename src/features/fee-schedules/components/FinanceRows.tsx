@@ -5,6 +5,7 @@ import { StatusChip } from '@/components/status';
 import type { FeeItemDto, InvoiceDto, PenaltyListDto } from '@/core/api';
 import { invoiceKindLine, type Urgency } from '../finance-view';
 import { INK, RULE } from './finance-styles';
+import { FeeItemStatusChip } from './ScheduleComponents';
 
 type ShellProps = {
   onPress?: () => void;
@@ -85,7 +86,7 @@ export function FeeRow({
             <span className={`font-bold ${INK[urgency.tone]}`}> · {urgency.text}</span>
           ) : null}
         </span>
-        <StatusChip code={fee.itemStatus} />
+        <FeeItemStatusChip status={fee.itemStatus} />
       </span>
     </RowShell>
   );
