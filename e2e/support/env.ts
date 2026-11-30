@@ -1,0 +1,29 @@
+/** Where the E2E stack runs. Defaults match e2e/README.md and the CI workflow. */
+export const E2E = {
+  /** The web app Playwright starts (a port of its own, so a normal `npm run dev` can keep 5173). */
+  webUrl: process.env.E2E_WEB_URL ?? 'http://localhost:4174',
+  /** StreetBiz-BE origin, without /api. */
+  apiUrl: process.env.E2E_API_URL ?? 'http://localhost:5123',
+  /**
+   * The API's console output. With Sms__Provider=Logging the API writes each OTP there
+   * instead of sending an SMS ("[DEV-SMS] To 09...: ... 123456"); sign-up reads it back.
+   */
+  apiLog: process.env.E2E_API_LOG ?? 'e2e-api.log',
+  /** Every demo account in db/StreetBiz_Demo_Seed.sql uses this password. */
+  demoPassword: 'Password123!',
+} as const;
+
+/** Demo accounts from db/StreetBiz_Demo_Seed.sql (StreetBiz-BE docs/database.md). */
+export const ACCOUNTS = {
+  /** WARD_AUTHORITY of ward 10 Hải Châu. */
+  wardHaiChau: '0983000001',
+  /** VENDOR with storefront 1 "Bánh mì & Xôi Cô Lan" on slot NVL-01, ward 10. */
+  vendorCoLan: '0905000101',
+  /** CUSTOMER in ward 10. */
+  customer: '0905000201',
+} as const;
+
+export const WARD_HAI_CHAU = { id: 10, name: 'Phường Hải Châu' } as const;
+
+/** Storefront 1 stands on slot NVL-01 (16.060932, 108.21776); a customer 30 m away may order. */
+export const NEAR_STOREFRONT_1 = { latitude: 16.0611, longitude: 108.2179, accuracy: 25 } as const;
