@@ -18,3 +18,10 @@ yarn-error.*
 *.orig.*
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Playwright (e2e/)
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+e2e-api.log

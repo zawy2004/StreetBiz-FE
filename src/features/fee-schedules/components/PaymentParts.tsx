@@ -5,6 +5,7 @@ import { StatusChip } from '@/components/status';
 import type { PayeeDto, PaymentProvider } from '@/core/api';
 import { feeUrgency } from '../finance-view';
 import { TearLine, WalletChannelLine } from './FinanceParts';
+import { FeeItemStatusChip } from './ScheduleComponents';
 import {
   EASE_OUT,
   INK,
@@ -182,7 +183,7 @@ export function FeeSlip({ periodLabel, amount, dueDate, slotCode, status, payeeN
             {slotCode ? <KerbTag code={slotCode} /> : null}
             {status ? (
               <span className="ml-auto">
-                <StatusChip code={status} />
+                <FeeItemStatusChip status={status} />
               </span>
             ) : null}
           </div>
