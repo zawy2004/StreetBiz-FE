@@ -17,6 +17,7 @@ import {
   SignOutZone,
   ThemePreviewPicker,
 } from '../components/AccountParts';
+import { EmailNotificationsCard } from '../components/EmailNotificationsCard';
 import { ProfilePhotoActions } from '../components/ProfilePhotoActions';
 import '../account.css';
 
@@ -107,6 +108,13 @@ export function AccountScreen() {
               />
             </div>
           </section>
+
+          {isLiveApi ? (
+            <section aria-labelledby="account-email" className="flex flex-col gap-sm">
+              <SectionTitle id="account-email">Email thông báo</SectionTitle>
+              <EmailNotificationsCard />
+            </section>
+          ) : null}
 
           {user.role_code === 'CUSTOMER' ? (
             <section aria-labelledby="account-reports" className="flex flex-col gap-sm">

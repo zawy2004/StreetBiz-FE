@@ -44,6 +44,7 @@ const ICON_MAP: Record<string, Glyph> = {
   'close-circle-outline': g(Pi.PiXCircle, Pi.PiXCircleFill),
   close: g(Pi.PiX, Pi.PiXBold),
   'bell-outline': g(Pi.PiBell, Pi.PiBellFill, Pi.PiBellDuotone),
+  'email-outline': g(Pi.PiEnvelopeSimple, Pi.PiEnvelopeSimpleFill, Pi.PiEnvelopeSimpleDuotone),
   'bell-ring': g(Pi.PiBellRinging, Pi.PiBellRingingFill),
   'dots-horizontal': g(Pi.PiDotsThree, Pi.PiDotsThreeBold),
   'check-all': g(Pi.PiChecks, Pi.PiChecksBold),
