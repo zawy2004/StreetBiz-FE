@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/common';
+import { isDisposedEvidence } from '@/core/security/disposed-evidence';
+import { DisposedEvidence } from '@/features/business-registrations/components/DisposedEvidence';
 import { evidenceLabels, wardApi, type WardDocument } from '../ward-api';
 
 /**
@@ -23,6 +25,21 @@ export function CaseDocuments({ documents }: { documents: WardDocument[] }) {
 }
 
 function DocumentRow({ document }: { document: WardDocument }) {
+  if (!isDisposedEvidence(document.fileUrl)) return <StoredDocumentRow document={document} />;
+  const label = evidenceLabels[document.evidenceType] ?? document.evidenceType;
+  return (
+    <li className="flex min-w-0 flex-col gap-1.5">
+      <div className="relative flex aspect-[4/3] w-full overflow-hidden rounded-[14px] ring-1 ring-border">
+        <DisposedEvidence />
+      </div>
+      <p className="truncate text-body-sm font-medium text-text" title={label}>
+        {label}
+      </p>
+    </li>
+  );
+}
+
+function StoredDocumentRow({ document }: { document: WardDocument }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Display only: the blob loaded but the browser could not draw it.

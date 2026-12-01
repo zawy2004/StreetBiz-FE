@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Button, Icon, Money } from '@/components/common';
+import { Button, CopyButton, Icon, Money } from '@/components/common';
 import { ConfirmDialog, ErrorState, showToast } from '@/components/feedback';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { StatusChip } from '@/components/status';
@@ -182,8 +182,9 @@ function LiveOrderDetailScreen() {
           ) : null}
           <div className="order-3 lg:order-none">
             <OrderReceipt order={data} attached={collectable}>
-              <p className="font-sign text-[15px] font-semibold tracking-[0.02em] text-text [font-stretch:80%]">
+              <p className="flex items-center gap-2xs font-sign text-[15px] font-semibold tracking-[0.02em] text-text [font-stretch:80%]">
                 #{data.orderCode}
+                <CopyButton value={data.orderCode} what="mã đơn" size="sm" />
               </p>
               <OrderItemsList items={data.items} />
               <div className="relative">
