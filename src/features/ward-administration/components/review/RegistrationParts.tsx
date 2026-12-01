@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { Icon } from '@/components/common';
 import { VERDICT_TONES } from '@/components/illustrations';
+import { isDisposedEvidence } from '@/core/security/disposed-evidence';
+import { DisposedEvidence } from '@/features/business-registrations/components/DisposedEvidence';
 import { evidenceLabel, type WardEvidence, type WardKycCheck } from '../../ward-api';
 import { useGrowOnMount } from './helpers';
 import { safeWebUrl } from '@/core/security/safe-url';
@@ -297,7 +299,11 @@ function EvidenceTile({ ev }: { ev: WardEvidence }) {
     'flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[14px] bg-sunken ring-1 ring-border sm:w-[240px]';
   return (
     <li className="flex min-w-0 flex-col gap-1.5 sm:w-[240px]">
-      {fileHref ? (
+      {isDisposedEvidence(ev.fileUrl) ? (
+        <div className={frame}>
+          <DisposedEvidence />
+        </div>
+      ) : fileHref ? (
         <a href={fileHref} target="_blank" rel="noopener noreferrer" className={`group ${frame}`}>
           {broken ? (
             <span className="flex flex-col items-center gap-1 px-sm text-center text-body-sm text-muted">

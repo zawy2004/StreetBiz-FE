@@ -1,4 +1,4 @@
-import { Button, Icon, type IconName } from '@/components/common';
+import { Button, CopyButton, Icon, type IconName } from '@/components/common';
 import { VERDICT_TONES } from '@/components/illustrations';
 import type { FinanceReturnState } from '../useFinancePaymentReturn';
 
@@ -78,11 +78,12 @@ export function ReturnCheckTrack({ state, onRetry }: Props) {
               <p className="mt-2xs text-body-md">
                 Nếu bạn đã thanh toán, bấm kiểm tra lại sau vài giây.
               </p>
-              <p className="mt-2xs text-body-sm">
-                Mã giao dịch{' '}
+              <p className="mt-2xs flex flex-wrap items-center gap-x-2xs text-body-sm">
+                Mã giao dịch
                 <span className="font-sign font-bold tracking-[0.02em] tabular-nums">
                   SB-T{state.transactionId}
                 </span>
+                <CopyButton value={`SB-T${state.transactionId}`} what="mã giao dịch" size="sm" />
               </p>
             </div>
             <div className="w-full shrink-0 md:w-auto">

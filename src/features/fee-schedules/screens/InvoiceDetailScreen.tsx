@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { Button, formatVnd, KerbTag } from '@/components/common';
+import { Button, CopyButton, formatVnd, KerbTag } from '@/components/common';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { ErrorState, showToast } from '@/components/feedback';
@@ -94,12 +94,15 @@ export function InvoiceDetailScreen() {
               <span className="font-sign text-[15px] font-bold text-text">StreetBiz</span>
               <span className="text-[13px] text-muted">Hoá đơn</span>
             </p>
-            <h2
-              id={numberId}
-              className="mt-1 break-all font-sign text-[20px] font-semibold leading-7 tracking-[0.02em] tabular-nums text-text"
-            >
-              {invoice.invoiceNumber}
-            </h2>
+            <div className="mt-1 flex items-start gap-2xs">
+              <h2
+                id={numberId}
+                className="min-w-0 break-all font-sign text-[20px] font-semibold leading-7 tracking-[0.02em] tabular-nums text-text"
+              >
+                {invoice.invoiceNumber}
+              </h2>
+              <CopyButton value={invoice.invoiceNumber} what="số hoá đơn" size="sm" />
+            </div>
           </header>
 
           <div className="relative py-lg text-center">
@@ -146,7 +149,10 @@ export function InvoiceDetailScreen() {
             {provider ? <ReceiptRow label="Thanh toán qua">{provider}</ReceiptRow> : null}
             {invoice.providerReference ? (
               <ReceiptRow label="Mã giao dịch">
-                <span className="break-all">{invoice.providerReference}</span>
+                <span className="inline-flex items-center gap-2xs">
+                  <span className="break-all">{invoice.providerReference}</span>
+                  <CopyButton value={invoice.providerReference} what="mã giao dịch" size="sm" />
+                </span>
               </ReceiptRow>
             ) : null}
             {invoice.paidAt ? (
