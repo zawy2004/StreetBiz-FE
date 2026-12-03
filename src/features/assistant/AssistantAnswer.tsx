@@ -269,7 +269,10 @@ export function MessageBubble({
             className={`sb-cards${otherCards.length >= 3 && !expandedCards ? ' is-carousel' : ''}`}
           >
             {(expandedCards ? otherCards : otherCards.slice(0, 4)).map((card, i) => (
-              <div className="sb-card" key={`${card.title}-${i}`}>
+              <div
+                className={card.actionId?.startsWith('vendor.available_slots:') ? 'sb-card sb-slot-suggestion' : 'sb-card'}
+                key={`${card.title}-${i}`}
+              >
                 {card.imageUrl && PUBLIC_UPLOAD.test(card.imageUrl) && (
                   <img
                     src={apiAssetUrl(card.imageUrl)}

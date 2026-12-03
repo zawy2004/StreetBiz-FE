@@ -3002,3 +3002,13 @@
     background: none;
   }
 }
+.sb-slot-suggestion {
+  position: relative;
+}
+
+.sb-slot-suggestion .sb-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
