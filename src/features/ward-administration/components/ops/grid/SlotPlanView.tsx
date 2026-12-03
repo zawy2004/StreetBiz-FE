@@ -1,0 +1,966 @@
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+
+import { Button, Icon } from '@/components/common';
+import { ConfirmDialog, LoadingState, showToast } from '@/components/feedback';
+import type { MapFocus, MapPoint } from '../../SlotGridMap';
+import {
+  errorMessage,
+  featureTypeLabels,
+  wardConfigApi,
+  type StreetFeatureType,
+  type WardSlot,
+  type WardStreetFeature,
+  type WardZone,
+  type ZoneStreetAxis,
+} from '../../../ward-config-api';
+import { FeaturePanel } from './FeaturePanel';
+import { GridWorkbench, MapLoading } from './GridWorkbench';
+import { NewSlotForm } from './NewSlotForm';
+import { hasBlock } from './placement';
+import { SlotPanel } from './SlotPanel';
+import {
+  axisFrame,
+  axisFromPins,
+  featureCross,
+  sideOf,
+  slotCross,
+  suggestAxis,
+  type Side,
+} from './street-axis';
+import {
+  DesignerDnd,
+  DesignerPalette,
+  MapDropZone,
+  StreetDesigner,
+  type DesignerDraft,
+  type DragPayload,
+  type DropTarget,
+} from './StreetDesigner';
+import {
+  firstFreeBay,
+  layoutOnAxis,
+  nearestBay,
+  planRow,
+  SLOT_TEMPLATES,
+  type SlotTemplate,
+} from './street-plan-model';
+
+const SlotGridMap = lazy(() =>
+  import('../../SlotGridMap').then((m) => ({ default: m.SlotGridMap })),
+);
+
+/** What a tap on the small map adds, and what "+" cells add: the last thing picked on the tray. */
+type Tool = { kind: 'slot'; template: SlotTemplate } | { kind: 'feature'; type: StreetFeatureType };
+
+type Action =
+  | { kind: 'slot'; point: MapPoint; template: SlotTemplate }
+  | { kind: 'feature'; point: MapPoint; type: StreetFeatureType }
+  | { kind: 'edit-feature'; feature: WardStreetFeature; point: MapPoint | null };
+
+const FEATURE_ALONG_METERS = 1.2;
+
+/** Bring the side column's form into view: on a laptop it sits below the fold. */
+function scrollToForm() {
+  requestAnimationFrame(() =>
+    document
+      .getElementById('grid-inspector')
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
+  );
+}
+
+/**
+ * WARD-01, the plan view: one zone's street drawn from above, to scale, with the small map
+ * under it. Both read the same coordinates, so a slot dotted on the map shows on the plan and
+ * a slot added on the plan shows on the map. Saving still goes through the slot-grid and
+ * street-feature endpoints (placement checks included); the plan only turns "dãy A, 12 m" into
+ * a coordinate along the zone's street axis.
+ */
+export function SlotPlanView({
+  zones,
+  zoneId,
+  slots,
+  features,
+  onRefresh,
+}: {
+  zones: WardZone[];
+  zoneId: number | null;
+  slots: WardSlot[];
+  features: WardStreetFeature[];
+  onRefresh: () => void;
+}) {
+  const zone = zones.find((z) => z.zoneId === zoneId);
+  const zoneSlots = useMemo(() => slots.filter((s) => s.zoneId === zoneId), [slots, zoneId]);
+  const zoneFeatures = useMemo(
+    () => features.filter((f) => f.zoneId === zoneId),
+    [features, zoneId],
+  );
+  const suggested = useMemo(() => suggestAxis(zoneSlots), [zoneSlots]);
+  const saved = zone?.streetAxis ?? null;
+
+  // null = not redrawing the axis; otherwise the start/end taps made so far.
+  const [axisPins, setAxisPins] = useState<MapPoint[] | null>(null);
+  const [tool, setTool] = useState<Tool>({ kind: 'slot', template: SLOT_TEMPLATES[0]! });
+  const [action, setAction] = useState<Action | null>(null);
+  const [selected, setSelected] = useState<WardSlot | null>(null);
+  const [movePoint, setMovePoint] = useState<MapPoint | null>(null);
+  // Bumped on every new action, so its form starts over with what was dropped.
+  const [actionKey, setActionKey] = useState(0);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
+  // What is being saved right now, drawn on the plan until the server answers.
+  const [pending, setPending] = useState<DesignerDraft | null>(null);
+  const unprojectRef = useRef<((x: number, y: number) => MapPoint | null) | null>(null);
+  const lastClickRef = useRef<{ point: MapPoint; at: number } | null>(null);
+  const [toDelete, setToDelete] = useState<
+    | { kind: 'slot'; slot: WardSlot }
+    | { kind: 'feature'; feature: WardStreetFeature }
+    | { kind: 'all' }
+    | null
+  >(null);
+  const [clearing, setClearing] = useState(false);
+
+  const picking = axisPins !== null || (!saved && !suggested);
+  // Two taps on (nearly) the same spot are not a street: wait for a real second end.
+  const pickedAxis =
+    axisPins &&
+    axisPins.length === 2 &&
+    axisFrame(axisFromPins(axisPins[0]!, axisPins[1]!)).lengthMeters >= 1
+      ? axisFromPins(axisPins[0]!, axisPins[1]!)
+      : null;
+  const axis: ZoneStreetAxis | null = pickedAxis ?? saved ?? suggested;
+  const frame = useMemo(() => (axis ? axisFrame(axis) : null), [axis]);
+  const layout = useMemo(
+    () => (frame ? layoutOnAxis(frame, zoneSlots, zoneFeatures) : null),
+    [frame, zoneSlots, zoneFeatures],
+  );
+  const plannedA = zone?.plannedSlotsA ?? null;
+  const plannedB = zone?.plannedSlotsB ?? null;
+  const rows = useMemo(
+    () =>
+      frame && layout
+        ? {
+            A: planRow(layout, 'A', frame.lengthMeters, plannedA),
+            B: planRow(layout, 'B', frame.lengthMeters, plannedB),
+          }
+        : null,
+    [frame, layout, plannedA, plannedB],
+  );
+
+  const saveAxis = useMutation({
+    mutationFn: (next: ZoneStreetAxis) =>
+      wardConfigApi.setStreetAxis(zone!.zoneId, next, zone!.versionToken),
+    onSuccess: () => {
+      showToast('Đã lưu trục tuyến');
+      setAxisPins(null);
+      onRefresh();
+    },
+    onError: (error) => showToast(errorMessage(error)),
+  });
+
+  if (!zone) {
+    return (
+      <p className="flex items-center gap-sm rounded-[16px] bg-sunken p-md text-body-md text-text">
+        <Icon name="information-outline" size={20} color="currentColor" className="shrink-0" />
+        Chọn một khu vực ở trên để vẽ sơ đồ ô của tuyến đó.
+      </p>
+    );
+  }
+
+  const focusOn = (point: MapPoint) => setFocus((f) => ({ point, key: (f?.key ?? 0) + 1 }));
+  const clearWork = () => {
+    setAction(null);
+    setSelected(null);
+    setMovePoint(null);
+  };
+  const begin = (next: Action) => {
+    clearWork();
+    setAction(next);
+    setActionKey((k) => k + 1);
+    if (next.point) focusOn(next.point);
+  };
+  const openForm = (next: Action) => {
+    begin(next);
+    scrollToForm();
+  };
+
+  /*
+   * A drop, a "+" cell or a tray press saves at once: an item let go on the plan is placed.
+   * Only a spot the placement check has something to say about opens the form instead, so the
+   * officer reads the warning and confirms it there.
+   */
+  /*
+   * An axis read from the slots moves whenever a slot is added, moved or removed, and with it
+   * which side some slots fall on. So the first change to the street pins the axis the officer
+   * is looking at, and the plan stays put from then on.
+   */
+  const pinAxis = async (): Promise<string> => {
+    if (saved || pickedAxis || !axis) return zone.versionToken;
+    return (await wardConfigApi.setStreetAxis(zone.zoneId, axis, zone.versionToken)).versionToken;
+  };
+
+  const savePlanned = async (a: number | null, b: number | null) => {
+    try {
+      const token = await pinAxis();
+      await wardConfigApi.setPlannedSlots(zone.zoneId, a, b, token);
+      showToast('Đã lưu số vị trí mỗi dãy');
+      onRefresh();
+    } catch (error) {
+      showToast(errorMessage(error));
+    }
+  };
+
+  const run = async (draftNow: DesignerDraft, work: () => Promise<void>) => {
+    if (pending) {
+      showToast('Đang lưu mục trước, đợi một chút.');
+      return;
+    }
+    clearWork();
+    setPending(draftNow);
+    focusOn(draftNow.point);
+    try {
+      await pinAxis();
+      await work();
+    } catch (error) {
+      showToast(errorMessage(error));
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const placeSlot = (point: MapPoint, template: SlotTemplate) =>
+    run({ point, alongSizeMeters: template.alongMeters, label: 'Đang lưu' }, async () => {
+      const size = { widthMeters: template.depthMeters, lengthMeters: template.alongMeters };
+      const check = await wardConfigApi.checkPlacement({ zoneId: zone.zoneId, ...point, ...size });
+      if (check.issues.length > 0) {
+        showToast(
+          hasBlock(check.issues)
+            ? 'Không đặt được ô ở đây, xem lý do ở khung bên phải.'
+            : 'Vị trí có cảnh báo, xem và xác nhận ở khung bên phải.',
+        );
+        openForm({ kind: 'slot', point, template });
+        return;
+      }
+      const result = await wardConfigApi.createSlot({
+        zoneId: zone.zoneId,
+        ...point,
+        ...size,
+        slotCode: null,
+        hasPower: false,
+        hasWater: false,
+        hasTrashBin: false,
+        businessCategory: null,
+        imageUrls: [],
+        acknowledgeWarnings: false,
+        warningReason: null,
+      });
+      showToast(`Đã thêm ô ${result.slot.slotCode}`);
+      setSelected(result.slot);
+      onRefresh();
+    });
+
+  const placeFeature = (point: MapPoint, type: StreetFeatureType) =>
+    run({ point, alongSizeMeters: FEATURE_ALONG_METERS, label: '…' }, async () => {
+      const result = await wardConfigApi.createFeature({
+        zoneId: zone.zoneId,
+        featureType: type,
+        label: featureTypeLabels[type],
+        ...point,
+        blocksBusiness: true,
+        note: null,
+      });
+      const near = result.affectedSlots.length;
+      showToast(
+        near
+          ? `Đã thêm ${featureTypeLabels[type].toLowerCase()}. ${near} ô đang ở quá gần, xem lại các ô đó.`
+          : `Đã thêm ${featureTypeLabels[type].toLowerCase()}`,
+      );
+      onRefresh();
+    });
+
+  const moveSlot = (slot: WardSlot, point: MapPoint) => {
+    if (!slot.canEditGeometry) {
+      showToast(`Ô ${slot.slotCode} đang có người thuê hoặc chờ duyệt, không dời được.`);
+      return;
+    }
+    if (slot.widthMeters == null || slot.lengthMeters == null) {
+      // No recorded size to check the new spot with: let the officer enter it.
+      clearWork();
+      setSelected(slot);
+      setMovePoint(point);
+      scrollToForm();
+      return;
+    }
+    const size = { widthMeters: slot.widthMeters, lengthMeters: slot.lengthMeters };
+    return run({ point, alongSizeMeters: slot.lengthMeters, label: '…' }, async () => {
+      const check = await wardConfigApi.checkPlacement(
+        { zoneId: slot.zoneId, ...point, ...size },
+        slot.slotId,
+      );
+      if (check.issues.length > 0) {
+        showToast('Vị trí mới có cảnh báo, xem và xác nhận ở khung bên phải.');
+        setSelected(slot);
+        setMovePoint(point);
+        scrollToForm();
+        return;
+      }
+      const result = await wardConfigApi.updateSlot(slot, {
+        zoneId: slot.zoneId,
+        ...point,
+        ...size,
+        slotCode: slot.slotCode,
+        hasPower: slot.hasPower,
+        hasWater: slot.hasWater,
+        hasTrashBin: slot.hasTrashBin,
+        businessCategory: slot.businessCategory,
+        acknowledgeWarnings: false,
+        warningReason: null,
+      });
+      showToast(`Đã dời ô ${slot.slotCode}`);
+      setSelected(result.slot);
+      onRefresh();
+    });
+  };
+
+  const moveFeature = (feature: WardStreetFeature, point: MapPoint) =>
+    run({ point, alongSizeMeters: FEATURE_ALONG_METERS, label: '…' }, async () => {
+      const result = await wardConfigApi.updateFeature(feature, {
+        zoneId: feature.zoneId,
+        featureType: feature.featureType,
+        label: feature.label,
+        ...point,
+        blocksBusiness: feature.blocksBusiness,
+        note: feature.note,
+      });
+      const near = result.affectedSlots.length;
+      showToast(
+        near
+          ? `Đã dời ${feature.label}. ${near} ô đang ở quá gần, xem lại các ô đó.`
+          : `Đã dời ${feature.label}`,
+      );
+      onRefresh();
+    });
+
+  const addSlot = (side: Side, along: number, template: SlotTemplate) => {
+    if (!frame) return;
+    void placeSlot(frame.toPoint(along, slotCross(side, template.depthMeters)), template);
+  };
+  const addFeature = (side: Side, along: number, type: StreetFeatureType) => {
+    if (!frame) return;
+    void placeFeature(frame.toPoint(along, featureCross(side)), type);
+  };
+  // A tray item pressed instead of dragged goes where row A's "+" cell is.
+  const nextInRowA = () => {
+    const free = rows ? firstFreeBay(rows.A) : null;
+    return free?.centerMeters ?? (frame ? frame.lengthMeters : 1);
+  };
+
+  const askDeleteSlot = (slot: WardSlot) => {
+    if (!slot.canHardDelete) {
+      showToast(
+        `Ô ${slot.slotCode} đã có lịch sử (đơn, hợp đồng, vi phạm…) nên không xoá được; dùng Tạm ngưng ở khung bên phải.`,
+      );
+      return;
+    }
+    setToDelete({ kind: 'slot', slot });
+  };
+  // "Xoá tất cả": every slot that may be deleted and every feature of the zone. Slots with a
+  // history (applications, contracts, violations) stay, as the server would refuse them anyway.
+  const deletableSlots = zoneSlots.filter((s) => s.canHardDelete);
+  const keptSlots = zoneSlots.length - deletableSlots.length;
+  const clearAll = async () => {
+    setClearing(true);
+    let done = 0;
+    let failed = 0;
+    try {
+      await pinAxis();
+      for (const feature of zoneFeatures) {
+        try {
+          await wardConfigApi.deleteFeature(feature);
+          done++;
+        } catch {
+          failed++;
+        }
+      }
+      for (const s of deletableSlots) {
+        try {
+          await wardConfigApi.deleteSlot(s);
+          done++;
+        } catch {
+          failed++;
+        }
+      }
+      showToast(
+        `Đã xoá ${done} mục${failed ? `, ${failed} mục không xoá được` : ''}${
+          keptSlots ? `. Giữ lại ${keptSlots} ô đã có lịch sử (chỉ tạm ngưng được).` : '.'
+        }`,
+      );
+    } catch (error) {
+      showToast(errorMessage(error));
+    } finally {
+      setClearing(false);
+      clearWork();
+      onRefresh();
+    }
+  };
+
+  const confirmDelete = async () => {
+    const target = toDelete;
+    setToDelete(null);
+    if (!target) return;
+    if (target.kind === 'all') {
+      await clearAll();
+      return;
+    }
+    try {
+      await pinAxis();
+      if (target.kind === 'slot') {
+        await wardConfigApi.deleteSlot(target.slot);
+        showToast(`Đã xoá ô ${target.slot.slotCode}`);
+      } else {
+        await wardConfigApi.deleteFeature(target.feature);
+        showToast(`Đã xoá ${target.feature.label}`);
+      }
+      clearWork();
+      onRefresh();
+    } catch (error) {
+      showToast(errorMessage(error));
+    }
+  };
+
+  const onDrop = (payload: DragPayload, target: DropTarget) => {
+    if (!frame) return;
+    // On the plan the row decides how far from the kerb it stands; on the map, the exact spot.
+    const at = (cross: (side: Side) => number, snap = false): MapPoint | null => {
+      if (target.kind === 'map') return unprojectRef.current?.(target.x, target.y) ?? null;
+      // A slot let go on the plan takes the position nearest to where it was dropped.
+      const bay = snap && rows ? nearestBay(rows[target.side], target.alongMeters) : null;
+      return frame.toPoint(bay?.centerMeters ?? target.alongMeters, cross(target.side));
+    };
+    const slotAt = (depth: number) => at((side) => slotCross(side, depth), true);
+    const featureAt = () => at(featureCross, true);
+    let point: MapPoint | null;
+    switch (payload.kind) {
+      case 'new-slot':
+        setTool({ kind: 'slot', template: payload.template });
+        point = slotAt(payload.template.depthMeters);
+        if (point) void placeSlot(point, payload.template);
+        break;
+      case 'new-feature':
+        setTool({ kind: 'feature', type: payload.type });
+        point = featureAt();
+        if (point) void placeFeature(point, payload.type);
+        break;
+      case 'slot':
+        point = slotAt(payload.slot.widthMeters ?? 2);
+        if (point) void moveSlot(payload.slot, point);
+        break;
+      case 'feature':
+        point = featureAt();
+        if (point) void moveFeature(payload.feature, point);
+        break;
+    }
+  };
+
+  const onMapClick = (point: MapPoint) => {
+    // @goongmaps/goong-map-react fires onClick twice per tap (see SlotGridEditorScreen): drop
+    // the same-point repeat, or one tap would set both ends of the axis.
+    const last = lastClickRef.current;
+    const now = Date.now();
+    lastClickRef.current = { point, at: now };
+    if (
+      last &&
+      now - last.at < 300 &&
+      Math.abs(last.point.latitude - point.latitude) < 1e-5 &&
+      Math.abs(last.point.longitude - point.longitude) < 1e-5
+    ) {
+      return;
+    }
+    if (picking) {
+      setAxisPins((pins) => (!pins || pins.length >= 2 ? [point] : [...pins, point]));
+      return;
+    }
+    // A dot on the map is an item at exactly that spot; the plan places it by its coordinates.
+    if (selected?.canEditGeometry) {
+      setMovePoint(point);
+      scrollToForm();
+      return;
+    }
+    if (action?.kind === 'edit-feature') {
+      setAction({ ...action, point });
+      scrollToForm();
+      return;
+    }
+    // A tap may be a slip while panning, so it opens the form rather than saving at once.
+    openForm(
+      tool.kind === 'slot'
+        ? { kind: 'slot', point, template: tool.template }
+        : { kind: 'feature', point, type: tool.type },
+    );
+  };
+
+  const draft: DesignerDraft | null = pending
+    ? pending
+    : selected && movePoint
+      ? {
+          point: movePoint,
+          alongSizeMeters: selected.lengthMeters ?? 2,
+          label: '→ đây',
+        }
+      : action?.kind === 'slot'
+        ? { point: action.point, alongSizeMeters: action.template.alongMeters, label: 'Ô mới' }
+        : action?.kind === 'feature'
+          ? { point: action.point, alongSizeMeters: FEATURE_ALONG_METERS, label: 'Mới' }
+          : action?.kind === 'edit-feature' && action.point
+            ? { point: action.point, alongSizeMeters: FEATURE_ALONG_METERS, label: 'Dời' }
+            : null;
+
+  const mapPins: MapPoint[] = picking
+    ? (axisPins ?? [])
+    : action?.kind === 'edit-feature'
+      ? action.point
+        ? [action.point]
+        : []
+      : action
+        ? [action.point]
+        : movePoint && !selected
+          ? [movePoint]
+          : [];
+
+  const axisCard = (
+    <section className="flex flex-col gap-sm rounded-[20px] bg-card p-md shadow-card ring-1 ring-border">
+      <h2 className="flex items-center gap-xs text-label text-text">
+        <Icon name="ruler-square" size={20} color="currentColor" />
+        Trục tuyến
+      </h2>
+      {picking ? (
+        <>
+          <p className="text-body-md text-text">
+            Chạm bản đồ nhỏ tại <strong>đầu tuyến</strong> rồi tại <strong>cuối tuyến</strong>, theo
+            tim đường. Dãy A là bên trái khi đi từ đầu đến cuối tuyến.
+          </p>
+          <p className="font-tabular text-body-sm text-muted">
+            {axisPins?.length === 2
+              ? `Đã chọn 2 điểm · dài ${Math.round(frame?.lengthMeters ?? 0)} m`
+              : axisPins?.length === 1
+                ? 'Đã có điểm đầu, chạm điểm cuối.'
+                : 'Chưa chọn điểm nào.'}
+          </p>
+          <div className="flex flex-wrap gap-xs">
+            <Button
+              label="Lưu trục"
+              variant="approve"
+              fullWidth={false}
+              disabled={!pickedAxis}
+              loading={saveAxis.isPending}
+              onPress={() => pickedAxis && saveAxis.mutate(pickedAxis)}
+            />
+            {(saved || suggested) && (
+              <Button
+                label="Huỷ"
+                variant="ghost"
+                fullWidth={false}
+                onPress={() => setAxisPins(null)}
+              />
+            )}
+          </div>
+        </>
+      ) : saved ? (
+        <div className="flex flex-wrap items-center justify-between gap-xs">
+          <p className="text-body-md text-text">
+            Đã lưu · dài {Math.round(frame?.lengthMeters ?? 0)} m
+          </p>
+          <Button
+            label="Vẽ lại trục"
+            variant="ghost"
+            fullWidth={false}
+            onPress={() => {
+              clearWork();
+              setAxisPins([]);
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="text-body-md text-text">
+            Trục đang được suy ra từ vị trí các ô hiện có, và sẽ tự lưu ở lần thêm, dời hay xoá đầu
+            tiên để sơ đồ không xê dịch. Vẽ lại nếu chưa đúng tim đường.
+          </p>
+          <div className="flex flex-wrap gap-xs">
+            <Button
+              label="Lưu trục này"
+              variant="approve"
+              fullWidth={false}
+              loading={saveAxis.isPending}
+              onPress={() => suggested && saveAxis.mutate(suggested)}
+            />
+            <Button
+              label="Vẽ lại trục"
+              variant="ghost"
+              fullWidth={false}
+              onPress={() => {
+                clearWork();
+                setAxisPins([]);
+              }}
+            />
+          </div>
+        </>
+      )}
+    </section>
+  );
+
+  const work = (() => {
+    if (picking) return null;
+    if (selected) {
+      return (
+        <SlotPanel
+          key={`${selected.versionToken}-${actionKey}`}
+          slot={selected}
+          zones={zones}
+          newPosition={selected.canEditGeometry ? movePoint : null}
+          onClose={clearWork}
+          onChanged={(slot) => {
+            setSelected(slot);
+            setMovePoint(null);
+            onRefresh();
+          }}
+        />
+      );
+    }
+    if (action?.kind === 'slot') {
+      return (
+        <NewSlotForm
+          key={actionKey}
+          point={action.point}
+          zones={zones}
+          defaultZoneId={zone.zoneId}
+          defaultSize={{
+            widthMeters: action.template.depthMeters,
+            lengthMeters: action.template.alongMeters,
+          }}
+          onCreated={() => {
+            clearWork();
+            onRefresh();
+          }}
+        />
+      );
+    }
+    if (action) {
+      return (
+        <FeaturePanel
+          key={actionKey}
+          point={action.point}
+          zones={zones}
+          defaultZoneId={zone.zoneId}
+          features={zoneFeatures}
+          defaultType={action.kind === 'feature' ? action.type : undefined}
+          initialEditing={action.kind === 'edit-feature' ? action.feature : null}
+          onFocus={focusOn}
+          onClearPoint={() => setAction(null)}
+          onChanged={() => {
+            clearWork();
+            onRefresh();
+          }}
+        />
+      );
+    }
+    return (
+      <p className="flex items-start gap-xs rounded-[14px] bg-sunken px-sm py-xs text-body-sm text-text">
+        <Icon
+          name="information-outline"
+          size={18}
+          color="currentColor"
+          className="mt-0.5 shrink-0"
+        />
+        Bấm “+” hoặc kéo từ khay vào sơ đồ, bản đồ. Bấm một mục để sửa, × để xoá.
+      </p>
+    );
+  })();
+
+  return (
+    <DesignerDnd onDrop={onDrop}>
+      <GridWorkbench
+        palette={
+          <div className="flex flex-col gap-md">
+            {(picking || !saved) && axisCard}
+            {frame && !picking && rows && (
+              <PlannedSlotsCard
+                key={`${zone.zoneId}-${plannedA}-${plannedB}`}
+                plannedA={plannedA}
+                plannedB={plannedB}
+                filledA={rows.A.bays.filter((b) => b.item).length}
+                filledB={rows.B.bays.filter((b) => b.item).length}
+                lengthMeters={frame.lengthMeters}
+                onRedrawAxis={
+                  saved
+                    ? () => {
+                        clearWork();
+                        setAxisPins([]);
+                      }
+                    : undefined
+                }
+                onSave={savePlanned}
+              />
+            )}
+            {frame && !picking && (
+              <DesignerPalette
+                onAddSlot={(template) => {
+                  setTool({ kind: 'slot', template });
+                  addSlot('A', nextInRowA(), template);
+                }}
+                onAddFeature={(type) => {
+                  setTool({ kind: 'feature', type });
+                  addFeature('A', nextInRowA(), type);
+                }}
+              />
+            )}
+          </div>
+        }
+        map={
+          <div className="flex flex-col gap-md">
+            {frame && layout && (deletableSlots.length > 0 || zoneFeatures.length > 0) && (
+              <div className="-mb-xs flex justify-end">
+                <Button
+                  label="Xoá tất cả"
+                  variant="ghost"
+                  fullWidth={false}
+                  loading={clearing}
+                  disabled={!!pending}
+                  icon={<Icon name="trash-can-outline" size={18} color="currentColor" />}
+                  onPress={() => setToDelete({ kind: 'all' })}
+                />
+              </div>
+            )}
+            {frame &&
+              layout &&
+              deletableSlots.length === 0 &&
+              zoneFeatures.length === 0 &&
+              keptSlots > 0 && (
+                <p className="flex items-start gap-xs rounded-[14px] bg-sunken px-sm py-xs text-body-sm text-text">
+                  <Icon
+                    name="lock-outline"
+                    size={18}
+                    color="currentColor"
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>
+                    Còn {keptSlots} ô không xoá được vì đã có lịch sử thuê (đơn, hợp đồng, phí):{' '}
+                    {zoneSlots.map((s) => s.slotCode).join(', ')}. Muốn ngừng cho thuê, bấm vào ô
+                    rồi chọn Tạm ngưng.
+                  </span>
+                </p>
+              )}
+            {frame && layout ? (
+              <StreetDesigner
+                frame={frame}
+                layout={layout}
+                rows={rows!}
+                roadName={zone.zoneName}
+                selectedSlotId={selected?.slotId ?? null}
+                selectedFeatureId={
+                  action?.kind === 'edit-feature' ? action.feature.featureId : null
+                }
+                draft={draft}
+                onPlace={(side, along, choice) => {
+                  setTool(choice);
+                  if (choice.kind === 'slot') addSlot(side, along, choice.template);
+                  else addFeature(side, along, choice.type);
+                }}
+                onDeleteSlot={askDeleteSlot}
+                onDeleteFeature={(feature) => setToDelete({ kind: 'feature', feature })}
+                onSelectSlot={(slot) => {
+                  clearWork();
+                  setSelected(slot);
+                  focusOn(slot);
+                }}
+                onSelectFeature={(feature) => begin({ kind: 'edit-feature', feature, point: null })}
+              />
+            ) : (
+              <p className="flex items-center gap-sm rounded-[20px] bg-sunken p-lg text-body-md text-text">
+                <Icon name="ruler-square" size={22} color="currentColor" className="shrink-0" />
+                Khu này chưa có trục tuyến. Chạm 2 điểm trên bản đồ bên dưới để vẽ trục, sơ đồ sẽ
+                hiện ra ở đây.
+              </p>
+            )}
+            <MapDropZone>
+              <Suspense fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}>
+                <SlotGridMap
+                  slots={zoneSlots}
+                  features={zoneFeatures}
+                  selectedSlotId={selected?.slotId ?? null}
+                  pins={mapPins}
+                  candidates={[]}
+                  focus={focus}
+                  axisLine={frame ? [frame.start, frame.end] : null}
+                  unprojectRef={unprojectRef}
+                  draft={
+                    selected?.canEditGeometry
+                      ? { slotId: selected.slotId, position: movePoint, bearing: null }
+                      : null
+                  }
+                  onMoveSlot={
+                    selected?.canEditGeometry ? (_slot, point) => setMovePoint(point) : undefined
+                  }
+                  onMapClick={onMapClick}
+                  onSelectSlot={(slot) => {
+                    clearWork();
+                    setSelected(slot);
+                  }}
+                />
+              </Suspense>
+            </MapDropZone>
+            {frame && (
+              <p className="text-body-sm text-muted">
+                {layout
+                  ? `${layout.slots.length} ô, ${layout.features.length} chướng ngại vật trên sơ đồ`
+                  : ''}
+                {tool.kind === 'slot'
+                  ? ` · Chạm bản đồ để chấm ô ${tool.template.alongMeters} × ${tool.template.depthMeters} m`
+                  : ` · Chạm bản đồ để chấm ${featureTypeLabels[tool.type].toLowerCase()}`}
+                {sideHint(action?.point ? frame.locate(action.point).crossMeters : null)}
+              </p>
+            )}
+          </div>
+        }
+        inspector={work}
+      />
+      <ConfirmDialog
+        visible={!!toDelete}
+        title={
+          toDelete?.kind === 'all'
+            ? `Xoá tất cả trên sơ đồ ${zone.zoneName}?`
+            : toDelete?.kind === 'slot'
+              ? `Xoá ô ${toDelete.slot.slotCode}?`
+              : `Xoá ${toDelete?.kind === 'feature' ? toDelete.feature.label : ''}?`
+        }
+        description={
+          toDelete?.kind === 'all'
+            ? `Xoá ${deletableSlots.length} ô và ${zoneFeatures.length} chướng ngại vật. Không hoàn tác được.${
+                keptSlots
+                  ? ` ${keptSlots} ô đã có lịch sử (đơn, hợp đồng, vi phạm…) sẽ được giữ lại.`
+                  : ''
+              } Trục tuyến vẫn giữ để vẽ lại.`
+            : toDelete?.kind === 'slot'
+              ? 'Chỉ xoá ô vẽ nhầm, chưa từng phát sinh giao dịch.'
+              : 'Các ô gần vị trí này sẽ không còn bị cảnh báo va chạm với nó nữa.'
+        }
+        confirmLabel="Xoá"
+        confirmVariant="danger"
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setToDelete(null)}
+      />
+    </DesignerDnd>
+  );
+}
+
+/**
+ * How many slot positions each side of the street gets. The plan spreads them evenly along the
+ * street, so a slot removed between two others leaves a "+" where it was.
+ */
+function PlannedSlotsCard({
+  plannedA,
+  plannedB,
+  filledA,
+  filledB,
+  lengthMeters,
+  onRedrawAxis,
+  onSave,
+}: {
+  plannedA: number | null;
+  plannedB: number | null;
+  filledA: number;
+  filledB: number;
+  lengthMeters: number;
+  /** Shown once the axis is saved: the axis card is folded into this one then. */
+  onRedrawAxis?: () => void;
+  onSave: (a: number | null, b: number | null) => Promise<void>;
+}) {
+  const [a, setA] = useState(String(plannedA ?? Math.max(filledA, 1)));
+  const [b, setB] = useState(String(plannedB ?? Math.max(filledB, 1)));
+  const [saving, setSaving] = useState(false);
+  const parse = (text: string) => {
+    const n = Number(text.trim());
+    return Number.isInteger(n) && n >= 0 && n <= 200 ? n : null;
+  };
+  const na = parse(a);
+  const nb = parse(b);
+  const changed = na !== plannedA || nb !== plannedB;
+  const fmt = (m: number) => String(Math.round(m * 10) / 10).replace('.', ',');
+  const field = (
+    side: 'A' | 'B',
+    value: string,
+    set: (v: string) => void,
+    n: number | null,
+    filled: number,
+  ) => (
+    <label className="flex items-center gap-1.5">
+      <span className="text-body-sm font-semibold text-text">{side}</span>
+      <input
+        type="number"
+        aria-label={`Số vị trí dãy ${side.toLowerCase()}`}
+        inputMode="numeric"
+        min={0}
+        max={200}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        className={`h-9 w-[64px] rounded-[10px] bg-card px-2 font-tabular text-body-md text-text ring-1 ${
+          n == null || n < filled ? 'ring-error' : 'ring-border'
+        } focus:outline-none focus:ring-2 focus:ring-brand`}
+      />
+    </label>
+  );
+  // One short line per side: what is used, and how far apart the positions are.
+  const note = (side: 'A' | 'B', n: number | null, filled: number) =>
+    n == null
+      ? `${side}: từ 0 đến 200`
+      : n < filled
+        ? `${side}: đang dùng ${filled}, nhiều hơn ${n}`
+        : `${side}: dùng ${filled}/${n}${n ? ` · ${fmt(lengthMeters / n)} m/vị trí` : ''}`;
+  const tooFew = (na != null && na < filledA) || (nb != null && nb < filledB);
+  const save = async () => {
+    setSaving(true);
+    await onSave(na, nb);
+    setSaving(false);
+  };
+  return (
+    <section className="flex flex-col gap-xs rounded-[16px] bg-card p-sm shadow-card ring-1 ring-border">
+      <div className="flex items-center justify-between gap-xs">
+        <h2 className="flex items-center gap-1.5 text-body-sm font-semibold text-text">
+          <Icon name="ruler-square" size={16} color="currentColor" />
+          Tuyến {fmt(lengthMeters)} m · số vị trí mỗi dãy
+        </h2>
+        {onRedrawAxis && (
+          <button
+            type="button"
+            onClick={onRedrawAxis}
+            className="shrink-0 text-body-xs font-semibold text-primary hover:underline"
+          >
+            Vẽ lại trục
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-sm">
+        {field('A', a, setA, na, filledA)}
+        {field('B', b, setB, nb, filledB)}
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={na == null || nb == null || !changed || saving}
+          className="ml-auto h-9 rounded-[10px] bg-primary px-md text-body-sm font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {saving ? 'Đang lưu…' : 'Lưu'}
+        </button>
+      </div>
+      <p className={`text-body-xs ${tooFew ? 'text-error' : 'text-muted'}`}>
+        {note('A', na, filledA)} · {note('B', nb, filledB)}
+      </p>
+      {(plannedA == null || plannedB == null) && (
+        <p className="text-body-xs text-muted">
+          Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const sideHint = (cross: number | null) =>
+  cross == null ? '' : ` · điểm đang chọn thuộc dãy ${sideOf(cross)}`;

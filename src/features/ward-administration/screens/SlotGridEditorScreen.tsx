@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
 import { LoadingState } from '@/components/feedback';
-import { TextField } from '@/components/forms';
+import { SegmentedControl, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { AddressSearch } from '@/features/sidewalk-slots/components/AddressSearch';
 import { zoneStreetBearings } from '@/features/sidewalk-slots/slot-3d';
@@ -34,6 +34,7 @@ import { ModePalette } from '../components/ops/grid/ModePalette';
 import { NewSlotForm } from '../components/ops/grid/NewSlotForm';
 import type { GpsFix, GridMode, RulerInfo } from '../components/ops/grid/placement';
 import { SlotPanel } from '../components/ops/grid/SlotPanel';
+import { SlotPlanView } from '../components/ops/grid/SlotPlanView';
 import {
   EmptyKerb,
   FewDataGuide,
@@ -71,6 +72,7 @@ function SlotGridContent() {
     queryKey: gridKey,
     queryFn: () => wardConfigApi.slotGrid(zoneFilter ?? undefined),
   });
+  const [view, setView] = useState<'MAP' | 'PLAN'>('MAP');
   const [mode, setMode] = useState<Mode>('slot');
   const [pins, setPins] = useState<MapPoint[]>([]);
   const [selected, setSelected] = useState<WardSlot | null>(null);
@@ -199,163 +201,192 @@ function SlotGridContent() {
       />
       {!data.boundaryConfigured && <BoundaryStrip />}
 
-      <GridWorkbench
-        palette={
-          bulkMode ? (
-            <p className="flex min-h-14 items-center gap-sm rounded-[16px] bg-tint-primary px-md text-body-md font-semibold text-primary ring-1 ring-primary/25">
-              <Icon name="check-circle" size={22} color="currentColor" />
-              Đang chọn nhiều ô: {bulkIds.size} ô đã chọn
-            </p>
-          ) : (
-            <ModePalette value={mode} onChange={switchMode} />
-          )
-        }
-        map={
-          <>
-            <MapFrame>
-              {/* Overlays come first in the DOM so Tab reaches search and GPS before the map's dots. */}
-              {/* Search across the top; the right edge is the map's tool rail (MapRail). */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-start gap-xs p-sm md:pr-[68px]">
-                <div
-                  role="search"
-                  aria-label="Tìm địa chỉ"
-                  className="pointer-events-auto w-full max-w-[440px] rounded-[16px] bg-card/95 p-xs shadow-sheet ring-1 ring-border backdrop-blur-md"
-                >
-                  <AddressSearch onPick={(match) => focusOn(match)} />
+      <div className="my-sm w-full max-w-[260px]">
+        <SegmentedControl
+          value={view}
+          onChange={(next) => {
+            setView(next);
+            switchMode('slot');
+            exitBulk();
+            // The plan is one street: open it on a zone rather than on "Tất cả".
+            if (next === 'PLAN' && zoneFilter == null) setZoneFilter(zones.data[0]!.zoneId);
+          }}
+          options={[
+            { value: 'MAP', label: 'Bản đồ' },
+            { value: 'PLAN', label: 'Sơ đồ' },
+          ]}
+        />
+      </div>
+
+      {view === 'PLAN' ? (
+        <SlotPlanView
+          zones={zones.data}
+          zoneId={zoneFilter}
+          slots={data.slots}
+          features={data.features}
+          onRefresh={() => void refresh()}
+        />
+      ) : (
+        <GridWorkbench
+          palette={
+            bulkMode ? (
+              <p className="flex min-h-14 items-center gap-sm rounded-[16px] bg-tint-primary px-md text-body-md font-semibold text-primary ring-1 ring-primary/25">
+                <Icon name="check-circle" size={22} color="currentColor" />
+                Đang chọn nhiều ô: {bulkIds.size} ô đã chọn
+              </p>
+            ) : (
+              <ModePalette value={mode} onChange={switchMode} />
+            )
+          }
+          map={
+            <>
+              <MapFrame>
+                {/* Overlays come first in the DOM so Tab reaches search and GPS before the map's dots. */}
+                {/* Search across the top; the right edge is the map's tool rail (MapRail). */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-start gap-xs p-sm md:pr-[68px]">
+                  <div
+                    role="search"
+                    aria-label="Tìm địa chỉ"
+                    className="pointer-events-auto w-full max-w-[440px] rounded-[16px] bg-card/95 p-xs shadow-sheet ring-1 ring-border backdrop-blur-md"
+                  >
+                    <AddressSearch onPick={(match) => focusOn(match)} />
+                  </div>
                 </div>
-              </div>
-              <GpsControl
-                disabled={bulkMode}
-                myLocation={myLocation}
-                onGps={(fix) => {
-                  setMyLocation(fix);
-                  focusOn(fix);
-                  placePin({ latitude: fix.latitude, longitude: fix.longitude });
-                }}
-              />
-              {emptyGrid && <EmptyMapHint text="Chạm lên bản đồ để đặt vị trí." />}
-              <Suspense fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}>
-                <SlotGridMap
-                  slots={data.slots}
-                  features={data.features}
-                  selectedSlotId={selected?.slotId ?? null}
-                  highlightedSlotIds={bulkMode ? bulkIds : undefined}
-                  pins={pins}
-                  candidates={preview?.candidates ?? []}
-                  focus={focus}
+                <GpsControl
+                  disabled={bulkMode}
                   myLocation={myLocation}
-                  ruler={!bulkMode && mode === 'batch' ? ruler : null}
-                  streetBearings={streetBearings}
-                  draft={draft}
-                  onMoveSlot={editingSlot ? (_slot, point) => setPins([point]) : undefined}
-                  onTurnSlot={
-                    editingSlot
-                      ? (slot, bearing) => setTurn({ slotId: slot.slotId, bearing })
-                      : undefined
-                  }
-                  onMapClick={onMapClick}
-                  onSelectSlot={(slot) => {
-                    if (bulkMode) {
-                      toggleBulk(slot.slotId);
-                      return;
-                    }
-                    if (mode === 'slot') {
-                      setSelected(slot);
-                      setPins([]);
-                    }
+                  onGps={(fix) => {
+                    setMyLocation(fix);
+                    focusOn(fix);
+                    placePin({ latitude: fix.latitude, longitude: fix.longitude });
                   }}
                 />
-              </Suspense>
-            </MapFrame>
-            {/* The key sits under the map, not on it, so it never covers a slot or a control. */}
-            <MapLegend slots={data.slots} features={data.features} />
-            {showNewSlot && (
-              <NewSlotJump latitude={pins[0]!.latitude} longitude={pins[0]!.longitude} />
-            )}
-          </>
-        }
-        inspector={
-          <>
-            <GuidanceCard mode={mode} bulk={bulkMode} text={guidance} />
-            <SurveyTips />
-            {bulkMode && (
-              <BulkStatusPanel
-                slots={bulkSlots}
-                onDone={() => {
-                  exitBulk();
-                  void refresh();
-                }}
-                onCancel={exitBulk}
-              />
-            )}
-            {!bulkMode && mode === 'slot' && selected && (
-              <SlotPanel
-                key={selected.versionToken}
-                slot={selected}
-                zones={zones.data}
-                newPosition={selected.canEditGeometry ? (pins[0] ?? null) : null}
-                streetBearing={streetBearings.get(selected.zoneId) ?? null}
-                draftBearing={draftBearing}
-                onDraftBearing={(bearing) =>
-                  setTurn(bearing == null ? null : { slotId: selected.slotId, bearing })
-                }
-                onClose={() => setSelected(null)}
-                onChanged={(slot) => {
-                  setSelected(slot);
-                  setPins([]);
-                  setTurn(null);
-                  void refresh();
-                }}
-              />
-            )}
-            {!bulkMode && mode === 'slot' && !selected && pins[0] && (
-              <NewSlotForm
-                point={pins[0]}
-                zones={zones.data}
-                defaultZoneId={defaultZone}
-                onCreated={() => {
-                  setPins([]);
-                  void refresh();
-                }}
-              />
-            )}
-            {!bulkMode && mode === 'slot' && !selected && !pins[0] && <IdleInspector />}
-            {!bulkMode && mode === 'batch' && (
-              <BatchPanel
-                pins={pins}
-                onResetPins={() => {
-                  setPins([]);
-                  setPreview(null);
-                }}
-                zones={zones.data}
-                defaultZoneId={defaultZone}
-                preview={preview}
-                onPreview={setPreview}
-                onRuler={setRuler}
-                onCreated={() => {
-                  setPins([]);
-                  setPreview(null);
-                  void refresh();
-                }}
-              />
-            )}
-            {!bulkMode && mode === 'feature' && (
-              <FeaturePanel
-                point={pins[0] ?? null}
-                zones={zones.data}
-                defaultZoneId={defaultZone}
-                features={data.features}
-                onFocus={focusOn}
-                onClearPoint={() => setPins([])}
-                onChanged={() => {
-                  setPins([]);
-                  void refresh();
-                }}
-              />
-            )}
-          </>
-        }
-      />
+                {emptyGrid && <EmptyMapHint text="Chạm lên bản đồ để đặt vị trí." />}
+                <Suspense
+                  fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}
+                >
+                  <SlotGridMap
+                    slots={data.slots}
+                    features={data.features}
+                    selectedSlotId={selected?.slotId ?? null}
+                    highlightedSlotIds={bulkMode ? bulkIds : undefined}
+                    pins={pins}
+                    candidates={preview?.candidates ?? []}
+                    focus={focus}
+                    myLocation={myLocation}
+                    ruler={!bulkMode && mode === 'batch' ? ruler : null}
+                    streetBearings={streetBearings}
+                    draft={draft}
+                    onMoveSlot={editingSlot ? (_slot, point) => setPins([point]) : undefined}
+                    onTurnSlot={
+                      editingSlot
+                        ? (slot, bearing) => setTurn({ slotId: slot.slotId, bearing })
+                        : undefined
+                    }
+                    onMapClick={onMapClick}
+                    onSelectSlot={(slot) => {
+                      if (bulkMode) {
+                        toggleBulk(slot.slotId);
+                        return;
+                      }
+                      if (mode === 'slot') {
+                        setSelected(slot);
+                        setPins([]);
+                      }
+                    }}
+                  />
+                </Suspense>
+              </MapFrame>
+              {/* The key sits under the map, not on it, so it never covers a slot or a control. */}
+              <MapLegend slots={data.slots} features={data.features} />
+              {showNewSlot && (
+                <NewSlotJump latitude={pins[0]!.latitude} longitude={pins[0]!.longitude} />
+              )}
+            </>
+          }
+          inspector={
+            <>
+              <GuidanceCard mode={mode} bulk={bulkMode} text={guidance} />
+              <SurveyTips />
+              {bulkMode && (
+                <BulkStatusPanel
+                  slots={bulkSlots}
+                  onDone={() => {
+                    exitBulk();
+                    void refresh();
+                  }}
+                  onCancel={exitBulk}
+                />
+              )}
+              {!bulkMode && mode === 'slot' && selected && (
+                <SlotPanel
+                  key={selected.versionToken}
+                  slot={selected}
+                  zones={zones.data}
+                  newPosition={selected.canEditGeometry ? (pins[0] ?? null) : null}
+                  streetBearing={streetBearings.get(selected.zoneId) ?? null}
+                  draftBearing={draftBearing}
+                  onDraftBearing={(bearing) =>
+                    setTurn(bearing == null ? null : { slotId: selected.slotId, bearing })
+                  }
+                  onClose={() => setSelected(null)}
+                  onChanged={(slot) => {
+                    setSelected(slot);
+                    setPins([]);
+                    setTurn(null);
+                    void refresh();
+                  }}
+                />
+              )}
+              {!bulkMode && mode === 'slot' && !selected && pins[0] && (
+                <NewSlotForm
+                  point={pins[0]}
+                  zones={zones.data}
+                  defaultZoneId={defaultZone}
+                  onCreated={() => {
+                    setPins([]);
+                    void refresh();
+                  }}
+                />
+              )}
+              {!bulkMode && mode === 'slot' && !selected && !pins[0] && <IdleInspector />}
+              {!bulkMode && mode === 'batch' && (
+                <BatchPanel
+                  pins={pins}
+                  onResetPins={() => {
+                    setPins([]);
+                    setPreview(null);
+                  }}
+                  zones={zones.data}
+                  defaultZoneId={defaultZone}
+                  preview={preview}
+                  onPreview={setPreview}
+                  onRuler={setRuler}
+                  onCreated={() => {
+                    setPins([]);
+                    setPreview(null);
+                    void refresh();
+                  }}
+                />
+              )}
+              {!bulkMode && mode === 'feature' && (
+                <FeaturePanel
+                  point={pins[0] ?? null}
+                  zones={zones.data}
+                  defaultZoneId={defaultZone}
+                  features={data.features}
+                  onFocus={focusOn}
+                  onClearPoint={() => setPins([])}
+                  onChanged={() => {
+                    setPins([]);
+                    void refresh();
+                  }}
+                />
+              )}
+            </>
+          }
+        />
+      )}
 
       <section aria-labelledby="grid-register" className="mt-md flex flex-col gap-md">
         <div className="flex flex-wrap items-end justify-between gap-sm">

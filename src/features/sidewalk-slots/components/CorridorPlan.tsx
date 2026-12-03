@@ -156,7 +156,7 @@ function RowLabel({ text, count, bottom }: { text: string; count: number; bottom
   );
 }
 
-function Footpath() {
+export function Footpath() {
   return (
     <div className="flex h-8 items-center bg-[#FFF4D1] px-sm text-badge text-[#6B4100] dark:bg-[#3A2A08] dark:text-[#FFD27A]">
       <span className="sticky left-sm flex items-center gap-1.5">
@@ -168,7 +168,7 @@ function Footpath() {
 }
 
 /** Light asphalt, a dashed white centre line, zebra crossings at both ends, the name painted on it. */
-function Roadway({
+export function Roadway({
   roadName,
   alongMeters,
 }: {

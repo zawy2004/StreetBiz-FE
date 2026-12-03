@@ -138,6 +138,18 @@ export type WardZone = {
   eventEndDate: string | null;
   /** STANDARD only: % off the rent of a 3/6/12-month term; null = no discount. */
   quarterDiscountPercent: number | null;
+  /** The street's centre line, start to end, that the slot plan lays slots out along. */
+  streetAxis?: ZoneStreetAxis | null;
+  /** How many slot positions the slot plan shows on each side; null = not planned yet. */
+  plannedSlotsA?: number | null;
+  plannedSlotsB?: number | null;
+};
+
+export type ZoneStreetAxis = {
+  startLatitude: number;
+  startLongitude: number;
+  endLatitude: number;
+  endLongitude: number;
 };
 
 export type UpsertZoneRequest = {
@@ -304,6 +316,20 @@ export const wardConfigApi = {
       feeComponents,
       ...pricing,
     }),
+  /** null removes the zone's street axis. */
+  setStreetAxis: (zoneId: number, axis: ZoneStreetAxis | null, versionToken: string) =>
+    apiPut<WardZone>(`/ward/pricing-zones/${zoneId}/street-axis`, { axis, versionToken }),
+  setPlannedSlots: (
+    zoneId: number,
+    plannedSlotsA: number | null,
+    plannedSlotsB: number | null,
+    versionToken: string,
+  ) =>
+    apiPut<WardZone>(`/ward/pricing-zones/${zoneId}/planned-slots`, {
+      plannedSlotsA,
+      plannedSlotsB,
+      versionToken,
+    }),
   zoneHistory: (zoneId: number) =>
     apiGet<ConfigHistoryEntry[]>(`/ward/pricing-zones/${zoneId}/history`),
   /** AIC-07: a suggested price from 90 days of occupancy, within +-20% of the current price.
@@ -454,7 +480,11 @@ export function distanceMeters(
 export const MAX_BATCH_SLOTS = 50;
 
 /** How many slots SlotLine.Positions will lay along a segment; 0 when the segment is shorter than one slot. */
-export function batchSlotCount(segmentMeters: number, lengthMeters: number, gapMeters: number): number {
+export function batchSlotCount(
+  segmentMeters: number,
+  lengthMeters: number,
+  gapMeters: number,
+): number {
   if (segmentMeters < lengthMeters) return 0;
   return Math.min(
     MAX_BATCH_SLOTS,
