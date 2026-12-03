@@ -24,6 +24,8 @@ export function FeaturePanel({
   zones,
   defaultZoneId,
   features,
+  defaultType,
+  initialEditing,
   onFocus,
   onClearPoint,
   onChanged,
@@ -32,18 +34,26 @@ export function FeaturePanel({
   zones: WardZone[];
   defaultZoneId: number;
   features: WardStreetFeature[];
+  /** The type a new feature starts as (the one dragged onto the slot plan), its label prefilled. */
+  defaultType?: StreetFeatureType;
+  /** Open already editing this feature (moved on the slot plan); remount with a key to change it. */
+  initialEditing?: WardStreetFeature | null;
   onFocus: (point: MapPoint) => void;
   onClearPoint: () => void;
   onChanged: () => void;
 }) {
   const client = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
-  const [editing, setEditing] = useState<WardStreetFeature | null>(null);
-  const [zoneId, setZoneId] = useState(defaultZoneId);
-  const [type, setType] = useState<StreetFeatureType>('HYDRANT');
-  const [label, setLabel] = useState('');
-  const [blocks, setBlocks] = useState(true);
-  const [note, setNote] = useState('');
+  const [editing, setEditing] = useState<WardStreetFeature | null>(initialEditing ?? null);
+  const [zoneId, setZoneId] = useState(initialEditing?.zoneId ?? defaultZoneId);
+  const [type, setType] = useState<StreetFeatureType>(
+    initialEditing?.featureType ?? defaultType ?? 'HYDRANT',
+  );
+  const [label, setLabel] = useState(
+    initialEditing?.label ?? (defaultType ? featureTypeLabels[defaultType] : ''),
+  );
+  const [blocks, setBlocks] = useState(initialEditing?.blocksBusiness ?? true);
+  const [note, setNote] = useState(initialEditing?.note ?? '');
   const [toDelete, setToDelete] = useState<WardStreetFeature | null>(null);
 
   const resetForm = () => {
