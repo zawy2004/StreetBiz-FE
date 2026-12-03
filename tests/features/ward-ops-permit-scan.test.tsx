@@ -94,6 +94,35 @@ describe('PermitScanScreen display-only bands (W14 tier B)', () => {
     expect(screen.queryByText(/thuộc địa bàn phường khác/)).not.toBeInTheDocument();
   });
 
+  it('uploads the scene photo, and shows no AI verdict when the server gives none', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:photo');
+    const upload = vi
+      .spyOn(complianceApi, 'uploadEvidence')
+      .mockResolvedValue({ fileUrl: '/api/uploads/evidence/2/photo.jpg' });
+    // Another ward's permit: the server does not analyse the photo.
+    const inspect = vi
+      .spyOn(complianceApi, 'inspectPermit')
+      .mockResolvedValue({ ...valid, isOwnWard: false, aiVisionResult: null });
+    const user = userEvent.setup();
+    renderScreen();
+
+    const file = new File(['x'], 'lan-chiem.jpg', { type: 'image/jpeg' });
+    await user.upload(screen.getByLabelText('Ảnh hiện trường'), file);
+    await user.type(screen.getByLabelText('Mã giấy phép hoặc nội dung mã QR'), 'SB-HC1-2026-0815');
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+
+    await screen.findByRole('region', { name: 'Kết quả tra cứu giấy phép' });
+    expect(upload).toHaveBeenCalledWith(file);
+    expect(inspect).toHaveBeenCalledWith(
+      'SB-HC1-2026-0815',
+      undefined,
+      undefined,
+      '/api/uploads/evidence/2/photo.jpg',
+    );
+    expect(screen.queryByText(/Trợ lý phân tích ảnh/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đạt tiêu chuẩn|Phát hiện lấn chiếm/)).not.toBeInTheDocument();
+  });
+
   it('a GPS mismatch is labelled as a system check, not as AI', async () => {
     vi.spyOn(complianceApi, 'inspectPermit').mockResolvedValueOnce({
       ...valid,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button, Icon, type IconName } from '@/components/common';
-import { TextField } from '@/components/forms';
+import { PhotoPicker, TextField } from '@/components/forms';
 import { AppHeader, Screen, Section } from '@/components/layout';
 import { AiHint } from '@/components/status';
 import { showToast } from '@/components/feedback';
@@ -34,6 +34,9 @@ const clockFormat = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
+/** The server's limit for an uploaded photo. */
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
 /**
  * WARD-11 patrol check. A lookup panel on the left, a result board on the right
  * that reads like a road sign from a step away. Every "Kiểm tra" is a fresh
@@ -49,7 +52,7 @@ export function PermitScanScreen() {
   const vendors = useMockDb((s) => s.vendors);
 
   const [code, setCode] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
+  const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [liveResult, setLiveResult] = useState<InspectPermitResult | null>(null);
@@ -132,12 +135,8 @@ export function PermitScanScreen() {
           }
         }
 
-        const res = await complianceApi.inspectPermit(
-          code.trim(),
-          lat,
-          lng,
-          photoUrl.trim() || undefined,
-        );
+        const uploaded = photo ? await complianceApi.uploadEvidence(photo.file) : undefined;
+        const res = await complianceApi.inspectPermit(code.trim(), lat, lng, uploaded?.fileUrl);
         setLiveResult(res);
       } catch (err) {
         showToast(errorMessage(err));
@@ -172,15 +171,14 @@ export function PermitScanScreen() {
     <AiHint title="Cảnh báo toạ độ thực tế [Hệ thống, không dùng AI]">
       {liveResult.locationWarning}
     </AiHint>
-  ) : (liveResult?.isLocationMatched && liveResult.distanceMeters !== null) ||
-    (!isLiveApi && photoUrl) ? (
+  ) : liveResult?.isLocationMatched && liveResult.distanceMeters !== null ? (
     <AiHint title="Xác minh vị trí chính xác [Hệ thống, không dùng AI]">
-      Toạ độ quét hiện trường khớp với ô cấp phép (Cách {liveResult?.distanceMeters ?? 12}m, nằm
-      trong dung sai 25m).
+      Toạ độ quét hiện trường khớp với ô cấp phép (Cách {liveResult.distanceMeters}m, nằm trong dung
+      sai 25m).
     </AiHint>
   ) : null;
 
-  // AI Vision Encroachment Check (Section 7.2 Master Prompt)
+  // AI Vision Encroachment Check (Section 7.2 Master Prompt): the server's answer or nothing.
   const visionHint = liveResult?.aiVisionResult ? (
     <AiSuggestionCard title="Trợ lý phân tích ảnh [AI]" aiLogId={liveResult.aiVisionResult.aiLogId}>
       <p>{liveResult.aiVisionResult.analysis}</p>
@@ -195,50 +193,10 @@ export function PermitScanScreen() {
         <EncroachmentSketch distanceCm={liveResult.aiVisionResult.encroachmentDistanceCm} />
       ) : null}
     </AiSuggestionCard>
-  ) : photoUrl ? (
-    <AiHint title="Trợ lý phân tích ảnh [AI]">
-      {photoUrl.includes('lan-chiem') ? (
-        <div>
-          <p className="flex items-start gap-1.5 font-medium text-danger">
-            <Icon
-              name="alert-octagon-outline"
-              size={17}
-              color="currentColor"
-              className="mt-0.5 shrink-0"
-            />
-            Phát hiện lấn chiếm: Bàn ghế và biển hiệu vượt quá vạch sơn vàng giới hạn ô khoảng 35
-            cm.
-          </p>
-          <p className="mt-1 text-body-sm">
-            Lối đi bộ bị thu hẹp, chỉ còn khoảng 1,15 m, dưới mức tối thiểu 1,5 m phường đang áp
-            dụng; người đi bộ và người khuyết tật khó đi qua.
-          </p>
-          <ul className="mt-1 list-disc pl-4 text-body-sm text-muted">
-            <li>Dấu hiệu: 2 bàn nhựa 4 chân đặt lấn ra ngoài vạch kẻ</li>
-            <li>Biển hiệu đứng đặt ngay trên lối đi của người đi bộ</li>
-          </ul>
-        </div>
-      ) : (
-        <div>
-          <p className="flex items-start gap-1.5 font-medium text-ok">
-            <Icon
-              name="check-circle-outline"
-              size={17}
-              color="currentColor"
-              className="mt-0.5 shrink-0"
-            />
-            Đạt tiêu chuẩn: Vật dụng kinh doanh nằm gọn trong phạm vi ô được cấp phép (2 m × 3 m).
-          </p>
-          <p className="mt-1 text-body-sm">
-            Lối đi bộ thông thoáng, rộng 1,8 m, đảm bảo an toàn giao thông và mỹ quan đô thị.
-          </p>
-        </div>
-      )}
-    </AiHint>
-  ) : env.enableAiCompliance ? (
+  ) : env.enableAiCompliance && !otherWard ? (
     <AiHint title="Trợ lý hiện trường [Hệ thống, không dùng AI]">
-      Giấy phép tra cứu trực tiếp từ máy chủ. Cán bộ có thể đính kèm ảnh hiện trường để AI phân tích
-      lấn chiếm.
+      Giấy phép tra cứu trực tiếp từ máy chủ. Muốn AI phân tích lấn chiếm, hãy chọn ảnh hiện trường
+      rồi bấm Kiểm tra.
     </AiHint>
   ) : null;
 
@@ -379,65 +337,28 @@ export function PermitScanScreen() {
             />
             <Button label={loading ? 'Đang kiểm tra...' : 'Kiểm tra'} onPress={handleInspect} />
 
-            <TextField
-              label="Đường dẫn ảnh hiện trường (AI phân tích vạch kẻ ô)"
-              value={photoUrl}
-              onChangeText={setPhotoUrl}
-              placeholder="https://example.com/anh-hien-truong.jpg"
-            />
-
-            {/* Quick Test Demo Helpers: folded away on live patrols, open in demo mode. */}
-            <details
-              open={!isLiveApi}
-              className="group rounded-[16px] bg-sunken/70 open:pb-sm [&_summary::-webkit-details-marker]:hidden"
-            >
-              <summary className="flex h-12 cursor-pointer list-none items-center justify-between gap-xs rounded-[16px] px-sm text-body-sm font-semibold text-text">
-                <span className="flex items-center gap-1.5">
-                  <Icon
-                    name="flash-outline"
-                    size={17}
-                    color="currentColor"
-                    className="text-primary"
-                  />
-                  Thử nhanh với dữ liệu mẫu
-                </span>
-                <Icon
-                  name="chevron-down"
-                  size={18}
-                  color="currentColor"
-                  className="text-muted transition-transform duration-200 group-open:rotate-180"
+            {isLiveApi ? (
+              <div className="flex items-center gap-sm">
+                <PhotoPicker
+                  label="Ảnh hiện trường"
+                  uri={photo?.preview}
+                  validate={(file) =>
+                    file.size > MAX_PHOTO_BYTES ? 'Ảnh tối đa 5 MB.' : undefined
+                  }
+                  onInvalid={showToast}
+                  onChange={(preview, file) => setPhoto({ file, preview })}
+                  onRemove={() => setPhoto(null)}
                 />
-              </summary>
-              <div className="no-scrollbar flex gap-xs overflow-x-auto px-sm pb-0.5 lg:flex-wrap">
-                <SampleChip icon="tag-outline" onPress={() => setCode('SB-HC1-2026-0815')}>
-                  Mã giấy phép: SB-HC1-2026-0815
-                </SampleChip>
-                <SampleChip
-                  icon="camera-plus-outline"
-                  tone="danger"
-                  onPress={() => {
-                    setCode('SB-HC1-2026-0815');
-                    setPhotoUrl(
-                      'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80#lan-chiem-35cm',
-                    );
-                  }}
-                >
-                  Ảnh mẫu: Lấn chiếm 35cm
-                </SampleChip>
-                <SampleChip
-                  icon="check-circle-outline"
-                  tone="ok"
-                  onPress={() => {
-                    setCode('SB-HC1-2026-0815');
-                    setPhotoUrl(
-                      'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80#chuan-ranh-gioi',
-                    );
-                  }}
-                >
-                  Ảnh mẫu: Đúng ranh giới
-                </SampleChip>
+                <p className="min-w-0 flex-1 text-body-sm text-muted">
+                  Không bắt buộc. AI xem ảnh để gợi ý có lấn vạch kẻ ô hay không; cán bộ là người
+                  kết luận.
+                </p>
               </div>
-            </details>
+            ) : (
+              <SampleChip icon="tag-outline" onPress={() => setCode('SB-HC1-2026-0815')}>
+                Mã giấy phép: SB-HC1-2026-0815
+              </SampleChip>
+            )}
 
             {isLiveApi ? (
               <p className="flex items-start gap-1.5 text-body-sm text-muted">
@@ -570,25 +491,18 @@ function SidewalkPlan() {
 
 function SampleChip({
   icon,
-  tone = 'primary',
   onPress,
   children,
 }: {
   icon: IconName;
-  tone?: 'primary' | 'danger' | 'ok';
   onPress: () => void;
   children: string;
 }) {
-  const toneClass = {
-    primary: 'border-primary/35 text-primary hover:bg-tint-primary',
-    danger: 'border-error/35 text-error hover:bg-tint-error',
-    ok: 'border-tertiary/35 text-tertiary hover:bg-tint-tertiary',
-  }[tone];
   return (
     <button
       type="button"
       onClick={onPress}
-      className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full border bg-card px-sm text-body-sm font-semibold transition-colors ${toneClass}`}
+      className="flex h-11 shrink-0 items-center gap-1.5 self-start rounded-full border border-primary/35 bg-card px-sm text-body-sm font-semibold text-primary transition-colors hover:bg-tint-primary"
     >
       <Icon name={icon} size={15} color="currentColor" />
       {children}
