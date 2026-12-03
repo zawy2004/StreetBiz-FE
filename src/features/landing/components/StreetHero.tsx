@@ -123,7 +123,8 @@ function StreetFrame() {
             ref={imgRef}
             src={street(1440)}
             srcSet={`${street(960)} 960w, ${street(1440)} 1440w, ${street(1672)} 1672w`}
-            sizes="(min-width: 1024px) 640px, 100vw"
+            // Phones take the 960 px file: sharp enough for this frame and half the size.
+            sizes="(min-width: 1024px) 640px, (min-width: 640px) 100vw, 50vw"
             width={1672}
             height={941}
             alt=""
