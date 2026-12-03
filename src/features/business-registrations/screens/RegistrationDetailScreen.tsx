@@ -277,7 +277,11 @@ export function RegistrationDetailScreen() {
       <ConfirmDialog
         visible={confirmWithdraw}
         title="Rút hồ sơ đăng ký?"
-        description="Bạn có thể nộp lại hồ sơ mới bất cứ lúc nào."
+        description={
+          registration.registrationStatus === 'APPROVED'
+            ? 'Hồ sơ này đã được phường duyệt. Rút hồ sơ là mất kết quả duyệt: muốn kinh doanh lại, bạn phải nộp hồ sơ mới và chờ duyệt từ đầu.'
+            : 'Bạn có thể nộp lại hồ sơ mới bất cứ lúc nào.'
+        }
         confirmLabel="Rút hồ sơ"
         confirmVariant="danger"
         onConfirm={doWithdraw}
