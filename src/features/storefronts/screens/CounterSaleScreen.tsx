@@ -176,13 +176,16 @@ export function CounterSaleScreen() {
             disabled={count === 0 || addEntry.isPending}
             onPress={() => setBasket({})}
           />
-          <Button
-            label="Đã thu tiền mặt"
-            size="lg"
-            loading={addEntry.isPending}
-            disabled={count === 0}
-            onPress={record}
-          />
+          {/* A full-width Button never shrinks, so on its own it would run off a phone's right edge. */}
+          <div className="min-w-0 flex-1">
+            <Button
+              label="Đã thu tiền mặt"
+              size="lg"
+              loading={addEntry.isPending}
+              disabled={count === 0}
+              onPress={record}
+            />
+          </div>
         </div>
       </div>
     </StickyActions>

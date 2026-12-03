@@ -178,7 +178,7 @@ export type CaseSlipData = {
 export function CaseSlipBody({ data }: { data: CaseSlipData }) {
   return (
     <div className="group flex flex-col gap-sm rounded-[20px] bg-card p-md shadow-card ring-1 ring-border transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-card-hover hover:ring-primary/40 sm:flex-row sm:items-start">
-      <div className="flex items-center justify-between gap-sm sm:block">
+      <div className="flex flex-wrap items-center justify-between gap-x-sm gap-y-xs sm:block">
         {data.isCode ? (
           <SlotPlate code={data.code} />
         ) : (
