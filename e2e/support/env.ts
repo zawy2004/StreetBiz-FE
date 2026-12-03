@@ -17,7 +17,7 @@ export const E2E = {
 export const ACCOUNTS = {
   /** WARD_AUTHORITY of ward 10 Hải Châu. */
   wardHaiChau: '0983000001',
-  /** VENDOR with storefront 1 "Bánh mì & Xôi Cô Lan" on slot NVL-01, ward 10. */
+  /** VENDOR with storefront 1 "Bánh mì & Xôi Cô Lan" on slot BD-01, ward 10. */
   vendorCoLan: '0905000101',
   /** CUSTOMER in ward 10. */
   customer: '0905000201',
@@ -25,5 +25,8 @@ export const ACCOUNTS = {
 
 export const WARD_HAI_CHAU = { id: 10, name: 'Phường Hải Châu' } as const;
 
-/** Storefront 1 stands on slot NVL-01 (16.060932, 108.21776); a customer 30 m away may order. */
-export const NEAR_STOREFRONT_1 = { latitude: 16.0611, longitude: 108.2179, accuracy: 25 } as const;
+/** Đường Bạch Đằng in the seed: rented by the month. The map may open on a street rented by the day. */
+export const MONTHLY_ZONE_ID = 1;
+
+/** Storefront 1 stands on slot BD-01 (16.072626, 108.224773); a customer 30 m away may order. */
+export const NEAR_STOREFRONT_1 = { latitude: 16.0728, longitude: 108.225, accuracy: 25 } as const;
