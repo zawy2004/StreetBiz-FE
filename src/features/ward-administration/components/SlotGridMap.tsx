@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import MapGL, { Layer, Marker, Source, type MapEvent } from '@goongmaps/goong-map-react';
 import '@goongmaps/goong-js/dist/goong-js.css';
 
@@ -88,6 +88,13 @@ type Props = {
   streetBearings?: ReadonlyMap<number, number>;
   /** The selected slot's unsaved move or turn, drawn in place of its saved footprint. */
   draft?: SlotDraft | null;
+  /** The zone street's centre line the slot plan is laid out along, start to end. */
+  axisLine?: readonly [MapPoint, MapPoint] | null;
+  /**
+   * Filled with a function that turns a point in the map's own box (pixels from its top-left)
+   * into a coordinate, so a drop onto the map lands where it was let go.
+   */
+  unprojectRef?: MutableRefObject<((x: number, y: number) => MapPoint | null) | null>;
   onMapClick: (point: MapPoint) => void;
   onSelectSlot: (slot: WardSlot) => void;
   /** Dragged the selected (editable) slot to a new point. */
@@ -341,6 +348,8 @@ export function SlotGridMap({
   ruler,
   streetBearings = NO_BEARINGS,
   draft,
+  axisLine,
+  unprojectRef,
   onMapClick,
   onSelectSlot,
   onMoveSlot,
@@ -359,6 +368,22 @@ export function SlotGridMap({
   const [raised, setRaised] = useState(false);
   const [heat, setHeat] = useState(false);
   const [tilesFailed, setTilesFailed] = useState(false);
+
+  const mapRef = useRef<{
+    getMap: () => { unproject: (p: [number, number]) => { lng: number; lat: number } } | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!unprojectRef) return;
+    unprojectRef.current = (x, y) => {
+      const map = mapRef.current?.getMap();
+      if (!map) return null;
+      const at = map.unproject([x, y]);
+      return { latitude: round(at.lat), longitude: round(at.lng) };
+    };
+    return () => {
+      unprojectRef.current = null;
+    };
+  }, [unprojectRef]);
 
   const focusKey = focus?.key;
   useEffect(() => {
@@ -572,10 +597,25 @@ export function SlotGridMap({
       }
     : null;
   const accuracy = myLocation?.accuracy;
+  const axisData = useMemo(
+    () =>
+      axisLine
+        ? {
+            type: 'Feature' as const,
+            properties: {},
+            geometry: {
+              type: 'LineString' as const,
+              coordinates: axisLine.map((p) => [p.longitude, p.latitude]),
+            },
+          }
+        : null,
+    [axisLine],
+  );
 
   return (
     <div className="absolute inset-0">
       <MapGL
+        ref={mapRef as never}
         {...GOONG_MAP_DEFAULT_PROPS}
         {...viewport}
         {...camera.transitionProps}
@@ -613,6 +653,21 @@ export function SlotGridMap({
               id="ward-clearance-line"
               type="line"
               paint={{ 'line-color': '#B42318', 'line-width': 1, 'line-dasharray': [4, 4] }}
+            />
+          </Source>
+        )}
+
+        {axisData && (
+          <Source id="ward-street-axis" type="geojson" data={axisData}>
+            <Layer
+              id="ward-street-axis-line"
+              type="line"
+              layout={{ 'line-cap': 'round' }}
+              paint={{
+                'line-color': palette.light.primary,
+                'line-width': 4,
+                'line-opacity': 0.55,
+              }}
             />
           </Source>
         )}

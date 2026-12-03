@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { approveRegistration, fileRegistration, registerVendor, signInApi } from '../support/api';
-import { ACCOUNTS, E2E, WARD_HAI_CHAU } from '../support/env';
+import { ACCOUNTS, E2E, WARD_HAI_CHAU, MONTHLY_ZONE_ID } from '../support/env';
 import { personAt, signIn } from '../support/ui';
 
 /**
@@ -28,7 +28,7 @@ test('an approved household rents a slot, pays the first fee and gets a valid pe
   let slotCode = '';
 
   await test.step('pick a free slot on the street plan and apply for three months', async () => {
-    await page.goto('/vendor/slots');
+    await page.goto(`/vendor/slots?zone=${MONTHLY_ZONE_ID}`);
     // A free slot shows its monthly price; rented, held or pending ones show their state.
     const freeSlot = page
       .getByRole('region', { name: /^Sơ đồ tuyến/ })
@@ -38,7 +38,7 @@ test('an approved household rents a slot, pays the first fee and gets a valid pe
       (await freeSlot.getAttribute('aria-label'))?.match(/^#(\S+)/)?.[1] ??
       (await freeSlot.innerText()).match(/#(\S+)/)?.[1] ??
       '';
-    expect(slotCode, 'a free slot on the default street').not.toBe('');
+    expect(slotCode, 'a free slot on the monthly street').not.toBe('');
     await freeSlot.click();
 
     const panel = page.getByRole('complementary', { name: 'Chi tiết ô' });
