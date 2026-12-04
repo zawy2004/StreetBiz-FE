@@ -57,7 +57,8 @@ export function ViolationTypePicker({
         ? {
             value: s.violationType,
             label: s.violationTypeName,
-            detail: `${s.penaltyAmount.toLocaleString('vi-VN')} đ · ${s.legalBasis}`,
+            badge: `${s.penaltyAmount.toLocaleString('vi-VN')} đ`,
+            detail: s.legalBasis,
           }
         : {
             value: s.violationType,

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Button, Icon } from '@/components/common';
@@ -43,6 +43,10 @@ import {
   SignerBlock,
 } from '../components/ops/violation/FollowUpPanels';
 import { VendorPicker } from '../components/ops/violation/VendorPicker';
+import {
+  ViolationTargetPicker,
+  type PickedTarget,
+} from '../components/ops/violation/ViolationTargetPicker';
 import { SheetSection, ViolationSheet } from '../components/ops/violation/ViolationSheet';
 import { ViolationTypePicker } from '../components/ops/violation/ViolationTypePicker';
 import { daysUntil, parseFineBracket } from '../components/ops/violation/violation-utils';
@@ -76,44 +80,23 @@ export function RecordViolationScreen() {
   // Demo mode only: the slot plate for the case file, read from the mock store already in memory.
   const mockSlots = useMockDb((s) => s.slots);
 
-  // Live mode: the vendor picker must list real vendor_id values from the server, not the mock
-  // store -- submitting a mock id against the live API fails with a foreign-key error (vendor_id
-  // doesn't exist), the "An unexpected error occurred" an officer would otherwise hit here.
-  const [liveVendors, setLiveVendors] = useState<
-    { vendorId: number; displayName: string; ownerName: string }[]
-  >([]);
-  useEffect(() => {
-    if (!isLiveApi || paramVendorId) return;
-    complianceApi
-      .listEnrollments('APPROVED')
-      .then((items) => {
-        // A violation is recorded against the household, and one household may hold several
-        // approved registrations: list each household once, with all its business names.
-        const byVendor = new Map<
-          number,
-          { vendorId: number; displayName: string; ownerName: string }
-        >();
-        for (const i of items) {
-          const seen = byVendor.get(i.vendorId);
-          byVendor.set(
-            i.vendorId,
-            seen
-              ? { ...seen, displayName: `${seen.displayName} · ${i.displayName}` }
-              : { vendorId: i.vendorId, displayName: i.displayName, ownerName: i.ownerName },
-          );
-        }
-        setLiveVendors([...byVendor.values()]);
-      })
-      .catch(() => showToast('Không tải được danh sách hộ kinh doanh.'));
-  }, [paramVendorId]);
+  // Live mode: who the record is against comes from the server-side search
+  // (ViolationTargetPicker), so it always carries a real vendor_id -- and, when the officer picks
+  // the slot, that slot's contract. Nothing is chosen for them: an empty pick blocks the record.
+  const [picked, setPicked] = useState<PickedTarget | null>(null);
+  const pickedHousehold = picked?.kind === 'household' ? picked : null;
+  // Demo mode only: the mock store's vendors, picked from a plain list.
+  const [mockVendorId, setMockVendorId] = useState('');
 
-  // Form State
-  const [vendorId, setVendorId] = useState(paramVendorId ?? '');
-  useEffect(() => {
-    if (!vendorId && liveVendors[0]) setVendorId(String(liveVendors[0].vendorId));
-  }, [liveVendors, vendorId]);
-  const [slotId] = useState(paramSlotId ?? '');
-  const [contractId] = useState(paramContractId ?? '');
+  // Form State. A permit check or a citizen report fixes the vendor (and slot) in the URL; a
+  // picked slot names its own contract and slot, which the server checks against each other.
+  const vendorId =
+    paramVendorId ??
+    (isLiveApi ? (pickedHousehold ? String(pickedHousehold.vendorId) : '') : mockVendorId);
+  const slotId = pickedHousehold?.slot ? String(pickedHousehold.slot.slotId) : (paramSlotId ?? '');
+  const contractId = pickedHousehold?.slot
+    ? String(pickedHousehold.slot.contractId)
+    : (paramContractId ?? '');
   // Live: nothing is chosen until the officer picks a behaviour. Pre-selecting the first schedule
   // row (often one without a legal basis) showed a red "Thiếu căn cứ pháp lý" before any choice.
   const [typeCode, setTypeCode] = useState(isLiveApi ? '' : 'UNAUTHORIZED_BUSINESS_USE');
@@ -177,6 +160,10 @@ export function RecordViolationScreen() {
   const [witnessOccupation, setWitnessOccupation] = useState('');
   const [witnessAddress, setWitnessAddress] = useState('');
   const [containmentMeasures, setContainmentMeasures] = useState('');
+  // Mục 4 and 5 are needed only in some cases, so each opens from one line instead of always
+  // showing empty fields; switching one off clears what was typed, so nothing hidden is sent.
+  const [witnessNeeded, setWitnessNeeded] = useState(false);
+  const [containmentNeeded, setContainmentNeeded] = useState(false);
   // Điều 61 Luật XLVPHC: the violator's right to giải trình before a sanction may issue.
   const [explanationRequired, setExplanationRequired] = useState(false);
   const [explanationMethod, setExplanationMethod] = useState<'DIRECT' | 'WRITTEN'>('WRITTEN');
@@ -192,9 +179,14 @@ export function RecordViolationScreen() {
   // Display only: the slot's code and zone from the same slot-grid answer, for the slot plate.
   const [slotPlate, setSlotPlate] = useState<{ slotCode: string; zoneName: string } | null>(null);
   useEffect(() => {
+    setSlotPlate(null);
+    setZoneHoursText(null);
     if (!isLiveApi || !slotId) return;
+    // The officer may switch slots before the answer arrives: keep only the latest one.
+    let cancelled = false;
     Promise.all([wardConfigApi.slotGrid(), wardConfigApi.listZones()])
       .then(([grid, zones]) => {
+        if (cancelled) return;
         const slot = grid.slots.find((s) => s.slotId === Number(slotId));
         if (slot) setSlotPlate({ slotCode: slot.slotCode, zoneName: slot.zoneName });
         const zone = slot && zones.find((z) => z.zoneId === slot.zoneId);
@@ -206,6 +198,9 @@ export function RecordViolationScreen() {
         );
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [slotId]);
 
   // Step 2: Sanction Form State (WARD-13 authority split: the patrolling officer above does
@@ -574,18 +569,15 @@ export function RecordViolationScreen() {
     decision: useId(),
   };
 
-  const vendorChoices = useMemo<Choice[]>(
-    () =>
-      isLiveApi
-        ? liveVendors.map((v) => ({
-            value: String(v.vendorId),
-            label: v.displayName,
-            aside: `(${v.ownerName})`,
-          }))
-        : vendors.map((v) => ({ value: v.id, label: v.business_name, aside: `(${v.phone})` })),
-    [liveVendors, vendors],
+  const mockVendorChoices = useMemo<Choice[]>(
+    () => vendors.map((v) => ({ value: v.id, label: v.business_name, aside: `(${v.phone})` })),
+    [vendors],
   );
-  const vendorName = vendorChoices.find((c) => c.value === vendorId)?.label;
+  const vendorName = isLiveApi
+    ? picked?.kind === 'unregistered'
+      ? 'Người vi phạm chưa đăng ký'
+      : pickedHousehold?.name
+    : mockVendorChoices.find((c) => c.value === vendorId)?.label;
 
   const mockSlot = !isLiveApi && slotId ? mockSlots.find((s) => s.id === slotId) : undefined;
   const plate = createdViolation?.slotCode
@@ -593,11 +585,13 @@ export function RecordViolationScreen() {
         slotCode: createdViolation.slotCode,
         place: slotPlate?.zoneName ?? mockSlot?.street ?? null,
       }
-    : slotPlate
-      ? { slotCode: slotPlate.slotCode, place: slotPlate.zoneName }
-      : mockSlot
-        ? { slotCode: mockSlot.slot_code, place: mockSlot.street }
-        : null;
+    : pickedHousehold?.slot
+      ? { slotCode: pickedHousehold.slot.slotCode, place: pickedHousehold.slot.zoneName }
+      : slotPlate
+        ? { slotCode: slotPlate.slotCode, place: slotPlate.zoneName }
+        : mockSlot
+          ? { slotCode: mockSlot.slot_code, place: mockSlot.street }
+          : null;
 
   const photoStatus: EvidenceStatus = !photoUri
     ? 'idle'
@@ -612,12 +606,16 @@ export function RecordViolationScreen() {
   const checklist: ChecklistItem[] = [
     {
       label: 'Hộ kinh doanh vi phạm',
-      state: vendorId ? 'done' : 'todo',
+      state: vendorId || picked ? 'done' : 'todo',
       note: vendorName ?? (paramVendorId ? `Mã hộ ${paramVendorId}` : undefined),
     },
     {
       label: 'Hành vi và căn cứ pháp lý',
-      state: selectedSchedule && !selectedSchedule.legalBasis ? 'fail' : 'done',
+      state: !typeCode
+        ? 'todo'
+        : selectedSchedule && !selectedSchedule.legalBasis
+          ? 'fail'
+          : 'done',
       note:
         selectedSchedule && !selectedSchedule.legalBasis
           ? 'Thiếu căn cứ: chỉ lập được biên bản'
@@ -719,6 +717,9 @@ export function RecordViolationScreen() {
   const placard = createdViolation ? step2Placard : step1Placard;
   // Said next to the disabled button, so it is clear why it cannot be pressed yet.
   const missingForRecord = [
+    // Someone must be named: a household (with or without its slot), a slot from the URL, or
+    // an explicit "chưa đăng ký" -- never the first name in a list by default.
+    !vendorId && !slotId && !picked ? 'hộ kinh doanh' : null,
     !typeCode ? 'hành vi vi phạm' : null,
     !description.trim() ? 'mô tả hiện trường' : null,
   ].filter((m): m is string => m !== null);
@@ -958,13 +959,21 @@ export function RecordViolationScreen() {
             <>
               <SheetSection index={1} id={ids.vendor} title="Hộ kinh doanh vi phạm">
                 {!paramVendorId ? (
-                  <VendorPicker
-                    value={vendorId}
-                    onChange={setVendorId}
-                    choices={vendorChoices}
-                    loading={isLiveApi && liveVendors.length === 0}
-                    labelledBy={ids.vendor}
-                  />
+                  isLiveApi ? (
+                    <ViolationTargetPicker
+                      value={picked}
+                      onChange={setPicked}
+                      labelledBy={ids.vendor}
+                    />
+                  ) : (
+                    <VendorPicker
+                      value={mockVendorId}
+                      onChange={setMockVendorId}
+                      choices={mockVendorChoices}
+                      loading={false}
+                      labelledBy={ids.vendor}
+                    />
+                  )
                 ) : (
                   <div
                     className={`flex flex-wrap items-center gap-sm rounded-[14px] px-sm py-sm ${NEUTRAL.wash}`}
@@ -1092,16 +1101,29 @@ export function RecordViolationScreen() {
                 index={4}
                 id={ids.witness}
                 title="Người chứng kiến / Đại diện chính quyền"
-                description="Nếu người vi phạm vắng mặt hoặc không ký"
+                description="Chỉ cần khi người vi phạm vắng mặt hoặc không ký"
               >
-                <TextField
-                  label="Họ và tên"
-                  value={witnessName}
-                  onChangeText={setWitnessName}
-                  placeholder="Để trống nếu không có"
-                />
-                {witnessName.trim() ? (
+                <OptionToggle
+                  checked={witnessNeeded}
+                  onChange={(on) => {
+                    setWitnessNeeded(on);
+                    if (!on) {
+                      setWitnessName('');
+                      setWitnessOccupation('');
+                      setWitnessAddress('');
+                    }
+                  }}
+                >
+                  Người vi phạm vắng mặt hoặc không ký biên bản
+                </OptionToggle>
+                {witnessNeeded ? (
                   <>
+                    <TextField
+                      label="Họ và tên"
+                      value={witnessName}
+                      onChangeText={setWitnessName}
+                      placeholder="Họ tên người chứng kiến hoặc đại diện chính quyền"
+                    />
                     <SelectField
                       label="Tư cách"
                       value={witnessRole}
@@ -1128,13 +1150,24 @@ export function RecordViolationScreen() {
               </SheetSection>
 
               <SheetSection index={5} id={ids.containment} title="Biện pháp ngăn chặn (nếu có)">
-                <TextField
-                  label="Biện pháp đã áp dụng tại hiện trường"
-                  value={containmentMeasures}
-                  onChangeText={setContainmentMeasures}
-                  multiline
-                  placeholder="Ví dụ: Tạm giữ tang vật, yêu cầu chấm dứt ngay hành vi vi phạm..."
-                />
+                <OptionToggle
+                  checked={containmentNeeded}
+                  onChange={(on) => {
+                    setContainmentNeeded(on);
+                    if (!on) setContainmentMeasures('');
+                  }}
+                >
+                  Đã áp dụng biện pháp ngăn chặn tại hiện trường
+                </OptionToggle>
+                {containmentNeeded ? (
+                  <TextField
+                    label="Biện pháp đã áp dụng tại hiện trường"
+                    value={containmentMeasures}
+                    onChangeText={setContainmentMeasures}
+                    multiline
+                    placeholder="Ví dụ: Tạm giữ tang vật, yêu cầu chấm dứt ngay hành vi vi phạm..."
+                  />
+                ) : null}
               </SheetSection>
 
               <SheetSection
@@ -1143,18 +1176,10 @@ export function RecordViolationScreen() {
                 title="Quyền giải trình"
                 description="Điều 61 Luật Xử lý vi phạm hành chính"
               >
-                <label className="flex min-h-12 cursor-pointer items-center gap-sm rounded-[14px] border-[1.5px] border-border bg-card px-sm py-sm hover:border-text/30 has-[:checked]:border-primary has-[:checked]:bg-tint-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5 shrink-0 accent-[rgb(var(--c-primary))]"
-                    checked={explanationRequired}
-                    onChange={(e) => setExplanationRequired(e.target.checked)}
-                  />
-                  <span className="text-body-lg text-text">
-                    Hành vi này thuộc trường hợp người vi phạm có quyền giải trình trước khi ra
-                    quyết định xử phạt.
-                  </span>
-                </label>
+                <OptionToggle checked={explanationRequired} onChange={setExplanationRequired}>
+                  Hành vi này thuộc trường hợp người vi phạm có quyền giải trình trước khi ra quyết
+                  định xử phạt.
+                </OptionToggle>
                 {explanationRequired ? (
                   <SegmentedControl
                     value={explanationMethod}
@@ -1376,5 +1401,28 @@ export function RecordViolationScreen() {
         </CaseRail>
       </div>
     </Screen>
+  );
+}
+
+/** One optional part of the record, opened by ticking the line that says when it applies. */
+function OptionToggle({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex min-h-12 cursor-pointer items-center gap-sm rounded-[14px] border-[1.5px] border-border bg-card px-sm py-sm hover:border-text/30 has-[:checked]:border-primary has-[:checked]:bg-tint-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
+      <input
+        type="checkbox"
+        className="h-5 w-5 shrink-0 accent-[rgb(var(--c-primary))]"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="text-body-lg text-text">{children}</span>
+    </label>
   );
 }

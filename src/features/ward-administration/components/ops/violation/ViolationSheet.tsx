@@ -136,7 +136,8 @@ export function SheetSection({
   return (
     <section aria-labelledby={id} className="flex flex-col gap-md px-md py-lg md:px-lg">
       <div className="flex flex-wrap items-start justify-between gap-sm">
-        <div className="flex min-w-0 flex-1 items-start gap-sm">
+        {/* basis: a long title keeps its width and the action wraps under it on a phone. */}
+        <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-sm">
           <span
             aria-hidden="true"
             className="mt-[-1px] flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-text font-sign text-[15px] font-bold text-card"
