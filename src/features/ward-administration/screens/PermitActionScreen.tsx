@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@/components/common';
 import { TextField } from '@/components/forms';
@@ -15,13 +15,23 @@ import {
   ReasonMeter,
   ReasonTemplates,
   StampPreview,
+  type PermitActionKind,
 } from '../components/ops/permit-action/PermitActionParts';
 import { complianceApi } from '../ward-api';
 
-type Action = 'SUSPEND' | 'REVOKE';
+const DONE: Record<PermitActionKind, string> = {
+  SUSPEND: 'Đã tạm đình chỉ giấy phép sử dụng hè phố',
+  REINSTATE: 'Đã gỡ đình chỉ, giấy phép có hiệu lực trở lại',
+  REVOKE: 'Đã thu hồi giấy phép sử dụng hè phố',
+};
+const SPOKEN: Record<PermitActionKind, string> = {
+  SUSPEND: 'Sẽ tạm đình chỉ',
+  REINSTATE: 'Sẽ gỡ đình chỉ',
+  REVOKE: 'Sẽ thu hồi vĩnh viễn',
+};
 
 /**
- * W16: suspend or revoke a permit. The screen slows the officer down by one
+ * W16: suspend, reinstate or revoke a permit. The screen slows the officer down by one
  * beat: the chosen action is stamped on a faded permit, the reason has a
  * ruler, and what happens next is spelled out right above the one danger
  * button. The button itself is the confirmation (no dialog, as before).
@@ -29,6 +39,7 @@ type Action = 'SUSPEND' | 'REVOKE';
 export function PermitActionScreen() {
   const { permitId } = useParams<{ permitId: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
 
   // Mock DB fallback
   const permit = useMockDb((s) => s.permits.find((p) => p.id === permitId));
@@ -37,8 +48,11 @@ export function PermitActionScreen() {
   const slots = useMockDb((s) => s.slots);
   const suspend = useMockDb((s) => s.suspendPermit);
   const revoke = useMockDb((s) => s.revokePermit);
+  const reactivate = useMockDb((s) => s.reactivatePermit);
 
-  const [action, setAction] = useState<Action>('SUSPEND');
+  // The patrol result passes the state it just read; the server checks it again.
+  const suspended = isLiveApi ? params.has('suspended') : permit?.permit_status === 'SUSPENDED';
+  const [action, setAction] = useState<PermitActionKind>(suspended ? 'REINSTATE' : 'SUSPEND');
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [basedOnComplianceThreshold, setBasedOnComplianceThreshold] = useState(false);
@@ -69,11 +83,7 @@ export function PermitActionScreen() {
       try {
         const idNum = Number(permitId);
         await complianceApi.permitAction(idNum, action, trimmed, basedOnComplianceThreshold);
-        showToast(
-          action === 'SUSPEND'
-            ? 'Đã tạm đình chỉ giấy phép sử dụng hè phố'
-            : 'Đã thu hồi giấy phép sử dụng hè phố',
-        );
+        showToast(DONE[action]);
         navigate(-1);
         return;
       } catch (err) {
@@ -87,8 +97,9 @@ export function PermitActionScreen() {
     // Mock fallback
     if (permit) {
       if (action === 'SUSPEND') suspend(permit.id);
+      else if (action === 'REINSTATE') reactivate(permit.id);
       else revoke(permit.id);
-      showToast(action === 'SUSPEND' ? 'Đã tạm đình chỉ giấy phép' : 'Đã thu hồi giấy phép');
+      showToast(DONE[action]);
       navigate(-1);
     }
   };
@@ -106,7 +117,7 @@ export function PermitActionScreen() {
   };
 
   const permitLabel = `Giấy phép #${permitId}`;
-  const spoken = `${action === 'SUSPEND' ? 'Sẽ tạm đình chỉ' : 'Sẽ thu hồi vĩnh viễn'} giấy phép #${permitId}`;
+  const spoken = `${SPOKEN[action]} giấy phép #${permitId}`;
 
   return (
     <Screen
@@ -115,7 +126,7 @@ export function PermitActionScreen() {
         <StickyActions>
           <Button
             label={loading ? 'Đang xử lý...' : 'Xác nhận xử lý'}
-            variant="danger"
+            variant={action === 'REINSTATE' ? 'approve' : 'danger'}
             disabled={loading || reason.trim().length < 5}
             onPress={submit}
           />
@@ -123,15 +134,15 @@ export function PermitActionScreen() {
       }
     >
       <AppHeader
-        title="Đình chỉ / Thu hồi giấy phép"
+        title={suspended ? 'Gỡ đình chỉ / Thu hồi giấy phép' : 'Đình chỉ / Thu hồi giấy phép'}
         subtitle={vendor?.business_name ?? `Giấy phép #${permitId}`}
         back
       />
 
-      {/* The current state stays one quiet line: in live mode it is not loaded, so it must not stand out. */}
+      {/* One quiet line: in live mode the state comes from the patrol result, not a fresh read. */}
       <div className="-mt-xs flex flex-wrap items-center gap-x-sm gap-y-1 text-body-sm text-muted">
         <span>Trạng thái giấy phép hiện tại</span>
-        <StatusChip code={permit?.permit_status ?? 'ACTIVE'} />
+        <StatusChip code={permit?.permit_status ?? (suspended ? 'SUSPENDED' : 'ACTIVE')} />
         <span className="text-body-xs text-muted">Mã: {permitId}</span>
       </div>
 
@@ -152,6 +163,7 @@ export function PermitActionScreen() {
             value={action}
             onChange={setAction}
             busy={loading}
+            suspended={suspended}
           />
 
           <div className="flex flex-col gap-sm [&_textarea]:text-[16px]">
@@ -161,10 +173,14 @@ export function PermitActionScreen() {
               value={reason}
               onChangeText={setReason}
               multiline
-              placeholder="Ghi rõ hành vi vi phạm, số biên bản hoặc căn cứ pháp lý để đình chỉ / thu hồi..."
+              placeholder={
+                action === 'REINSTATE'
+                  ? 'Ghi rõ hộ đã khắc phục những gì...'
+                  : 'Ghi rõ hành vi vi phạm, số biên bản hoặc căn cứ pháp lý để đình chỉ / thu hồi...'
+              }
             />
             <ReasonMeter length={reason.trim().length} />
-            <ReasonTemplates onPick={insertTemplate} />
+            <ReasonTemplates action={action} onPick={insertTemplate} />
           </div>
 
           {action === 'REVOKE' && (
@@ -186,8 +202,7 @@ export function PermitActionScreen() {
             footnote={
               <>
                 * Ngay sau khi quyết định có hiệu lực, Giấy phép số QR sẽ lập tức chuyển sang trạng
-                thái tương ứng trên máy chủ, người dân và lực lượng tuần tra quét mã sẽ thấy cảnh
-                báo không hợp lệ.
+                thái tương ứng trên máy chủ.
               </>
             }
           />
