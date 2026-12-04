@@ -119,7 +119,7 @@ function DemoNotice() {
   );
 }
 
-/** "Bạn đang dùng trợ lý AI" + two separate consents (voice; CCCD/face), each optional. */
+/** "Bạn đang dùng trợ lý AI" + two separate consents (voice; CCCD/liveness), each optional. */
 function ConsentStep() {
   const start = useVoiceSessionStore((s) => s.start);
   const { registrations, isLoading } = useRegistrations();
@@ -181,7 +181,7 @@ function ConsentStep() {
           câu trả lời thay vì nói.
         </ConsentRow>
         <ConsentRow checked={biometric} onChange={setBiometric}>
-          <strong>Đọc ảnh CCCD và so khuôn mặt</strong> để tự điền phần chủ hộ. Không đồng ý thì bạn
+          <strong>Đọc ảnh CCCD và kiểm tra người thật</strong> để tự điền phần chủ hộ. Không đồng ý thì bạn
           tự nhập phần đó; cán bộ phường đối chiếu giấy tờ. <LegalBasisLink anchor="du-lieu" />
         </ConsentRow>
       </section>

@@ -1,8 +1,8 @@
 /**
- * The eKYC answers (`KycIdCardExtraction`, `KycFaceMatchResult`) start their summary with the source
- * that really produced them: "[AI - FPT.AI]", "[AI - Gemini Vision]", "[AI - FPT.AI + Gemini Vision]"
- * or "[Hệ thống, không dùng AI]" when no provider could answer. The card titles used to hard-code
- * "FPT.AI", which was wrong whenever Gemini read the card or nothing did.
+ * The eKYC answers (`KycIdCardExtraction`, `KycLivenessResult`) start their summary with the source
+ * that really produced them: "[AI - VNPT eKYC]", "[AI - Gemini Vision]" or "[Hệ thống, không dùng
+ * AI]" when no provider could answer. Card titles take the label from here rather than naming a
+ * provider, which would be wrong whenever Gemini read the card or nothing did.
  */
 export type KycSource = {
   /** What goes in the title's brackets. */

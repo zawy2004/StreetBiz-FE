@@ -11,8 +11,8 @@ import {
   vendorKycApi,
   vendorRegistrationApi,
   type ApiEvidenceType,
-  type KycFaceMatchResult,
   type KycIdCardExtraction,
+  type KycLivenessResult,
 } from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
 import {
@@ -21,6 +21,7 @@ import {
   useNewRegistrationStore,
 } from '../new-registration-store';
 import { DocPicker, UploadBadge, type UploadState } from './wizard/DocPicker';
+import { LiveSelfieCapture } from './LiveSelfieCapture';
 import { ConsentRow, IdCardFace, PortraitFace } from './wizard/OwnerParts';
 import { kycSource } from '../kyc-source';
 import { playOnce } from './ui-motion';
@@ -46,7 +47,8 @@ type Props = {
 
 /**
  * REG-02 eKYC capture: both sides of the CCCD (OCR pre-fills the Mẫu số 01 fields below) plus
- * an optional portrait compared against the photo printed on the card.
+ * an optional portrait, taken live with the front camera, checked for liveness ("is this a live
+ * person"). Liveness does not compare the portrait with the card: the ward officer does that.
  *
  * Every extracted value lands in the form as an editable suggestion — OCR misreads Vietnamese
  * diacritics often enough that locking the fields would be worse than typing them. A Ward
@@ -58,14 +60,14 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
   const headingId = useId();
   const consentRef = useRef<HTMLDivElement>(null);
   const [scanning, setScanning] = useState(false);
-  const [matching, setMatching] = useState(false);
+  const [checkingLiveness, setCheckingLiveness] = useState(false);
   const [extraction, setExtraction] = useState<KycIdCardExtraction | null>(null);
-  const [faceMatch, setFaceMatch] = useState<KycFaceMatchResult | null>(null);
+  const [liveness, setLiveness] = useState<KycLivenessResult | null>(null);
   const [error, setError] = useState<string>();
   // Display only: where each upload stands. The upload call itself is unchanged.
   const [uploadState, setUploadState] = useState<Partial<Record<ApiEvidenceType, UploadState>>>({});
 
-  // eKYC spends real FPT.AI credits and is rate limited per account (VendorKycAi):
+  // eKYC spends real VNPT eKYC requests and is rate limited per account (VendorKycAi):
   // a 429 means the quota/limit was hit, not that the photos are wrong, so say so
   // clearly and point at the manual-entry fallback instead of a generic error.
   const kycErrorMessage = (err: unknown): string => {
@@ -87,6 +89,7 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
   const pick = async (type: ApiEvidenceType, uri: string, file: File) => {
     draft.addEvidence({ evidenceType: type, uri, file, label: EVIDENCE_LABELS[type] });
     setError(undefined);
+    if (type === EVIDENCE_TYPE.portraitSelfie) setLiveness(null);
     if (!isLiveApi) return;
 
     setUploadState((s) => ({ ...s, [type]: 'uploading' }));
@@ -102,6 +105,8 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
 
   const remove = (type: ApiEvidenceType) => {
     draft.removeEvidence(type);
+    // A liveness result belongs to the portrait it was run on.
+    if (type === EVIDENCE_TYPE.portraitSelfie) setLiveness(null);
     setUploadState((s) => {
       const next = { ...s };
       delete next[type];
@@ -175,32 +180,31 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
     }
   };
 
-  const runFaceMatch = async () => {
+  const runLiveness = async () => {
     if (!draft.biometricConsent) {
       setError(
-        'Vui lòng đồng ý cho phép đối chiếu dữ liệu sinh trắc học trước khi đối chiếu khuôn mặt.',
+        'Vui lòng đồng ý cho phép xử lý dữ liệu sinh trắc học trước khi kiểm tra người thật.',
       );
       return;
     }
-    if (!selfie?.uploadedUrl || !front?.uploadedUrl) {
-      setError('Cần cả ảnh chân dung và ảnh mặt trước CCCD để đối chiếu.');
+    if (!selfie?.uploadedUrl) {
+      setError('Vui lòng chụp ảnh chân dung bằng camera trước.');
       return;
     }
 
-    setMatching(true);
+    setCheckingLiveness(true);
     setError(undefined);
     try {
-      const result = await vendorKycApi.matchFace({
+      const result = await vendorKycApi.checkLiveness({
         selfieFileUrl: selfie.uploadedUrl,
-        idCardFrontFileUrl: front.uploadedUrl,
         biometricConsent: draft.biometricConsent,
       });
-      setFaceMatch(result);
-      showToast(result.summary);
+      setLiveness(result);
+      showToast(kycSource(result.summary, result.isAiGenerated).text);
     } catch (err) {
       setError(kycErrorMessage(err));
     } finally {
-      setMatching(false);
+      setCheckingLiveness(false);
     }
   };
 
@@ -256,7 +260,7 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
           invalid={consentMissing}
         >
           Tôi đồng ý (đồng ý <strong>riêng</strong> cho mục này) để hệ thống xử lý ảnh CCCD và ảnh chân dung
-          của tôi bằng công nghệ nhận dạng (OCR, đối chiếu khuôn mặt). Không đồng ý vẫn nộp hồ sơ được — bạn tự nhập thông tin và cán
+          của tôi bằng công nghệ nhận dạng (đọc CCCD, kiểm tra người thật (liveness)). Không đồng ý vẫn nộp hồ sơ được — bạn tự nhập thông tin và cán
           bộ phường đối chiếu giấy tờ trực tiếp. <LegalBasisLink anchor="du-lieu" />
         </ConsentRow>
       </div>
@@ -295,25 +299,24 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
       </div>
 
       <div className="flex items-center gap-md">
-        <DocPicker
+        <LiveSelfieCapture
           label={EVIDENCE_LABELS[EVIDENCE_TYPE.portraitSelfie]}
           uri={selfie?.uri}
-          fileType={selfie?.file?.type}
           validate={evidenceFileProblem}
           onInvalid={setError}
-          onChange={(uri, file) => pick(EVIDENCE_TYPE.portraitSelfie, uri, file)}
+          onCapture={(uri, file) => pick(EVIDENCE_TYPE.portraitSelfie, uri, file)}
           onRemove={() => remove(EVIDENCE_TYPE.portraitSelfie)}
           placeholder={<PortraitFace />}
           need="không bắt buộc"
           badge={badgeFor(EVIDENCE_TYPE.portraitSelfie, selfie?.uploadedUrl)}
-          shape="round"
           className="!w-[104px] shrink-0"
         />
         <p className="min-w-0 text-body-md text-muted">
           <span className="block text-[15px] font-semibold text-text">
             Ảnh chân dung (không bắt buộc)
           </span>
-          Dùng để đối chiếu khuôn mặt với ảnh in trên CCCD.
+          Chụp trực tiếp bằng camera trước để kiểm tra đúng là người thật. Cán bộ phường sẽ so ảnh
+          này với ảnh trên CCCD.
         </p>
       </div>
 
@@ -328,11 +331,11 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
               onPress={scan}
             />
             <Button
-              label={matching ? 'Đang đối chiếu...' : 'Đối chiếu khuôn mặt với CCCD'}
+              label={checkingLiveness ? 'Đang kiểm tra...' : 'Kiểm tra người thật'}
               variant="outline"
-              loading={matching}
+              loading={checkingLiveness}
               icon={<Icon name="account-circle-outline" size={18} color="currentColor" />}
-              onPress={runFaceMatch}
+              onPress={runLiveness}
             />
           </div>
           {uploadState[EVIDENCE_TYPE.identityDocument] === 'uploading' ? (
@@ -376,21 +379,34 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
         </AiHint>
       ) : null}
 
-      {faceMatch ? (
+      {liveness ? (
         <AiHint
-          title={`Đối chiếu khuôn mặt [${kycSource(faceMatch.summary, faceMatch.isAiGenerated).label}]`}
+          title={`Kiểm tra người thật [${kycSource(liveness.summary, liveness.isAiGenerated).label}]`}
         >
-          <p>{kycSource(faceMatch.summary, faceMatch.isAiGenerated).text}</p>
-          {faceMatch.warnings.length > 0 ? (
+          <p>{kycSource(liveness.summary, liveness.isAiGenerated).text}</p>
+          {liveness.isAiGenerated ? (
+            <p className="mt-1 flex flex-wrap items-center gap-x-sm gap-y-1 text-body-sm font-semibold text-text">
+              <span>
+                {liveness.isLive ? 'Người thật' : 'Chưa xác nhận người thật'}
+                {liveness.scorePercent != null ? ` · ${Math.round(liveness.scorePercent)}%` : ''}
+              </span>
+              {liveness.needsManualVerification ? (
+                <span className="rounded-full bg-[#FFF3D1] px-2 py-0.5 text-[#6B4100] dark:bg-[#3A2A08] dark:text-[#FFD27A]">
+                  Cần cán bộ đối chiếu thêm
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+          {liveness.warnings.length > 0 ? (
             <ul className="mt-1 list-disc pl-4 text-body-sm text-danger">
-              {faceMatch.warnings.map((w, i) => (
+              {liveness.warnings.map((w, i) => (
                 <li key={i}>{w}</li>
               ))}
             </ul>
           ) : null}
           <p className="mt-1 text-body-sm text-muted">
-            Kết quả này chỉ cho biết hai ảnh có cùng khuôn mặt hay không; cán bộ phường vẫn đối
-            chiếu CCCD gốc trước khi duyệt hồ sơ.
+            Chỉ cho biết ảnh được chụp từ người thật, không so với ảnh trên CCCD; cán bộ phường sẽ
+            đối chiếu khuôn mặt.
           </p>
         </AiHint>
       ) : null}

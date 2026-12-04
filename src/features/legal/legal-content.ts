@@ -421,10 +421,14 @@ export const PRIVACY: LegalDocument = {
           head: ['Bên', 'Dùng để', 'Dữ liệu gửi'],
           rows: [
             ['SpeedSMS', 'Gửi mã OTP', 'Số điện thoại và nội dung tin nhắn OTP.'],
-            ['FPT.AI', 'Nhận dạng ảnh CCCD (eKYC), chỉ khi bạn đồng ý', 'Ảnh giấy tờ.'],
+            [
+              'VNPT eKYC',
+              'Đọc CCCD và kiểm tra người thật, chỉ khi bạn đồng ý',
+              'Ảnh CCCD và ảnh chân dung.',
+            ],
             [
               'Google (Gemini) và Groq',
-              'Trợ lý AI: trả lời, đọc ảnh, hội thoại bằng giọng nói',
+              'Trợ lý AI: trả lời, đọc ảnh, hội thoại bằng giọng nói; đọc CCCD khi VNPT eKYC không phản hồi',
               'Câu hỏi, ảnh bạn gửi, luồng âm thanh trong phiên nói.',
             ],
             ['payOS, MoMo', 'Thanh toán', 'Mã đơn, số tiền, nội dung chuyển khoản.'],
@@ -869,7 +873,7 @@ export const LEGAL_BASIS: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'Việc nhận dạng ảnh CCCD và đối chiếu khuôn mặt chỉ thực hiện khi bạn đồng ý riêng. Không đồng ý vẫn nộp hồ sơ được, cán bộ phường đối chiếu giấy tờ trực tiếp. Chi tiết xem Chính sách bảo mật.',
+          text: 'Việc đọc ảnh CCCD và kiểm tra người thật (liveness) chỉ thực hiện khi bạn đồng ý riêng. Không đồng ý vẫn nộp hồ sơ được, cán bộ phường đối chiếu giấy tờ trực tiếp. Chi tiết xem Chính sách bảo mật.',
         },
       ],
     },

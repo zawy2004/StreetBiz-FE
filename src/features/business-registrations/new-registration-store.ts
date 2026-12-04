@@ -134,7 +134,7 @@ const initial: Draft = {
  *
  * Both sides of the CCCD are required because the Mẫu số 01 fields are split across them:
  * the front carries số/họ tên/ngày sinh/giới tính/quốc tịch/địa chỉ, the back carries dân tộc,
- * ngày cấp and nơi cấp. The portrait is offered (step 3) but not required — a face match is
+ * ngày cấp and nơi cấp. The portrait is offered (step 3) but not required — a liveness check is
  * useful evidence for the reviewing officer, yet failing a third-party AI call must never be
  * what blocks a citizen from filing their registration.
  */
