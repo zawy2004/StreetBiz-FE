@@ -65,6 +65,8 @@ export type AssistantMessage = {
   checklist?: { text: string; actionId: string | null }[] | null;
   responseStyle?: ResponseStyle | null;
   channel?: 'VOICE' | null;
+  /** Server-chosen follow-up questions, from what this answer looked up. */
+  suggestions?: string[] | null;
 };
 export type AssistantConversation = {
   id: string;
