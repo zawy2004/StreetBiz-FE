@@ -18,9 +18,16 @@ import type { NotificationItem } from './notifications-api';
  *   PERMIT_APPLICATION_REJECTED RentalApplication            application rejected
  *   PERMIT_STATUS_SUSPENDED   DigitalPermit                  permit suspended or revoked
  *   PERMIT_REINSTATED         DigitalPermit                  suspension lifted
+ *   PERMIT_EXPIRING           RentalContract                 permit ends in 30 / 7 days: time to renew
  *   CONTRACT_EXPIRED          RentalContract                 term over, slot open to others again
  *   RENEWAL_APPROVED/REJECTED RenewalRequest                 renewal reviewed
  *   WARD_REVIEW               proposals / conflicts / transfers   ward decided a slot case
+ *   SLOT_TRANSFER_REQUEST     transfers                      another household offers them a slot
+ *   SLOT_TRANSFER_ANSWERED    transfers                      the other household accepted or declined
+ *   SLOT_RELEASED / _BLOCKED  AddressChange                  the old slot of an address change
+ *   VIOLATION_RECORDED        Violation                      a record was made, no decision yet
+ *   ORDER_COMPLAINT_NEW       ORDER                          a buyer complained about an order
+ *   PAYMENT_ACCOUNT           PayeeAccount                   payOS refused the keys: reconnect
  *   SLOT_PRICE_CHANGED        SidewalkSlot                   price of a slot the vendor applied for
  *   ZONE_*_CHANGED            PricingZone                    price, fees or hours of the vendor's zone
  *   FOOD_SAFETY               food-safety                    food-safety application reviewed
@@ -37,10 +44,19 @@ import type { NotificationItem } from './notifications-api';
  *   CONTENT_MODERATION        ReportedContent                the customer's report closed, or their review hidden
  *   VENDOR_REPORT_RESOLVED    VendorReport                   the ward closed the customer's report
  * WARD_AUTHORITY
- *   WARD_REVIEW               REGISTRATION                   a filing waits for review (demo seed only)
+ *   WARD_REVIEW               BusinessRegistration / RentalApplication / RenewalRequest /
+ *                             proposals / transfers / conflicts / food-safety   a file waits for review
+ *   VIOLATION_RECORDED        Violation                      a record waits for the sanction decision
  *   VENDOR_REPORT_NEW         VendorReport                   a citizen report waits in the ward
- * EVERY ROLE (PLATFORM_ADMIN receives only this)
+ *   PENALTY                   Penalty                        a Treasury receipt waits to be checked
+ *   SLOT_RETURNED             RentalContract                 a household gave a slot back
+ *   PAYMENT_ACCOUNT           PayeeAccount                   the ward's payOS keys were refused
+ * PLATFORM_ADMIN
+ *   CONTENT_REPORT_NEW        ReportedContent                reported content waits for a moderator
+ *   ORDER_COMPLAINT_NEW       Complaint                      a complaint or refund request waits
+ * EVERY ROLE
  *   SECURITY_ALERT            UserAccount                    sign-in from a new device, password changed
+ *   ACCOUNT_STATUS            UserAccount                    the account was suspended or reopened
  *
  * The demo seed names entities in capitals (REGISTRATION, CONTRACT, PENALTY);
  * the workflows write BusinessRegistration, RentalContract, Penalty. Both are read.
@@ -68,13 +84,13 @@ export function notificationTarget(
   const entity = entityOf(item);
 
   if (item.type === 'SECURITY_ALERT') return '/account/sessions';
+  if (item.type === 'ACCOUNT_STATUS') return '/account';
 
-  if (role === 'WARD_AUTHORITY') {
-    if (entity === 'BusinessRegistration' && id) return `/ward/inbox/registrations/${id}`;
-    if (entity === 'VendorReport' || item.type === 'VENDOR_REPORT_NEW') {
-      return id ? `/ward/inbox/vendor-reports/${id}` : '/ward/inbox/vendor-reports';
-    }
-    if (item.type === 'WARD_REVIEW') return '/ward/inbox';
+  if (role === 'WARD_AUTHORITY') return wardTarget(item.type, entity, id);
+
+  if (role === 'PLATFORM_ADMIN') {
+    if (entity === 'ReportedContent' && id) return `/platform/moderation/content/${id}`;
+    if (entity === 'Complaint' && id) return `/platform/moderation/complaints/${id}`;
     return null;
   }
 
@@ -98,7 +114,7 @@ export function notificationTarget(
     case 'RentalContract':
       // A fee notice about a contract opens its schedule; a permit notice opens the contract.
       if (!id) return '/vendor/slots/contracts';
-      return item.type === 'PERMIT_ISSUED' || item.type === 'CONTRACT_EXPIRED'
+      return /^(PERMIT|CONTRACT)_/.test(item.type)
         ? `/vendor/slots/contracts/${id}`
         : `/vendor/finance/contracts/${id}`;
     case 'PaymentTransaction':
@@ -120,7 +136,13 @@ export function notificationTarget(
     case 'conflicts':
       return '/vendor/registrations';
     case 'transfers':
-      return '/vendor/slots/transfers';
+      return item.type === 'SLOT_TRANSFER_REQUEST' && id
+        ? `/vendor/slots/transfers/${id}/accept`
+        : '/vendor/slots/transfers';
+    case 'AddressChange':
+      return '/vendor/slots/mine';
+    case 'PayeeAccount':
+      return '/vendor/finance/payout-account';
     case 'PricingZone':
       return '/vendor/slots/mine';
     case 'food-safety':
@@ -153,6 +175,58 @@ export function notificationTarget(
   }
 }
 
+function wardTarget(type: string, entity: string | null, id: number | null): string | null {
+  switch (entity) {
+    case 'BusinessRegistration':
+      return id ? `/ward/inbox/registrations/${id}` : '/ward/inbox';
+    case 'RentalApplication':
+      return id ? `/ward/inbox/rental-applications/${id}` : '/ward/inbox';
+    case 'RenewalRequest':
+      return id ? `/ward/inbox/renewals/${id}` : '/ward/inbox';
+    case 'proposals':
+    case 'transfers':
+    case 'conflicts':
+      return id ? `/ward/inbox/reviews/${entity}/${id}` : '/ward/inbox/reviews';
+    case 'food-safety':
+      return id ? `/ward/inbox/food-safety/${id}` : '/ward/inbox/food-safety';
+    case 'VendorReport':
+      return id ? `/ward/inbox/vendor-reports/${id}` : '/ward/inbox/vendor-reports';
+    case 'Violation':
+      return id ? `/ward/patrol/violations/${id}` : null;
+    case 'Penalty':
+      // The receipts to check are the first panel of the collection screen.
+      return '/ward/finance';
+    case 'RentalContract':
+      return id ? `/ward/finance/${id}` : '/ward/finance';
+    case 'PayeeAccount':
+      return '/ward/finance/payout-account';
+    default:
+      if (type === 'VENDOR_REPORT_NEW') return '/ward/inbox/vendor-reports';
+      return type === 'WARD_REVIEW' ? '/ward/inbox' : null;
+  }
+}
+
+/** What a notice is about, for the filter of the panel. Every type belongs to exactly one group. */
+export type NotificationGroup = 'files' | 'violations' | 'orders' | 'money' | 'other';
+
+export const NOTIFICATION_GROUPS: { key: NotificationGroup; label: string }[] = [
+  { key: 'files', label: 'Hồ sơ & ô thuê' },
+  { key: 'violations', label: 'Vi phạm & phản ánh' },
+  { key: 'orders', label: 'Đơn hàng' },
+  { key: 'money', label: 'Phí & thuế' },
+  { key: 'other', label: 'Khác' },
+];
+
+export function notificationGroup(type: string): NotificationGroup {
+  if (type.startsWith('ORDER')) return 'orders';
+  if (/^(VIOLATION|PENALTY|VENDOR_REPORT|CONTENT)/.test(type)) return 'violations';
+  if (/^(FEE|INVOICE|TAX|PAYMENT|SLOT_PRICE|ZONE_PRICE|ZONE_FEES)/.test(type)) return 'money';
+  if (/^(ENROLLMENT|PERMIT|CONTRACT|RENEWAL|WARD_REVIEW|SLOT|ZONE|FOOD_SAFETY)/.test(type)) {
+    return 'files';
+  }
+  return 'other';
+}
+
 export type NotificationTone = 'primary' | 'success' | 'warning' | 'error' | 'neutral';
 
 /** The icon badge on a notification, chosen from its type. */
@@ -164,6 +238,7 @@ export function notificationVisual(item: NotificationItem): {
     case 'ORDER':
       return { icon: 'cart-outline', tone: 'primary' };
     case 'ORDER_COMPLAINT':
+    case 'ORDER_COMPLAINT_NEW':
       return { icon: 'chat-alert-outline', tone: 'primary' };
     case 'FEE':
     case 'FEE_DUE':
@@ -173,6 +248,7 @@ export function notificationVisual(item: NotificationItem): {
       return { icon: 'cash-multiple', tone: 'warning' };
     case 'PENALTY_OVERDUE':
     case 'PENALTY_SANCTION_ISSUED':
+    case 'VIOLATION_RECORDED':
       return { icon: 'alert-octagon-outline', tone: 'error' };
     case 'PERMIT_ISSUED':
     case 'PERMIT_REINSTATED':
@@ -186,11 +262,25 @@ export function notificationVisual(item: NotificationItem): {
     case 'ENROLLMENT_STATUS_UPDATE':
       return { icon: 'file-document-outline', tone: 'primary' };
     case 'WARD_REVIEW':
-      return { icon: 'map-marker-outline', tone: 'primary' };
+      return /^(proposals|conflicts|transfers)$/.test(item.entityType ?? '')
+        ? { icon: 'map-marker-outline', tone: 'primary' }
+        : { icon: 'file-document-outline', tone: 'primary' };
+    case 'SLOT_TRANSFER_REQUEST':
+    case 'SLOT_TRANSFER_ANSWERED':
+      return { icon: 'swap-horizontal', tone: 'primary' };
+    case 'SLOT_RETURNED':
+    case 'SLOT_RELEASED':
+      return { icon: 'map-marker-outline', tone: 'neutral' };
+    case 'SLOT_RELEASE_BLOCKED':
+      return { icon: 'map-marker-outline', tone: 'warning' };
+    case 'PAYMENT_ACCOUNT':
+      return { icon: 'cash-multiple', tone: 'error' };
     case 'SLOT_PRICE_CHANGED':
     case 'ZONE_PRICE_CHANGED':
     case 'ZONE_FEES_CHANGED':
       return { icon: 'tag-outline', tone: 'warning' };
+    case 'PERMIT_EXPIRING':
+      return { icon: 'clock-outline', tone: 'warning' };
     case 'CONTRACT_EXPIRED':
     case 'ZONE_HOURS_CHANGED':
       return { icon: 'clock-outline', tone: 'neutral' };
@@ -198,6 +288,7 @@ export function notificationVisual(item: NotificationItem): {
       return { icon: 'silverware-fork-knife', tone: 'primary' };
     case 'CONTENT_MODERATION':
       return { icon: 'flag-outline', tone: 'neutral' };
+    case 'CONTENT_REPORT_NEW':
     case 'VENDOR_REPORT_NEW':
       return { icon: 'flag-outline', tone: 'warning' };
     case 'VENDOR_REPORT_AGAINST_YOU':
@@ -205,6 +296,7 @@ export function notificationVisual(item: NotificationItem): {
     case 'VENDOR_REPORT_RESOLVED':
       return { icon: 'check-circle-outline', tone: 'success' };
     case 'SECURITY_ALERT':
+    case 'ACCOUNT_STATUS':
       return { icon: 'lock-outline', tone: 'error' };
     case 'TAX':
       return { icon: 'calculator', tone: 'warning' };

@@ -358,6 +358,10 @@ const PricingScheduleScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/PricingScheduleScreen'),
   'PricingScheduleScreen',
 );
+const ViolationRecordScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ViolationRecordScreen'),
+  'ViolationRecordScreen',
+);
 const RecordViolationScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/RecordViolationScreen'),
   'RecordViolationScreen',
@@ -685,6 +689,7 @@ export function AppRouter() {
           <Route path="slots/:slotId" element={<SlotEditScreen />} />
           <Route path="patrol" element={<PermitScanScreen />} />
           <Route path="patrol/violations/new" element={<RecordViolationScreen />} />
+          <Route path="patrol/violations/:violationId" element={<ViolationRecordScreen />} />
           <Route path="patrol/permits/:permitId/action" element={<PermitActionScreen />} />
           <Route path="settings/pricing" element={<PricingScheduleScreen />} />
           <Route path="settings/penalties" element={<PenaltyScheduleScreen />} />
