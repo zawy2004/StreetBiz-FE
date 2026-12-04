@@ -56,8 +56,9 @@ export function SlotProposalScreen() {
     for (const s of zoneOptions.data ?? []) byZone.set(s.zoneId, s.zoneName);
     return [...byZone.entries()].map(([zoneId, zoneName]) => ({ zoneId, zoneName }));
   }, [zoneOptions.data]);
+  // The officer's own pick; until then the zone nearest the stake. Never the first zone of the
+  // list: the zone decides which ward reviews the proposal.
   const [zoneId, setZoneId] = useState<number | null>(null);
-  const activeZoneId = zoneId ?? zones[0]?.zoneId ?? null;
 
   const [position, setPosition] = useState<Position | null>(null);
   // Only a GPS fix re-centres the map; tapping it to place the pin must not move the view under the finger.
@@ -92,35 +93,6 @@ export function SlotProposalScreen() {
     );
   };
 
-  const [widthMeters, setWidthMeters] = useState('');
-  const [lengthMeters, setLengthMeters] = useState('');
-  const [photoFile, setPhotoFile] = useState<File>();
-  const [photoUri, setPhotoUri] = useState<string>();
-  const [error, setError] = useState<string>();
-
-  const queryClient = useQueryClient();
-  const submit = useMutation({
-    mutationFn: async () => {
-      const { fileUrl } = await vendorRegistrationApi.uploadEvidenceFile(photoFile!);
-      return sideApi.proposeSlot({
-        registrationId: registrationId!,
-        zoneId: activeZoneId!,
-        latitude: position!.latitude,
-        longitude: position!.longitude,
-        widthMeters: widthMeters.trim() ? Number(widthMeters) : undefined,
-        lengthMeters: lengthMeters.trim() ? Number(lengthMeters) : undefined,
-        proposalPhotoUrl: fileUrl,
-      });
-    },
-    onSuccess: (result) => {
-      // The proposal appears as a new pending slot on the zone map and in My slots.
-      void queryClient.invalidateQueries({ queryKey: ['side'] });
-      showToast(result.message);
-      navigate(-1);
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
-
   // Display only: slot counts per zone and the zone whose slots sit nearest the stake.
   const zoneStats = useMemo(() => {
     const stats = new Map<number, { count: number; lat: number; lng: number }>();
@@ -148,6 +120,52 @@ export function SlotProposalScreen() {
     }
     return best ? (zones.find((z) => z.zoneId === best.zoneId) ?? null) : null;
   }, [position, zoneStats, zones]);
+  // A single zone cannot be the wrong one, even when its slots carry no coordinates to measure.
+  const activeZoneId =
+    zoneId ?? nearestZone?.zoneId ?? (zones.length === 1 ? (zones[0]?.zoneId ?? null) : null);
+  // Nearest first once the stake is placed, so the right street is in view without scrolling.
+  const zoneChoices = useMemo(() => {
+    if (!position) return zones;
+    const distance = (id: number) => {
+      const st = zoneStats.get(id);
+      return st?.count && (st.lat || st.lng)
+        ? Math.hypot(st.lat / st.count - position.latitude, st.lng / st.count - position.longitude)
+        : Number.POSITIVE_INFINITY;
+    };
+    return [...zones].sort((a, b) => distance(a.zoneId) - distance(b.zoneId));
+  }, [position, zones, zoneStats]);
+
+  const [widthMeters, setWidthMeters] = useState('');
+  const [lengthMeters, setLengthMeters] = useState('');
+  const [photoFile, setPhotoFile] = useState<File>();
+  const [photoUri, setPhotoUri] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  const queryClient = useQueryClient();
+  const submit = useMutation({
+    mutationFn: async () => {
+      const { fileUrl } = await vendorRegistrationApi.uploadEvidenceFile(photoFile!);
+      return sideApi.proposeSlot({
+        registrationId: registrationId!,
+        zoneId: activeZoneId!,
+        latitude: position!.latitude,
+        longitude: position!.longitude,
+        widthMeters: metres(widthMeters) ?? undefined,
+        lengthMeters: metres(lengthMeters) ?? undefined,
+        proposalPhotoUrl: fileUrl,
+      });
+    },
+    onSuccess: (result) => {
+      // The proposal appears as a new pending slot on the zone map and in My slots.
+      void queryClient.invalidateQueries({ queryKey: ['side'] });
+      showToast(result.message);
+      navigate(-1);
+    },
+    onError: (err) => setError(errorMessage(err)),
+  });
+
+  const width = metres(widthMeters);
+  const length = metres(lengthMeters);
 
   if (loadingRegistrations) return <ProposalSkeleton />;
   if (!registrationId) {
@@ -171,15 +189,18 @@ export function SlotProposalScreen() {
   }
 
   const handleSubmit = () => {
-    if (!activeZoneId) return setError('Vui lòng chọn khu vực.');
     if (!position) return setError('Vui lòng chọn vị trí trên bản đồ hoặc lấy vị trí hiện tại.');
+    if (!activeZoneId) return setError('Vui lòng chọn khu vực.');
     if (!photoFile) return setError('Vui lòng chụp ảnh vị trí.');
+    if (
+      (widthMeters.trim() && metres(widthMeters) == null) ||
+      (lengthMeters.trim() && metres(lengthMeters) == null)
+    )
+      return setError('Kích thước phải là số mét lớn hơn 0, ví dụ 3,5.');
     setError(undefined);
     submit.mutate();
   };
 
-  const width = metres(widthMeters);
-  const length = metres(lengthMeters);
   const registration = registrations[0];
   const steps = [
     { label: 'Vị trí', done: !!position },
@@ -222,7 +243,13 @@ export function SlotProposalScreen() {
                   </div>
                 }
               >
-                <LocationPicker position={position} viewKey={viewKey} onPick={setPosition} />
+                <LocationPicker
+                  position={position}
+                  viewKey={viewKey}
+                  onPick={setPosition}
+                  slots={zoneOptions.data}
+                  proposal={{ zoneId: activeZoneId, widthMeters: width, lengthMeters: length }}
+                />
               </Suspense>
               {position ? null : (
                 <div
@@ -286,11 +313,15 @@ export function SlotProposalScreen() {
           <FormSection icon="map-outline" title="Khu vực" required>
             {zones.length > 0 ? (
               <>
-                <p className="text-body-sm text-muted">Chọn tuyến đường gần vị trí nhất</p>
+                <p className="text-body-sm text-muted">
+                  {position
+                    ? 'Đã chọn sẵn tuyến gần mốc nhất; đổi nếu chưa đúng.'
+                    : 'Cắm mốc vị trí trước, hệ thống sẽ chọn sẵn tuyến gần nhất.'}
+                </p>
                 <FilterChips
-                  value={String(activeZoneId)}
+                  value={activeZoneId == null ? '' : String(activeZoneId)}
                   onChange={(v) => setZoneId(Number(v))}
-                  options={zones.map((z) => ({
+                  options={zoneChoices.map((z) => ({
                     value: String(z.zoneId),
                     label: z.zoneName,
                     count: zoneStats.get(z.zoneId)?.count,
@@ -315,21 +346,27 @@ export function SlotProposalScreen() {
 
           <FormSection icon="ruler-square" title="Kích thước ước tính" hint="tuỳ chọn">
             <div className="flex flex-col gap-md md:flex-row md:items-start">
-              <div className="grid flex-1 grid-cols-2 gap-sm [&>*]:[container-name:form] [&>*]:[container-type:inline-size]">
-                <TextField
-                  label="Mặt tiền (m)"
-                  value={widthMeters}
-                  onChangeText={setWidthMeters}
-                  keyboardType="numeric"
-                  placeholder="VD: 3.5"
-                />
-                <TextField
-                  label="Chiều sâu (m)"
-                  value={lengthMeters}
-                  onChangeText={setLengthMeters}
-                  keyboardType="numeric"
-                  placeholder="VD: 2.0"
-                />
+              {/* Each wrapper is its own form container (.form-grid > *), so the label sits above its box: a
+                  container query never applies to the container element itself. */}
+              <div className="form-grid grid min-w-0 flex-1 grid-cols-2 gap-sm">
+                <div>
+                  <TextField
+                    label="Mặt tiền (m)"
+                    value={widthMeters}
+                    onChangeText={setWidthMeters}
+                    keyboardType="numeric"
+                    placeholder="VD: 3.5"
+                  />
+                </div>
+                <div>
+                  <TextField
+                    label="Chiều sâu (m)"
+                    value={lengthMeters}
+                    onChangeText={setLengthMeters}
+                    keyboardType="numeric"
+                    placeholder="VD: 2.0"
+                  />
+                </div>
               </div>
               <ProposedBayPreview width={width} length={length} />
             </div>
