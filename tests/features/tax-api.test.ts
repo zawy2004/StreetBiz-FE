@@ -191,4 +191,24 @@ describe('tax formatting', () => {
     expect(format.REFERRAL_STATUS_LABEL.PENDING).toBe('Chờ xử lý');
     expect(format.CHANNEL_OPTIONS.map((option) => option.value)).toEqual(['CASH', 'BANK_TRANSFER', 'EWALLET', 'OTHER']);
   });
+
+  it('reads which day an add link asks to record, refusing future and malformed days', () => {
+    const today = '2026-12-04';
+    expect(format.addRequestDay('today', today)).toBe('2026-12-04');
+    expect(format.addRequestDay('2026-12-03', today)).toBe('2026-12-03');
+    expect(format.addRequestDay('2026-12-04', today)).toBe('2026-12-04');
+    expect(format.addRequestDay('2026-12-05', today)).toBeNull();
+    expect(format.addRequestDay('2025-12-31', today)).toBeNull();
+    expect(format.addRequestDay('2026-13-01', today)).toBeNull();
+    expect(format.addRequestDay('04/12/2026', today)).toBeNull();
+    expect(format.addRequestDay(null, today)).toBeNull();
+  });
+
+  it('counts the days since the last recorded sale for the banner', () => {
+    expect(format.daysBetween('2026-11-30', '2026-12-04')).toBe(4);
+    expect(format.daysBetween('2026-12-31', '2027-01-01')).toBe(1);
+    expect(format.bannerTitle(null, '2026-12-04')).toBe('Bạn chưa ghi khoản bán trực tiếp nào');
+    expect(format.bannerTitle('2026-12-03', '2026-12-04')).toBe('Hôm nay bạn chưa ghi bán trực tiếp');
+    expect(format.bannerTitle('2026-11-30', '2026-12-04')).toBe('Đã 4 ngày bạn chưa ghi bán trực tiếp');
+  });
 });

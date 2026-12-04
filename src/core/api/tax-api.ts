@@ -135,6 +135,8 @@ export type TaxOverviewDto = {
   profile: TaxProfileDto;
   months: TaxMonthRevenueDto[];
   disclaimer: string;
+  /** The latest day (any year, up to today) the household recorded a direct sale; null if never. */
+  lastRecordedDate?: string | null;
 };
 
 export type RevenueEntryDto = {

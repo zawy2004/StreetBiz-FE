@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { Button, Card, Icon, IconButton, Money, formatVnd } from '@/components/common';
 import { EmptyState, ErrorState, LoadingState, showToast } from '@/components/feedback';
@@ -20,6 +21,7 @@ import {
   CHANNEL_LABEL,
   CHANNEL_OPTIONS,
   FIRST_TAX_YEAR,
+  addRequestDay,
   formatDay,
   parseDigits,
   todayIso,
@@ -144,12 +146,29 @@ function AddEntrySheet({ visible, onClose, defaultDate }: { visible: boolean; on
 /**
  * The household's revenue book for one month: StreetBiz orders (counted automatically, net of
  * refunds) and the sales the household records itself. A wrong entry is voided, not deleted, so
- * the book keeps its history.
+ * the book keeps its history. `?add=today` (the tax home's banner) or `?add=yyyy-mm-dd` (the
+ * evening reminder, for the day it was about) opens the add sheet on that day at once.
  */
 export function RevenueLedgerScreen() {
   const now = new Date();
-  const [period, setPeriod] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
-  const [adding, setAdding] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [requestedDay] = useState(() => (isLiveApi ? addRequestDay(searchParams.get('add')) : null));
+  const [period, setPeriod] = useState(() =>
+    requestedDay
+      ? { year: Number(requestedDay.slice(0, 4)), month: Number(requestedDay.slice(5, 7)) }
+      : { year: now.getFullYear(), month: now.getMonth() + 1 },
+  );
+  const [adding, setAdding] = useState(requestedDay !== null);
+
+  const closeAdding = () => {
+    setAdding(false);
+    // Drop the request from the address so a reload or Back does not open the sheet again.
+    if (searchParams.has('add')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      setSearchParams(next, { replace: true });
+    }
+  };
   const [voiding, setVoiding] = useState<RevenueEntryDto>();
   const [reason, setReason] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -159,7 +178,12 @@ export function RevenueLedgerScreen() {
 
   const thisMonth = period.year === now.getFullYear() && period.month === now.getMonth() + 1;
   const canGoBack = period.year * 12 + period.month > FIRST_TAX_YEAR * 12 + 1;
-  const defaultDate = thisMonth ? todayIso() : `${period.year}-${String(period.month).padStart(2, '0')}-01`;
+  const defaultDate =
+    requestedDay && requestedDay.startsWith(`${period.year}-${String(period.month).padStart(2, '0')}`)
+      ? requestedDay
+      : thisMonth
+        ? todayIso()
+        : `${period.year}-${String(period.month).padStart(2, '0')}-01`;
 
   const confirmVoid = () => {
     if (!voiding) return;
@@ -279,7 +303,7 @@ export function RevenueLedgerScreen() {
       <AddEntrySheet
         key={adding ? `open-${defaultDate}` : 'closed'}
         visible={adding}
-        onClose={() => setAdding(false)}
+        onClose={closeAdding}
         defaultDate={defaultDate}
       />
 

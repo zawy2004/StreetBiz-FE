@@ -9,6 +9,7 @@ import { errorMessage, taxApi, type TaxObligationDto, type TaxOverviewDto } from
 import { isLiveApi } from '@/core/config/env';
 import { saveFile } from '@/core/utils/save-file';
 import { colors } from '@/theme';
+import { RecordSalesBanner } from '../components/RecordSalesBanner';
 import { Disclaimer, LevelChip, MonthBars, TaxNeedsServer, ThresholdGauge, YearTabs } from '../components/TaxParts';
 import {
   GROUP_LABEL,
@@ -250,6 +251,10 @@ export function TaxHomeScreen() {
             <ErrorState message={errorMessage(overview.error)} onRetry={() => overview.refetch()} />
           ) : (
             <>
+              {/* Only on the current year: an earlier year's book is closed. */}
+              {data.taxYear === Number(data.today.slice(0, 4)) ? (
+                <RecordSalesBanner lastRecordedDate={data.lastRecordedDate} today={data.today} />
+              ) : null}
               <Standing overview={data} />
               <div className="grid gap-md md:grid-cols-2">
                 <Forecast overview={data} />
