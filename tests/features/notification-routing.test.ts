@@ -55,6 +55,20 @@ describe('notificationTarget', () => {
     expect(notificationTarget(note('UNKNOWN', null, null), 'VENDOR')).toBeNull();
   });
 
+  it('opens the tax screen each tax notice is about', () => {
+    const vendor = (entity: string | null, id: number | null) => notificationTarget(note('TAX', entity, id), 'VENDOR');
+    expect(vendor('TAX_THRESHOLD', 20261)).toBe('/vendor/tax');
+    expect(vendor('TAX_DEADLINE', 2026031)).toBe('/vendor/tax/filings');
+    expect(vendor('TAX_ANNOUNCEMENT', 9)).toBe('/vendor/tax');
+    expect(vendor(null, null)).toBe('/vendor/tax');
+    // The evening reminder opens the add sheet on the day it was about, even the next morning.
+    expect(vendor('TAX_REVENUE_DAY', 20261204)).toBe('/vendor/tax/ledger?add=2026-12-04');
+    expect(vendor('TAX_REVENUE_DAY', null)).toBe('/vendor/tax/ledger');
+    expect(vendor('TAX_REVENUE_DAY', 123)).toBe('/vendor/tax/ledger');
+    // A household's tax notice means nothing to the ward.
+    expect(notificationTarget(note('TAX', 'TAX_REVENUE_DAY', 20261204), 'WARD_AUTHORITY')).toBeNull();
+  });
+
   it('opens the sessions screen for a security alert, whatever the role', () => {
     for (const role of ['CUSTOMER', 'VENDOR', 'WARD_AUTHORITY', 'PLATFORM_ADMIN'] as const) {
       expect(notificationTarget(note('SECURITY_ALERT', 'UserAccount', 1), role)).toBe('/account/sessions');
@@ -67,6 +81,7 @@ describe('notificationVisual', () => {
     expect(notificationVisual(note('PERMIT_STATUS_SUSPENDED', null, null)).tone).toBe('error');
     expect(notificationVisual(note('PERMIT_ISSUED', null, null)).tone).toBe('success');
     expect(notificationVisual(note('SOMETHING_NEW', null, null))).toEqual({ icon: 'bell-outline', tone: 'neutral' });
+    expect(notificationVisual(note('TAX', 'TAX_REVENUE_DAY', 20261204))).toEqual({ icon: 'calculator', tone: 'warning' });
   });
 });
 

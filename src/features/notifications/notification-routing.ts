@@ -27,6 +27,10 @@ import type { NotificationItem } from './notifications-api';
  *   CONTENT_MODERATION        ReportedContent                the vendor's menu item or storefront was hidden
  *   VENDOR_REPORT_AGAINST_YOU VendorReport                   a buyer reported the stall (no reporter identity)
  *   VENDOR_REPORT_RESOLVED    VendorReport                   the ward closed a report about the stall
+ *   TAX                       TAX_THRESHOLD                  revenue near, over or forecast to cross the threshold
+ *                             TAX_DEADLINE                   a revenue notice or quarterly return coming due / overdue
+ *                             TAX_REVENUE_DAY (yyyymmdd)     evening reminder: no direct sale recorded that day
+ *                             TAX_ANNOUNCEMENT               the ward's message about tax
  * CUSTOMER
  *   ORDER                     ORDER / OrderArrivalAck        payment, accepted, ready, completed, cancelled
  *   ORDER_COMPLAINT           Complaint                      complaint resolved
@@ -127,10 +131,24 @@ export function notificationTarget(
       // The reporter is never named to the vendor: the notice leads to the stall's own price
       // board and history, where a wrong price is fixed and the board reprinted.
       return '/vendor/store/menu';
+    case 'TAX_REVENUE_DAY': {
+      // The id spells the day the reminder was about (20261204): open the add sheet on that day,
+      // which is still right when the reminder is opened the next morning.
+      const digits = id === null || id === undefined ? '' : String(id);
+      return /^\d{8}$/.test(digits)
+        ? `/vendor/tax/ledger?add=${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+        : '/vendor/tax/ledger';
+    }
+    case 'TAX_DEADLINE':
+      return '/vendor/tax/filings';
+    case 'TAX_THRESHOLD':
+    case 'TAX_ANNOUNCEMENT':
+      return '/vendor/tax';
     default:
       if (item.type === 'ORDER') return '/vendor/orders';
       if (item.type.startsWith('FEE')) return '/vendor/finance';
       if (item.type.startsWith('VENDOR_REPORT')) return '/vendor/store/menu';
+      if (item.type === 'TAX') return '/vendor/tax';
       return null;
   }
 }
@@ -188,6 +206,8 @@ export function notificationVisual(item: NotificationItem): {
       return { icon: 'check-circle-outline', tone: 'success' };
     case 'SECURITY_ALERT':
       return { icon: 'lock-outline', tone: 'error' };
+    case 'TAX':
+      return { icon: 'calculator', tone: 'warning' };
     default:
       return { icon: 'bell-outline', tone: 'neutral' };
   }
