@@ -6,10 +6,12 @@ import { VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
 import { vendorRegistrationApi, type ApiEvidence, type ApiRegistration } from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
+import { isDisposedEvidence } from '@/core/security/disposed-evidence';
 import type { StatusTone } from '@/theme';
 import { hkdCode } from '@/features/sidewalk-slots/slot-format';
 import { vendorTypeLabel } from '../../labels';
 import { EVIDENCE_LABELS } from '../../new-registration-store';
+import { DisposedEvidence } from '../DisposedEvidence';
 import { RegistrationTrack } from '../RegistrationTrack';
 import { FrontageMiniArt, HousePlateArt, SlotTopArt } from '../registration-art';
 
@@ -202,7 +204,7 @@ const FEEDBACK_TONE: Record<string, StatusTone> = {
 };
 
 /**
- * "Phản hồi từ Phường" as a note clipped to the folder, in the colour of the
+ * "Phản hồi từ phường" as a note clipped to the folder, in the colour of the
  * decision (green approved, mango needs more, red rejected, grey otherwise).
  */
 export function WardFeedbackNote({
@@ -248,7 +250,7 @@ export function WardFeedbackNote({
         />
       </svg>
       <h2 id={headingId} className={`text-label ${tone.ink}`}>
-        Phản hồi từ Phường
+        Phản hồi từ phường
       </h2>
       <p className="mt-xs text-[18px] leading-[28px] text-text">“{reason}”</p>
       {needsMoreInfo ? (
@@ -443,8 +445,10 @@ export function EvidenceTile({
   const [objectUrl, setObjectUrl] = useState<string>();
   const [isPdf, setIsPdf] = useState(false);
   const [failed, setFailed] = useState(false);
+  const disposed = isDisposedEvidence(evidence.fileUrl);
 
   useEffect(() => {
+    if (disposed) return;
     if (!isLiveApi) {
       setObjectUrl(evidence.fileUrl || undefined);
       return;
@@ -468,10 +472,12 @@ export function EvidenceTile({
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [evidence.fileUrl]);
+  }, [evidence.fileUrl, disposed]);
 
   let content: ReactNode;
-  if (failed) {
+  if (disposed) {
+    content = <DisposedEvidence />;
+  } else if (failed) {
     content = (
       <span className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#FDEBEA] p-xs text-center text-[#8F1717] dark:bg-[#3A1414] dark:text-[#FF9A90]">
         <Icon name="alert-circle-outline" size={28} color="currentColor" />

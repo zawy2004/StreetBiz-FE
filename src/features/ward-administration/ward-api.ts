@@ -41,6 +41,8 @@ export type WardProfile = {
   name: string;
   /** Null unless this officer may sign a WARD-13 sanction decision (Chairman/Vice-Chairman, or a written delegate). */
   sanctionAuthorityTitle: string | null;
+  /** The ward's own name ("Phường Hải Châu 1"); absent from servers older than it. */
+  wardName?: string | null;
 };
 export type CasePage = { items: WardCase[]; page: number; hasMore: boolean };
 
@@ -131,6 +133,24 @@ export type WardEnrollmentItem = {
    * above, which is the registration id. */
   vendorId: number;
 };
+/** A contract in force (ACTIVE or SUSPENDED) that a violation can be recorded against. */
+export type WardViolationTargetSlot = {
+  contractId: number;
+  slotId: number;
+  slotCode: string;
+  zoneName: string;
+  contractStatus: string;
+};
+/** One household of the ward, with its store names and the slots it holds now. */
+export type WardViolationTarget = {
+  vendorId: number;
+  ownerName: string;
+  phone: string;
+  storeNames: string[];
+  slots: WardViolationTargetSlot[];
+};
+/** At most 20 households per answer; `total` says how many matched in all. */
+export type WardViolationTargets = { items: WardViolationTarget[]; total: number };
 /** Mẫu số 01 Phụ lục II, Thông tư 68/2025/TT-BTC -- chủ hộ kinh doanh. */
 /**
  * Registration statuses that still wait for the ward. The same three statuses the backend
@@ -498,6 +518,12 @@ export const complianceApi = {
       `/ward/enrollments?${new URLSearchParams({ ...(status ? { status } : {}), page: String(page) })}`,
     ),
   getEnrollment: (id: string) => apiGet<WardEnrollmentDetail>(`/ward/enrollments/${id}`),
+  /** Households of the ward for a violation record, searched on the server by store name, owner,
+   * phone or slot code (tone marks ignored). An empty query returns the first 20. */
+  searchViolationTargets: (query: string) =>
+    apiGet<WardViolationTargets>(
+      `/ward/violation-targets${query ? `?${new URLSearchParams({ q: query })}` : ''}`,
+    ),
   /** The action word the API validates (WardComplianceUseCases), not the resulting status. */
   decideEnrollment: (
     id: string,
@@ -570,7 +596,7 @@ export const complianceApi = {
     }),
   permitAction: (
     permitId: number,
-    action: 'SUSPEND' | 'REVOKE',
+    action: 'SUSPEND' | 'REINSTATE' | 'REVOKE',
     reason: string,
     basedOnComplianceThreshold = false,
   ) =>
@@ -708,7 +734,7 @@ export const caseLabels: Record<CaseKind, string> = {
 export const actionLabels: Record<string, string> = {
   APPROVE: 'Phê duyệt',
   REJECT: 'Từ chối',
-  QUEUE: 'Đưa vào hàng chờ',
+  QUEUE: 'Xếp vào danh sách chờ',
   REVIEW: 'Nhận xét duyệt',
   REQUEST_INFO: 'Yêu cầu bổ sung',
   // SIDE-10: the old slot of an address change waiting out its grace period.
@@ -731,7 +757,7 @@ export const statusLabels: Record<string, string> = {
  * for an address conflict, so the label depends on the case kind.
  */
 export function statusLabel(kind: CaseKind, status: string): string {
-  if (kind === 'conflicts' && status === 'UNDER_REVIEW') return 'Đang xếp hàng';
+  if (kind === 'conflicts' && status === 'UNDER_REVIEW') return 'Trong danh sách chờ';
   return statusLabels[status] ?? status;
 }
 

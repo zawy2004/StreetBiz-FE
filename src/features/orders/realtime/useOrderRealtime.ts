@@ -44,8 +44,7 @@ export function useOrderRealtime(
     const detailKey = ['orders', scope, 'detail', String(orderId)] as const;
     const listKey = ['orders', scope, 'list'] as const;
 
-    const onOrderUpdated = (message: OrderUpdatedMessage) => {
-      if (message.orderId !== numericOrderId) return;
+    const refresh = () =>
       void Promise.all([
         cache.invalidateQueries({ queryKey: detailKey }),
         cache.invalidateQueries({ queryKey: listKey }),
@@ -53,6 +52,9 @@ export function useOrderRealtime(
           ? [cache.invalidateQueries({ queryKey: ['orders', 'vendor', 'sales'] })]
           : []),
       ]);
+
+    const onOrderUpdated = (message: OrderUpdatedMessage) => {
+      if (message.orderId === numericOrderId) refresh();
     };
 
     const connection: HubConnection = new HubConnectionBuilder()
@@ -66,13 +68,22 @@ export function useOrderRealtime(
       .configureLogging(signalRLogger)
       .build();
 
+    // Once subscribed, the page stops polling and waits for pushes. A change made between the
+    // page's first load and the subscription (the stall accepting the moment the customer opens
+    // the order, or anything during a reconnect) was pushed to nobody, so catch up once here or
+    // the page would show the old status until reloaded.
+    const subscribe = async () => {
+      await connection.invoke('SubscribeOrder', numericOrderId);
+      refresh();
+      setConnected(true);
+    };
+
     connection.on('OrderUpdated', onOrderUpdated);
     connection.onreconnecting(() => setConnected(false));
     connection.onreconnected(async () => {
       if (disposed) return;
       try {
-        await connection.invoke('SubscribeOrder', numericOrderId);
-        setConnected(true);
+        await subscribe();
       } catch {
         setConnected(false);
       }
@@ -86,8 +97,7 @@ export function useOrderRealtime(
           await connection.stop();
           return;
         }
-        await connection.invoke('SubscribeOrder', numericOrderId);
-        setConnected(true);
+        await subscribe();
       } catch {
         setConnected(false);
         if (connection.state !== HubConnectionState.Disconnected) {

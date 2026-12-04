@@ -212,6 +212,10 @@ const ContractScheduleScreen = lazyScreen(
   'ContractScheduleScreen',
 );
 const MenuScreen = lazyScreen(() => import('@/features/storefronts/screens'), 'MenuScreen');
+const CounterSaleScreen = lazyScreen(
+  () => import('@/features/storefronts/screens'),
+  'CounterSaleScreen',
+);
 const SalesSummaryScreen = lazyScreen(
   () => import('@/features/storefronts/screens'),
   'SalesSummaryScreen',
@@ -354,6 +358,10 @@ const PricingScheduleScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/PricingScheduleScreen'),
   'PricingScheduleScreen',
 );
+const ViolationRecordScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ViolationRecordScreen'),
+  'ViolationRecordScreen',
+);
 const RecordViolationScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/RecordViolationScreen'),
   'RecordViolationScreen',
@@ -454,7 +462,7 @@ function NotFoundScreen() {
         Không tìm thấy trang.
       </p>
       <p className="max-w-[40ch] text-body-md text-muted">
-        Đường dẫn này không có ô nào. Có thể trang đã đổi chỗ hoặc gõ nhầm địa chỉ.
+        Không có trang nào ở địa chỉ này. Có thể trang đã được chuyển đi hoặc địa chỉ bị gõ nhầm.
       </p>
       <Link
         to={home}
@@ -644,6 +652,7 @@ export function AppRouter() {
           <Route path="store/food-safety/:id/edit" element={<FoodSafetyApplyScreen />} />
           <Route path="store/orders" element={<VendorOrdersScreen />} />
           <Route path="store/sales" element={<SalesSummaryScreen />} />
+          <Route path="store/counter" element={<CounterSaleScreen />} />
           <Route path="orders" element={<VendorOrdersScreen />} />
           <Route path="orders/sales-summary" element={<SalesSummaryScreen />} />
           <Route path="orders/scan" element={<VendorPickupScanScreen />} />
@@ -652,7 +661,7 @@ export function AppRouter() {
 
         <Route
           path="/ward"
-          element={<RoleShell role="WARD_AUTHORITY" roleLabel="Cán bộ Phường" items={WARD_TABS} />}
+          element={<RoleShell role="WARD_AUTHORITY" roleLabel="Cán bộ phường" items={WARD_TABS} />}
         >
           <Route path="dashboard" element={<WardDashboardScreen />} />
           <Route path="reports" element={<CollectionReportScreen />} />
@@ -680,6 +689,7 @@ export function AppRouter() {
           <Route path="slots/:slotId" element={<SlotEditScreen />} />
           <Route path="patrol" element={<PermitScanScreen />} />
           <Route path="patrol/violations/new" element={<RecordViolationScreen />} />
+          <Route path="patrol/violations/:violationId" element={<ViolationRecordScreen />} />
           <Route path="patrol/permits/:permitId/action" element={<PermitActionScreen />} />
           <Route path="settings/pricing" element={<PricingScheduleScreen />} />
           <Route path="settings/penalties" element={<PenaltyScheduleScreen />} />

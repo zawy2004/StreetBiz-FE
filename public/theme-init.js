@@ -1,4 +1,4 @@
-/* global window, document, localStorage, matchMedia */
+/* global window, document, localStorage, matchMedia, URL */
 // Runs before first paint (a blocking script in <head>), as an external file so the
 // Content-Security-Policy can forbid every inline script.
 (function () {
@@ -24,5 +24,29 @@
     if (dark) document.documentElement.classList.add('dark');
   } catch {
     // Storage blocked: keep the light theme.
+  }
+
+  // Landing page: start its large street photo now. Left to React, the request waits for the whole
+  // app to load and then queues behind the fonts. Must match the <img> in StreetHero.tsx, or the
+  // browser downloads two sizes (landing-photo-preload.test.tsx checks it).
+  if (window.location.pathname === '/') {
+    try {
+      var origin = new URL(document.documentElement.dataset.apiBase).origin;
+      var link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.setAttribute(
+        'imagesrcset',
+        [960, 1440, 1672]
+          .map(function (w) {
+            return origin + '/static/hero/hanoi-street-' + w + '.webp ' + w + 'w';
+          })
+          .join(', '),
+      );
+      link.setAttribute('imagesizes', '(min-width: 1024px) 640px, (min-width: 640px) 100vw, 50vw');
+      document.head.appendChild(link);
+    } catch {
+      // No API address in this build: the page loads the photo itself.
+    }
   }
 })();

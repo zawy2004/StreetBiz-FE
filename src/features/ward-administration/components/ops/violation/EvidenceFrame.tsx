@@ -70,23 +70,26 @@ export function EvidenceFrame({ label, uri, onChange, onRemove, status }: Props)
   const frame = 'relative aspect-[4/3] w-full overflow-hidden rounded-[20px] lg:max-w-[560px]';
 
   if (!uri) {
+    // Empty: one compact row, so the form below stays in view; the 4:3 print appears with a photo.
     return (
-      <div className={frame}>
+      <div className="w-full lg:max-w-[560px]">
         {fileInput}
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="group flex h-full w-full flex-col items-center justify-center gap-sm rounded-[20px] border-2 border-dashed border-border bg-[#FFF3E8]/60 p-md text-center transition-colors hover:border-primary/50 dark:bg-sunken/60"
+          className="group flex min-h-[88px] w-full items-center gap-md rounded-[20px] border-2 border-dashed border-border bg-[#FFF3E8]/60 px-md py-sm text-left transition-colors hover:border-primary/50 dark:bg-sunken/60"
         >
           <span
             aria-hidden="true"
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-card text-primary shadow-card transition-transform duration-200 group-hover:scale-105"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-card text-primary shadow-card transition-transform duration-200 group-hover:scale-105"
           >
-            <Icon name="camera-plus-outline" size={30} color="currentColor" />
+            <Icon name="camera-plus-outline" size={28} color="currentColor" />
           </span>
-          <span className="text-[16px] font-semibold text-text">{label}</span>
-          <span className="max-w-[34ch] text-body-sm text-muted">
-            Chụp hoặc chọn ảnh rõ vạch sơn, vật dụng lấn chiếm và biển hiệu của quầy.
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-[16px] font-semibold text-text">{label}</span>
+            <span className="text-body-sm text-muted">
+              Chụp hoặc chọn ảnh rõ vạch sơn, vật dụng lấn chiếm và biển hiệu của quầy.
+            </span>
           </span>
         </button>
       </div>

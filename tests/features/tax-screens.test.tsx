@@ -17,6 +17,7 @@ import type {
   WardTaxHouseholdsDto,
 } from '@/core/api';
 import { platformApi, usePlatformSession } from '@/features/platform-administration/platform-api';
+import { todayIso } from '@/features/tax/tax-format';
 
 const client = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -314,6 +315,91 @@ describe('TaxHomeScreen', () => {
     expect(client.apiGetBlob).toHaveBeenCalledWith('/vendor/tax/revenue-book/export?year=2026');
   });
 
+  describe('reminder to record direct sales', () => {
+    beforeEach(() => localStorage.clear());
+
+    it('counts the days since the last direct sale was recorded and opens the add sheet for today', async () => {
+      serve({ '/vendor/tax/overview': overview({ lastRecordedDate: '2026-10-15' }) });
+      mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+
+      const banner = await screen.findByRole('region', { name: 'Đã 3 ngày bạn chưa ghi bán trực tiếp' });
+      expect(within(banner).getByText('Lần ghi gần nhất: 15/10/2026')).toBeInTheDocument();
+
+      await userEvent.click(within(banner).getByRole('button', { name: /Ghi doanh thu hôm nay/ }));
+      expect(await screen.findByText('OTHER PAGE')).toBeInTheDocument();
+    });
+
+    it('says so plainly to a household that has never recorded one', async () => {
+      serve({ '/vendor/tax/overview': overview({ lastRecordedDate: null }) });
+      mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+
+      const banner = await screen.findByRole('region', { name: 'Bạn chưa ghi khoản bán trực tiếp nào' });
+      expect(within(banner).queryByText(/Lần ghi gần nhất/)).not.toBeInTheDocument();
+    });
+
+    it('stays away once today is recorded, and when the API does not say', async () => {
+      serve({ '/vendor/tax/overview': overview({ lastRecordedDate: '2026-10-18' }) });
+      const first = mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+      await screen.findByText('Doanh thu năm 2026 đến nay');
+      expect(screen.queryByRole('region', { name: /chưa ghi/ })).not.toBeInTheDocument();
+      first.unmount();
+
+      serve({ '/vendor/tax/overview': overview() });
+      mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+      await screen.findByText('Doanh thu năm 2026 đến nay');
+      expect(screen.queryByRole('region', { name: /chưa ghi/ })).not.toBeInTheDocument();
+    });
+
+    it('is not shown on an earlier year, whose book is closed', async () => {
+      serve({ '/vendor/tax/overview': overview({ taxYear: 2026, today: '2027-01-10', yearEnded: true, lastRecordedDate: null }) });
+      mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+
+      await screen.findByText('Doanh thu năm 2026 đến nay');
+      expect(screen.queryByRole('region', { name: /chưa ghi/ })).not.toBeInTheDocument();
+    });
+
+    it('hides for the rest of the day when the household did not sell directly', async () => {
+      serve({ '/vendor/tax/overview': overview({ lastRecordedDate: '2026-10-17' }) });
+      const first = mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+
+      const banner = await screen.findByRole('region', { name: 'Hôm nay bạn chưa ghi bán trực tiếp' });
+      await userEvent.click(within(banner).getByRole('button', { name: 'Hôm nay không bán trực tiếp' }));
+      expect(screen.queryByRole('region', { name: /chưa ghi/ })).not.toBeInTheDocument();
+      expect(localStorage.getItem('streetbiz.tax.noDirectSalesOn')).toBe('2026-10-18');
+      first.unmount();
+
+      // Opened again the same day: still hidden. The next day it is back.
+      mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+      await screen.findByText('Doanh thu năm 2026 đến nay');
+      expect(screen.queryByRole('region', { name: /chưa ghi/ })).not.toBeInTheDocument();
+      cleanup();
+
+      serve({ '/vendor/tax/overview': overview({ today: '2026-10-19', lastRecordedDate: '2026-10-17' }) });
+      mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+      expect(await screen.findByRole('region', { name: 'Đã 2 ngày bạn chưa ghi bán trực tiếp' })).toBeInTheDocument();
+    });
+
+    it('still works where the browser refuses storage', async () => {
+      const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      try {
+        serve({ '/vendor/tax/overview': overview({ lastRecordedDate: '2026-10-17' }) });
+        mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
+
+        const banner = await screen.findByRole('region', { name: 'Hôm nay bạn chưa ghi bán trực tiếp' });
+        await userEvent.click(within(banner).getByRole('button', { name: 'Hôm nay không bán trực tiếp' }));
+        expect(screen.queryByRole('region', { name: /chưa ghi/ })).not.toBeInTheDocument();
+      } finally {
+        getItem.mockRestore();
+        setItem.mockRestore();
+      }
+    });
+  });
+
   it('shows an error with a retry when the overview cannot be loaded', async () => {
     client.apiGet.mockRejectedValue(new Error('boom'));
     mount('/vendor/tax', '/vendor/tax', <TaxHomeScreen />);
@@ -361,6 +447,39 @@ describe('RevenueLedgerScreen', () => {
       channel: 'BANK_TRANSFER',
       note: 'Khách quen',
     });
+  });
+
+  it('opens the add sheet on the day a reminder link names, on that day\'s month', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-02T09:00:00'));
+    try {
+      serve({ '/vendor/tax/ledger': ledger });
+      mount('/vendor/tax/ledger?add=2026-10-15', '/vendor/tax/ledger', <RevenueLedgerScreen />);
+
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByLabelText('Ngày bán')).toHaveValue('2026-10-15');
+      expect(client.apiGet).toHaveBeenCalledWith('/vendor/tax/ledger?year=2026&month=10');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens the add sheet for today from the banner, and lets it be closed', async () => {
+    serve({ '/vendor/tax/ledger': ledger });
+    mount('/vendor/tax/ledger?add=today', '/vendor/tax/ledger', <RevenueLedgerScreen />);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Ngày bán')).toHaveValue(todayIso());
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('ignores an add link for a future day', async () => {
+    serve({ '/vendor/tax/ledger': ledger });
+    mount('/vendor/tax/ledger?add=2999-01-01', '/vendor/tax/ledger', <RevenueLedgerScreen />);
+
+    await screen.findByText('18/10/2026');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('refuses an amount above the per-entry limit', async () => {

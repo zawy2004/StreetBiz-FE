@@ -93,6 +93,7 @@ export function MessageBubble({
   onAsk,
   readAloud,
   trail = [],
+  latest = true,
 }: {
   message: AssistantMessage;
   role: AssistantRole;
@@ -103,6 +104,8 @@ export function MessageBubble({
   onAsk?: (question: string) => void;
   readAloud?: ReadAloud;
   trail?: string[];
+  /** Only the newest answer offers "ask next" chips; older ones would repeat stale choices. */
+  latest?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<boolean>();
@@ -160,7 +163,12 @@ export function MessageBubble({
   const failed = ['FAILED', 'INTERRUPTED', 'CANCELLED'].includes(message.status);
   const live = message.sources.find((s) => s.kind === 'LIVE_DATA' && s.observedAt);
   const kinds = [...new Set(message.sources.map((s) => s.kind))];
-  const suggestions = onAsk ? followUps(message, role) : [];
+  const suggestions =
+    onAsk && latest && message.status === 'COMPLETED'
+      ? message.suggestions?.length
+        ? message.suggestions.slice(0, 3)
+        : followUps(message, role)
+      : [];
   const copy = async () => {
     try {
       const cards = message.cards
@@ -269,7 +277,10 @@ export function MessageBubble({
             className={`sb-cards${otherCards.length >= 3 && !expandedCards ? ' is-carousel' : ''}`}
           >
             {(expandedCards ? otherCards : otherCards.slice(0, 4)).map((card, i) => (
-              <div className="sb-card" key={`${card.title}-${i}`}>
+              <div
+                className={card.actionId?.startsWith('vendor.available_slots:') ? 'sb-card sb-slot-suggestion' : 'sb-card'}
+                key={`${card.title}-${i}`}
+              >
                 {card.imageUrl && PUBLIC_UPLOAD.test(card.imageUrl) && (
                   <img
                     src={apiAssetUrl(card.imageUrl)}
@@ -328,7 +339,7 @@ export function MessageBubble({
           <summary>
             Các bước tiếp theo <span>{message.checklist?.length} bước</span>
           </summary>
-          <p>Hướng dẫn đối chiếu; chưa xác nhận các bước đã hoàn tất.</p>
+          <p>Các bước gợi ý để bạn tự kiểm tra; trợ lý chưa xác nhận bước nào đã xong.</p>
           <ol>
             {message.checklist?.map((step, i) => {
               const action = actions.find((a) => a.id === step.actionId);
@@ -393,7 +404,7 @@ export function MessageBubble({
                 <strong>{source.title}</strong>
                 <span>
                   {source.observedAt
-                    ? `${source.kind === 'IMAGE_ANALYSIS' ? 'Phân tích' : 'Tra cứu'} lúc ${stamp(source.observedAt)}${source.kind === 'LIVE_DATA' ? ' · cần tra cứu lại khi xác minh hiện tại' : ''}`
+                    ? `${source.kind === 'IMAGE_ANALYSIS' ? 'Phân tích' : 'Tra cứu'} lúc ${stamp(source.observedAt)}${source.kind === 'LIVE_DATA' ? ' · số liệu có thể đã thay đổi, hãy tra lại khi cần' : ''}`
                     : source.documentVersion}
                 </span>
                 {actions

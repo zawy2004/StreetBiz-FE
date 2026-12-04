@@ -1,5 +1,7 @@
 export * from './BrandLogo';
 export * from './Button';
+export * from './CopyButton';
+export * from './copy-text';
 export * from './Card';
 export * from './Money';
 export * from './formatVnd';

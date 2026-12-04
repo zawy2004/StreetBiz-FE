@@ -17,7 +17,7 @@ const street = (w: number) => staticPhotoUrl(`hero/hanoi-street-${w}.webp`);
 const TRUST: { icon: IconName; label: string }[] = [
   { icon: 'qrcode', label: 'Giấy phép QR' },
   { icon: 'shield-check-outline', label: 'Xác minh CCCD' },
-  { icon: 'wallet-outline', label: 'Thanh toán MoMo, ZaloPay' },
+  { icon: 'wallet-outline', label: 'Thanh toán VietQR, MoMo, ZaloPay' },
 ];
 
 /**
@@ -123,7 +123,8 @@ function StreetFrame() {
             ref={imgRef}
             src={street(1440)}
             srcSet={`${street(960)} 960w, ${street(1440)} 1440w, ${street(1672)} 1672w`}
-            sizes="(min-width: 1024px) 640px, 100vw"
+            // Phones take the 960 px file: sharp enough for this frame and half the size.
+            sizes="(min-width: 1024px) 640px, (min-width: 640px) 100vw, 50vw"
             width={1672}
             height={941}
             alt=""
@@ -136,7 +137,7 @@ function StreetFrame() {
           <PaintedSlots painted={painted} reduced={reduced} />
           <LicenseCard shown={painted} reduced={reduced} />
           <figcaption className="absolute left-sm top-sm rounded-full bg-white/85 px-2.5 py-1 text-[12px] font-medium text-[#2B3640] backdrop-blur">
-            Ảnh minh họa
+            Ảnh minh hoạ
           </figcaption>
         </>
       )}

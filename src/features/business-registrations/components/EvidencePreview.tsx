@@ -3,8 +3,10 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Icon, Spinner } from '@/components/common';
 import { vendorRegistrationApi, type ApiEvidence } from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
+import { isDisposedEvidence } from '@/core/security/disposed-evidence';
 import { colors } from '@/theme';
 import { EVIDENCE_LABELS } from '../new-registration-store';
+import { DisposedEvidence } from './DisposedEvidence';
 
 type Props = {
   evidence: Pick<ApiEvidence, 'fileUrl'> & { evidenceType: string };
@@ -27,8 +29,10 @@ export function EvidencePreview({ evidence, label: labelOverride }: Props) {
   const [objectUrl, setObjectUrl] = useState<string>();
   const [isPdf, setIsPdf] = useState(false);
   const [failed, setFailed] = useState(false);
+  const disposed = isDisposedEvidence(evidence.fileUrl);
 
   useEffect(() => {
+    if (disposed) return;
     if (!isLiveApi) {
       setObjectUrl(evidence.fileUrl || undefined);
       return;
@@ -52,7 +56,7 @@ export function EvidencePreview({ evidence, label: labelOverride }: Props) {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [evidence.fileUrl]);
+  }, [evidence.fileUrl, disposed]);
 
   const frame = (content: ReactNode) => (
     <div className="flex flex-col items-center gap-2xs" style={{ width: SIZE }}>
@@ -66,6 +70,7 @@ export function EvidencePreview({ evidence, label: labelOverride }: Props) {
     </div>
   );
 
+  if (disposed) return frame(<DisposedEvidence compact />);
   if (failed) {
     return frame(<Icon name="alert-circle-outline" size={24} color={colors.error} />);
   }

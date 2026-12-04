@@ -8,6 +8,7 @@ import { AppHeader, Screen } from '@/components/layout';
 import { BankTransferPanel, useBankTransferPolling } from '@/components/payment';
 import { commerceApi, errorMessage } from '@/core/api';
 import { env, isDev } from '@/core/config/env';
+import { CARTS_KEY } from '@/features/cart/cart-query';
 import { orderApi } from '../api/orderApi';
 import { OfflineNotice } from '../components/OrderShapes';
 import { formatClock, providerName } from '../components/order-display';
@@ -54,7 +55,7 @@ export function OrderPaymentScreen() {
       // Paying consumes the cart; failing or cancelling unfreezes it. A check that finds the
       // order still waiting (every few seconds while a VietQR is shown) changes neither.
       if (kind !== 'sync' || next.orderStatus !== 'PENDING_PAYMENT') {
-        await queryClient.invalidateQueries({ queryKey: ['commerce', 'cart'] });
+        await queryClient.invalidateQueries({ queryKey: CARTS_KEY });
       }
       if (kind === 'sync') {
         if (next.orderStatus === 'PLACED') {
@@ -156,13 +157,16 @@ export function OrderPaymentScreen() {
   // PAY-02: the cart is kept after a failed payment, so paying again is one press away. It starts a new
   // checkout (a new order, a new Idempotency-Key); the cancelled order is never reused.
   const payAgain = cancelled ? (
-    <Button label="Thanh toán lại" onPress={() => navigate('/customer/checkout')} />
+    <Button
+      label="Thanh toán lại"
+      onPress={() => navigate(`/customer/checkout?store=${data.storefront.storefrontId}`)}
+    />
   ) : null;
   const toCart = cancelled ? (
     <Button
       label="Về giỏ hàng"
       variant="outline"
-      onPress={() => navigate('/customer/explore/cart')}
+      onPress={() => navigate(`/customer/explore/cart?store=${data.storefront.storefrontId}`)}
     />
   ) : null;
   const toDetail = (
@@ -195,7 +199,7 @@ export function OrderPaymentScreen() {
                     ? 'Nếu bạn đã thanh toán trên MoMo, bấm "Kiểm tra lại" để hệ thống hỏi MoMo kết quả.'
                     : showSandbox
                       ? 'Môi trường thử nghiệm chưa nối cổng thanh toán thật. Chọn kết quả thanh toán bên dưới.'
-                      : 'Trang này tự kiểm tra trạng thái từ backend. Tham số trên URL quay lại không được dùng làm bằng chứng thanh toán thành công.'}
+                      : 'Trang này tự kiểm tra trạng thái thanh toán với hệ thống, không dựa vào đường dẫn quay lại từ cổng thanh toán.'}
                 </p>
                 <p className="flex items-center justify-center gap-1.5 text-body-sm text-muted">
                   <Icon name="lock-outline" size={15} color="currentColor" />
@@ -211,7 +215,7 @@ export function OrderPaymentScreen() {
                   Đặt món thành công
                 </p>
                 <p className="text-body-lg text-text/80">
-                  Backend đã xác nhận thanh toán và chuyển đơn cho người bán.
+                  Hệ thống đã xác nhận thanh toán và chuyển đơn cho người bán.
                 </p>
               </>
             ) : cancelled ? (
@@ -227,7 +231,7 @@ export function OrderPaymentScreen() {
               </>
             ) : (
               <p className={`text-[17px] font-semibold leading-7 ${tone.ink}`}>
-                Thanh toán đã được backend xác nhận.
+                Thanh toán đã được hệ thống xác nhận.
               </p>
             )}
           </div>

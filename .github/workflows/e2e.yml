@@ -1,0 +1,123 @@
+name: E2E
+
+# The Playwright journeys (e2e/) against a real StreetBiz-BE and SQL Server, built from scratch on
+# every run: schema + demo seed + e2e/fixtures/e2e-fixture.sql in a throwaway container. Nothing
+# here touches the shared development database, the VPS or any payment gateway (sandbox only).
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      backend_ref:
+        description: StreetBiz-BE branch, tag or commit to test against
+        default: develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Only reachable inside this job's network; the container is thrown away with the job.
+  SA_PASSWORD: E2e-Throwaway-Pa55
+  E2E_API_URL: http://localhost:5123
+  E2E_WEB_URL: http://localhost:4174
+
+jobs:
+  journeys:
+    name: Playwright journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: E2e-Throwaway-Pa55
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P E2e-Throwaway-Pa55 -C -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out StreetBiz-BE
+        uses: actions/checkout@v7
+        with:
+          repository: zawy2004/StreetBiz-BE
+          ref: ${{ inputs.backend_ref || 'develop' }}
+          path: backend
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # The scripts are UTF-8 (Vietnamese reference data): -f 65001, or ward names arrive garbled.
+      - name: Build the E2E database
+        run: |
+          id=${{ job.services.sqlserver.id }}
+          docker cp backend/db/StreetBiz_SQL_Server.sql "$id":/tmp/schema.sql
+          docker cp backend/db/StreetBiz_Demo_Seed.sql "$id":/tmp/seed.sql
+          docker cp e2e/fixtures/e2e-fixture.sql "$id":/tmp/fixture.sql
+          sql() { docker exec "$id" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA_PASSWORD" -C -I -b -f 65001 "$@"; }
+          sql -Q "CREATE DATABASE [StreetBizDB_E2E]"
+          sql -d StreetBizDB_E2E -i /tmp/schema.sql > /dev/null
+          sql -d StreetBizDB_E2E -i /tmp/seed.sql > /dev/null
+          sql -d StreetBizDB_E2E -i /tmp/fixture.sql
+
+      - name: Build the API
+        run: dotnet build backend/src/StreetBiz.API -c Release
+
+      # Development: OTPs are written to the log instead of texted (Sms__Provider=Logging), which
+      # the sign-up journey reads back. Throwaway signing keys; sandbox payments only.
+      - name: Start the API
+        working-directory: backend/src/StreetBiz.API/bin/Release/net8.0
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://localhost:5123
+          STREETBIZ_DB_CONNECTION: Server=localhost,1433;Database=StreetBizDB_E2E;User Id=sa;Password=E2e-Throwaway-Pa55;TrustServerCertificate=True
+          Sms__Provider: Logging
+          Otp__MaxPerIpPerHour: '1000'
+          Payments__SandboxEnabled: 'true'
+          Jwt__SigningKey: e2e-only-jwt-signing-key-0123456789abcdef
+          Permit__SigningKey: e2e-only-permit-signing-key-0123456789abcdef
+          OrderPickup__SigningKey: e2e-only-pickup-signing-key-0123456789abcdef
+          Cors__AllowedOrigins__0: http://localhost:4174
+        run: |
+          nohup dotnet StreetBiz.API.dll > "$GITHUB_WORKSPACE/e2e-api.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fs http://localhost:5123/health > /dev/null && exit 0
+            sleep 2
+          done
+          echo "The API did not start:"; tail -n 80 "$GITHUB_WORKSPACE/e2e-api.log"; exit 1
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the journeys
+        run: npx playwright test
+        env:
+          E2E_API_LOG: ${{ github.workspace }}/e2e-api.log
+
+      - name: Upload the report, traces and API log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            playwright-report
+            test-results
+            e2e-api.log
+          retention-days: 7

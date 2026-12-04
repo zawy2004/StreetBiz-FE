@@ -6,6 +6,7 @@ import { TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { ErrorState, showToast } from '@/components/feedback';
+import { ApiError } from '@/core/api/problem';
 import { isLiveApi } from '@/core/config/env';
 import { useMediaQuery } from '@/hooks/useBreakpoint';
 import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
@@ -19,6 +20,7 @@ import {
   RecordedDecision,
 } from '../components/review/Primitives';
 import {
+  DecisionClosedNote,
   DecisionDeskCard,
   FeeReceipt,
   IssuanceStrip,
@@ -106,7 +108,7 @@ export function RentalApplicationReviewScreen() {
   const mockBlockers: string[] = [];
   if (mockApplication && !mockIsRegApproved) {
     mockBlockers.push(
-      `Hồ sơ điểm kinh doanh của hộ "${mockVendor?.business_name || 'Hộ kinh doanh'}" đang ở trạng thái "${mockRegistration?.registration_status || 'CHƯA ĐĂNG KÝ'}". Theo quy định BR-16, hồ sơ điểm bán phải được xác nhận ĐỦ ĐIỀU KIỆN (APPROVED) trước khi cấp phép sử dụng hè phố.`,
+      `Hồ sơ điểm kinh doanh của hộ "${mockVendor?.business_name || 'Hộ kinh doanh'}" đang ở trạng thái "${mockRegistration?.registration_status || 'CHƯA ĐĂNG KÝ'}". Hồ sơ điểm bán phải được xác nhận đủ điều kiện trước khi cấp phép sử dụng hè phố.`,
     );
   }
 
@@ -116,6 +118,9 @@ export function RentalApplicationReviewScreen() {
   const ownerName = liveDetail ? null : (mockVendor?.owner_name ?? 'Đại diện hộ kinh doanh');
   const vendorPhone = liveDetail?.vendorPhone ?? mockVendor?.phone ?? '';
   const status = liveDetail?.status ?? mockApplication?.application_status ?? 'PENDING';
+  // Only an open application can be decided (the server refuses the rest): an approved one
+  // already has its contract and permit, so "Từ chối" there would contradict them.
+  const decidable = status === 'PENDING' || status === 'UNDER_REVIEW';
   const slotCode = liveDetail?.slotCode ?? mockSlot?.slot_code ?? '';
   const slotStreet = liveDetail?.slotStreet ?? mockSlot?.street ?? '';
   const mockSizeM2 = mockSlot?.size_m2 ?? 3;
@@ -153,7 +158,7 @@ export function RentalApplicationReviewScreen() {
     }
 
     if (decision === 'APPROVE' && !canApprove) {
-      showToast(blockers[0] || 'Chưa đủ điều kiện cấp phép (Vi phạm quy định BR-16)');
+      showToast(blockers[0] || 'Chưa đủ điều kiện cấp phép: hồ sơ điểm bán chưa được duyệt');
       return;
     }
 
@@ -174,6 +179,8 @@ export function RentalApplicationReviewScreen() {
         return;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Lỗi xử lý hồ sơ cấp phép');
+        // Decided elsewhere meanwhile: reload so the stale buttons give way to the outcome.
+        if (err instanceof ApiError && err.status === 409) live.retry();
         return;
       }
     }
@@ -207,7 +214,7 @@ export function RentalApplicationReviewScreen() {
       rows={[
         { label: 'Thời hạn đề nghị:', value: termText },
         {
-          label: 'Tiền thuê ô (đã trừ khuyến mãi):',
+          label: 'Tiền thuê ô (đã trừ giảm theo quý):',
           value: `${rentFee.toLocaleString('vi-VN')} đ`,
         },
         ...(otherFees > 0
@@ -222,7 +229,7 @@ export function RentalApplicationReviewScreen() {
       totalAria={`Tổng phí dự kiến thu ${totalFee.toLocaleString('vi-VN')} đồng`}
       footnotes={
         <p>
-          Tính theo biểu giá khu vực Phường đã cấu hình (PricingZones), đúng bằng lịch thu phí sẽ
+          Tính theo biểu giá khu vực phường đã cấu hình, đúng bằng lịch thu phí sẽ
           tạo khi duyệt.
         </p>
       }
@@ -249,7 +256,7 @@ export function RentalApplicationReviewScreen() {
     <Screen
       width="wide"
       footer={
-        wide ? undefined : (
+        wide || !decidable ? undefined : (
           <StickyActions>
             <div className="flex-1">
               <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
@@ -269,7 +276,7 @@ export function RentalApplicationReviewScreen() {
     >
       <AppHeader
         title={vendorName || 'Thẩm định cấp phép'}
-        subtitle="Giấy phép sử dụng tạm thời lòng đường, vỉa hè (WARD-07/08)"
+        subtitle="Giấy phép sử dụng tạm thời lòng đường, vỉa hè"
         back
       />
       <div className="flex flex-wrap items-center gap-xs">
@@ -300,7 +307,7 @@ export function RentalApplicationReviewScreen() {
           {/* Business Rule Blocker Alert (BR-16) */}
           {blockers.length > 0 ? (
             <PrerequisiteLock
-              title="Chưa đủ điều kiện cấp phép (Ràng buộc BR-16)"
+              title="Chưa đủ điều kiện cấp phép"
               blockers={blockers}
             >
               <p className="mt-xs flex flex-wrap items-center gap-x-1 border-t border-[#8F1717]/20 pt-xs dark:border-[#FF9A90]/25 text-[14px] leading-[22px] text-text/80">
@@ -345,7 +352,7 @@ export function RentalApplicationReviewScreen() {
                   },
                   {
                     label: 'Kích thước & Diện tích',
-                    value: `${sizeM2} m² (${width}m rộng x ${length}m dài) · Bảo đảm lối đi bộ tối thiểu 1.5m`,
+                    value: `${sizeM2.toLocaleString('vi-VN')} m² (${width.toLocaleString('vi-VN')} m rộng × ${length.toLocaleString('vi-VN')} m dài) · Bảo đảm lối đi bộ tối thiểu 1,5 m`,
                   },
                   ...(timeWindow
                     ? [
@@ -357,7 +364,7 @@ export function RentalApplicationReviewScreen() {
                     : []),
                   {
                     label: 'Thời hạn đề nghị cấp phép',
-                    value: `${requestedTermDays} ngày (Thời hạn xử lý hồ sơ ≤ 3 ngày làm việc)`,
+                    value: `${requestedTermDays} ngày`,
                   },
                 ]}
               />
@@ -372,7 +379,7 @@ export function RentalApplicationReviewScreen() {
                 ...(ownerName ? [{ label: 'Chủ hộ / Đại diện', value: ownerName }] : []),
                 { label: 'Số điện thoại liên hệ', value: vendorPhone || 'Đã liên kết tài khoản' },
                 {
-                  label: 'Hồ sơ điểm kinh doanh liên kết (BR-16)',
+                  label: 'Hồ sơ điểm kinh doanh liên kết',
                   value: (
                     <span className="flex flex-wrap items-center gap-xs">
                       <span>
@@ -394,37 +401,44 @@ export function RentalApplicationReviewScreen() {
             <LegalBasisLink anchor="duyet-ho-so" />
           </div>
 
-          {wide ? null : noteField}
+          {wide || !decidable ? null : noteField}
+          {!wide && !decidable ? <DecisionClosedNote status={status} /> : null}
         </div>
 
         {wide ? (
           <div className="flex flex-col gap-md pb-[88px] xl:sticky xl:top-md">
             {receipt}
             <DecisionDeskCard title="Quyết định cấp phép">
-              {noteField}
-              <div className="flex flex-col gap-sm">
-                <Button
-                  label="Duyệt & Cấp phép số"
-                  variant="approve"
-                  icon={approveIcon}
-                  disabled={!canApprove}
-                  onPress={() => act('APPROVE')}
-                />
-                {!canApprove ? (
-                  <p className="flex items-start gap-xs text-body-sm text-muted">
-                    <Icon
-                      name="lock-outline"
-                      size={15}
-                      color="currentColor"
-                      className="mt-0.5 shrink-0"
+              {decidable ? (
+                <>
+                  {noteField}
+                  <div className="flex flex-col gap-sm">
+                    <Button
+                      label="Duyệt & Cấp phép số"
+                      variant="approve"
+                      icon={approveIcon}
+                      disabled={!canApprove}
+                      onPress={() => act('APPROVE')}
                     />
-                    Chưa đủ điều kiện cấp phép (BR-16)
-                  </p>
-                ) : null}
-                <div className="pt-xs">
-                  <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
-                </div>
-              </div>
+                    {!canApprove ? (
+                      <p className="flex items-start gap-xs text-body-sm text-muted">
+                        <Icon
+                          name="lock-outline"
+                          size={15}
+                          color="currentColor"
+                          className="mt-0.5 shrink-0"
+                        />
+                        Chưa đủ điều kiện cấp phép
+                      </p>
+                    ) : null}
+                    <div className="pt-xs">
+                      <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <DecisionClosedNote status={status} />
+              )}
             </DecisionDeskCard>
           </div>
         ) : null}

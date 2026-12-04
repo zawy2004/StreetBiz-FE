@@ -241,7 +241,7 @@ export function SlotPlanDiagram({
           fontSize="15"
           fontWeight="700"
         >
-          Lối đi bộ tối thiểu 1.5m
+          Lối đi bộ tối thiểu 1,5 m
         </text>
         {/* pavement band where the slot sits */}
         <rect x="0" y="98" width={W} height="148" className="fill-[#FFF3E8] dark:fill-[#2A2420]" />
@@ -659,6 +659,25 @@ export function DecisionRecord({
  * (`cq`): a Field measures the nearest one, and without this it measured the whole wide screen,
  * put its label in a left column and squeezed the note box into a sliver of this narrow card.
  */
+/**
+ * Stands in for the decision buttons once a case is no longer open: a decided, withdrawn or
+ * returned case has nothing left to decide, and the server refuses a second decision anyway.
+ */
+export function DecisionClosedNote({ status }: { status: string }) {
+  return (
+    <div role="note" className="flex flex-col gap-xs rounded-[12px] bg-sunken p-sm">
+      <span className="flex flex-wrap items-center gap-xs text-body-sm font-semibold text-text">
+        <Icon name="lock-outline" size={16} color="currentColor" />
+        Hồ sơ không còn chờ quyết định
+        <StatusChip code={status} />
+      </span>
+      <p className="text-body-sm text-muted">
+        Quyết định đã được ghi nhận. Không thể duyệt hoặc từ chối lại hồ sơ này.
+      </p>
+    </div>
+  );
+}
+
 export function DecisionDeskCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section

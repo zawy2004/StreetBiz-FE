@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Button, Icon, Money } from '@/components/common';
+import { Button, CopyButton, Icon, Money } from '@/components/common';
 import { ConfirmDialog, ErrorState, showToast } from '@/components/feedback';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { StatusChip } from '@/components/status';
@@ -142,7 +142,7 @@ function LiveOrderDetailScreen() {
                 Đang chờ xác nhận thanh toán
               </p>
               <p className="mt-2xs text-body-md">
-                Trạng thái chỉ thay đổi sau khi backend nhận callback hợp lệ từ cổng thanh toán.
+                Trạng thái chỉ thay đổi khi cổng thanh toán xác nhận với StreetBiz.
               </p>
             </div>
             <div className="md:w-[220px]">
@@ -182,8 +182,9 @@ function LiveOrderDetailScreen() {
           ) : null}
           <div className="order-3 lg:order-none">
             <OrderReceipt order={data} attached={collectable}>
-              <p className="font-sign text-[15px] font-semibold tracking-[0.02em] text-text [font-stretch:80%]">
+              <p className="flex items-center gap-2xs font-sign text-[15px] font-semibold tracking-[0.02em] text-text [font-stretch:80%]">
                 #{data.orderCode}
+                <CopyButton value={data.orderCode} what="mã đơn" size="sm" />
               </p>
               <OrderItemsList items={data.items} />
               <div className="relative">
@@ -315,7 +316,7 @@ function LiveOrderDetailScreen() {
       <ConfirmDialog
         visible={confirmCancel}
         title="Huỷ đơn hàng?"
-        description="Chỉ đơn chưa được người bán nhận mới có thể huỷ. Nếu đã thanh toán, Backend sẽ tạo yêu cầu hoàn tiền."
+        description="Chỉ đơn chưa được người bán nhận mới có thể huỷ. Nếu đã thanh toán, hệ thống sẽ tự tạo yêu cầu hoàn tiền."
         confirmLabel="Huỷ đơn"
         confirmVariant="danger"
         onConfirm={() => transition.mutate()}

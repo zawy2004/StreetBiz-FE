@@ -255,10 +255,29 @@ describe('useOrderRealtime', () => {
     await waitFor(() => expect(result.current).toBe(true));
     expect(hub.urls[0]).toBe('https://api.example.test/hubs/orders');
     expect(latest().invoke).toHaveBeenCalledWith('SubscribeOrder', 12);
+    invalidated.length = 0; // the catch-up on subscribe, covered below
 
     latest().emit('OrderUpdated', { orderId: 99, orderStatus: 'ACCEPTED' });
+    expect(invalidated).toHaveLength(0);
     latest().emit('OrderUpdated', { orderId: 12, orderStatus: 'ACCEPTED' });
 
+    expect(keys()).toEqual(['["orders","customer","detail","12"]', '["orders","customer","list"]']);
+  });
+
+  // Found by the Playwright order journey: the stall accepted the order while the customer's page
+  // was still subscribing, nobody was listening for that push, and the page (no longer polling
+  // once live) showed "waiting for the stall" until reloaded.
+  it('catches up once subscribed, and again after every reconnect', async () => {
+    const { result } = renderHook(() => useOrderRealtime(12, 'customer', true), { wrapper });
+    await waitFor(() => expect(result.current).toBe(true));
+    expect(keys()).toEqual(['["orders","customer","detail","12"]', '["orders","customer","list"]']);
+
+    invalidated.length = 0;
+    const connection = latest();
+    act(() => connection.reconnecting!());
+    await act(async () => {
+      await connection.reconnected!();
+    });
     expect(keys()).toEqual(['["orders","customer","detail","12"]', '["orders","customer","list"]']);
   });
 

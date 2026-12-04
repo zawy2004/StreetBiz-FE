@@ -40,7 +40,7 @@ export function ProposalAssessmentPanel({ record }: { record: WardCase }) {
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-sm">
-        <h2 className="text-headline-sm">Đánh giá khả thi vị trí (AIC-04)</h2>
+        <h2 className="text-headline-sm">Đánh giá khả thi vị trí</h2>
         {canRun && (
           <Button
             label={run.isPending ? 'Đang đánh giá...' : latest ? 'Đánh giá lại' : 'Chạy đánh giá AI'}
@@ -69,7 +69,7 @@ export function ProposalAssessmentPanel({ record }: { record: WardCase }) {
             title={
               latest.isAiGenerated
                 ? `${recommendationLabels[latest.recommendation]} [AI]`
-                : `${recommendationLabels[latest.recommendation]} [Hệ thống — chưa xác minh bằng AI]`
+                : `${recommendationLabels[latest.recommendation]} [Hệ thống, không dùng AI]`
             }
             aiLogId={latest.aiLogId}
           >

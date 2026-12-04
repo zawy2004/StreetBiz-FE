@@ -1,19 +1,9 @@
 import { useId, type ReactNode } from 'react';
 
-import { Button, formatVnd, Icon, QrCode } from '@/components/common';
-import { showToast } from '@/components/feedback';
+import { Button, copyText, formatVnd, Icon, QrCode } from '@/components/common';
 import type { BankTransferDto } from '@/core/api/finance-api';
 import { safeWebUrl } from '@/core/security/safe-url';
 import { formatCountdown, useCountdown } from './useCountdown';
-
-async function copy(value: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    showToast(`Đã sao chép ${what}`);
-  } catch {
-    showToast(`Không sao chép được ${what}. Hãy chọn và sao chép thủ công.`);
-  }
-}
 
 type Props = {
   transfer: BankTransferDto;
@@ -98,18 +88,18 @@ export function BankTransferPanel({ transfer, checking = false, onCheck, childre
         <Detail
           label="Số tài khoản"
           value={transfer.accountNumber}
-          onCopy={() => void copy(transfer.accountNumber, 'số tài khoản')}
+          onCopy={() => void copyText(transfer.accountNumber, 'số tài khoản')}
         />
         {transfer.accountName ? <Detail label="Chủ tài khoản" value={transfer.accountName} /> : null}
         <Detail
           label="Số tiền"
           value={formatVnd(transfer.amount)}
-          onCopy={() => void copy(String(transfer.amount), 'số tiền')}
+          onCopy={() => void copyText(String(transfer.amount), 'số tiền')}
         />
         <Detail
           label="Nội dung chuyển khoản"
           value={transfer.transferContent}
-          onCopy={() => void copy(transfer.transferContent, 'nội dung chuyển khoản')}
+          onCopy={() => void copyText(transfer.transferContent, 'nội dung chuyển khoản')}
           emphasis
         />
       </dl>

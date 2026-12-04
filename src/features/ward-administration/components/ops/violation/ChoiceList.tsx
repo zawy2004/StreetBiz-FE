@@ -7,6 +7,8 @@ export type Choice = {
   label: string;
   /** Secondary words after the label on the same line (e.g. the owner's name). */
   aside?: string;
+  /** A short figure set at the row's right edge (e.g. the fine), read after the label. */
+  badge?: string;
   detail?: ReactNode;
   /** `warn` marks a choice that can be recorded but not fined (no legal basis). */
   tone?: 'default' | 'warn';
@@ -86,6 +88,11 @@ export function ChoiceList({ value, onChange, groups, labelledBy, scroll }: Prop
                       </>
                     ) : null}
                   </span>
+                  {choice.badge ? (
+                    <span className="mt-1 inline-block rounded-full bg-sunken px-xs py-0.5 font-tabular text-label text-text sm:hidden">
+                      {choice.badge}
+                    </span>
+                  ) : null}
                   {choice.detail ? (
                     <span
                       className={[
@@ -107,6 +114,12 @@ export function ChoiceList({ value, onChange, groups, labelledBy, scroll }: Prop
                     </span>
                   ) : null}
                 </span>
+                {choice.badge ? (
+                  // Beside the label from 640px; on a phone it sits under the label (above).
+                  <span className="mt-0.5 hidden shrink-0 rounded-full bg-sunken px-xs py-0.5 font-tabular text-label text-text sm:block">
+                    {choice.badge}
+                  </span>
+                ) : null}
               </button>
             );
           })}

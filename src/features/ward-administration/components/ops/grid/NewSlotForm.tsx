@@ -39,16 +39,19 @@ export function NewSlotForm({
   point,
   zones,
   defaultZoneId,
+  defaultSize,
   onCreated,
 }: {
   point: MapPoint;
   zones: WardZone[];
   defaultZoneId: number;
+  /** Starting size, e.g. the template dragged onto the slot plan. */
+  defaultSize?: { widthMeters: number; lengthMeters: number };
   onCreated: () => void;
 }) {
   const [zoneId, setZoneId] = useState(defaultZoneId);
-  const [width, setWidth] = useState('2');
-  const [length, setLength] = useState('2');
+  const [width, setWidth] = useState(String(defaultSize?.widthMeters ?? 2));
+  const [length, setLength] = useState(String(defaultSize?.lengthMeters ?? 2));
   const [code, setCode] = useState('');
   const [facilities, setFacilities] = useState<SlotFacilities>({
     hasPower: false,

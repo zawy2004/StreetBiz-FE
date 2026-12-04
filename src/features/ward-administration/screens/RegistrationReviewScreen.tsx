@@ -6,6 +6,7 @@ import { TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { AiHint, StatusChip } from '@/components/status';
 import { ErrorState, showToast } from '@/components/feedback';
+import { ApiError } from '@/core/api/problem';
 import { env, isLiveApi } from '@/core/config/env';
 import { useMediaQuery } from '@/hooks/useBreakpoint';
 import { useMockDb } from '@/mocks/db';
@@ -20,7 +21,7 @@ import {
   RecordedDecision,
   ToneBox,
 } from '../components/review/Primitives';
-import { DecisionDeskCard } from '../components/review/PermitDossierParts';
+import { DecisionClosedNote, DecisionDeskCard } from '../components/review/PermitDossierParts';
 import { LiveReviewFailure } from '../components/review/LiveReviewFailure';
 import { useLiveReviewDetail } from '../components/review/useLiveReviewDetail';
 import { RegistrationIntegrityPanel } from '../components/review/RegistrationIntegrityPanel';
@@ -127,6 +128,9 @@ export function RegistrationReviewScreen() {
   const idNumber = fallbackIdNumber;
   const vendorType = liveDetail?.vendorType ?? mockRegistration?.vendor_type ?? 'ITINERANT';
   const status = liveDetail?.status ?? mockRegistration?.registration_status ?? 'SUBMITTED';
+  // The ward decides only a file still waiting for it (RegistrationStatuses.Transitions on the
+  // server); every other status shows the recorded outcome instead of the buttons.
+  const decidable = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
   const address = liveDetail?.address ?? mockRegistration?.address ?? '';
   const fastTrack = liveDetail?.fastTrack ?? mockRegistration?.fast_track ?? false;
 
@@ -161,8 +165,8 @@ export function RegistrationReviewScreen() {
         setCustomAiCheck(res);
         showToast(
           res.isAiGenerated
-            ? 'Đã đối soát CCCD thành công [AI]'
-            : (res.summary ?? 'Không thể đối soát CCCD'),
+            ? 'Đã đối chiếu CCCD thành công [AI]'
+            : (res.summary ?? 'Không thể đối chiếu CCCD'),
         );
       } else {
         // Mock demo delay -- clearly NOT a real AI call, must not claim "Gemini Vision".
@@ -175,7 +179,7 @@ export function RegistrationReviewScreen() {
           discrepancies: [],
           isAiGenerated: false,
         });
-        showToast('Đã quét và đối soát CCCD (chế độ mô phỏng, không gọi AI thật)');
+        showToast('Đã quét và đối chiếu CCCD (chế độ mô phỏng, không gọi AI thật)');
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Lỗi bóc tách ảnh CCCD');
@@ -214,7 +218,7 @@ export function RegistrationReviewScreen() {
         setLiveDetail(updated);
         showToast('Đã ghi nhận xác nhận đối chiếu CCCD thủ công.');
       } else {
-        showToast('Đã ghi nhận xác nhận (chế độ demo, không có gate phía máy chủ).');
+        showToast('Đã ghi nhận xác nhận (chế độ demo, máy chủ không kiểm tra).');
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Lỗi xác nhận đối chiếu CCCD');
@@ -239,7 +243,7 @@ export function RegistrationReviewScreen() {
         await complianceApi.decideEnrollment(
           id,
           action,
-          note.trim() || 'Hồ sơ đủ điều kiện thực địa trật tự đô thị',
+          note.trim() || 'Hồ sơ đủ điều kiện về trật tự đô thị',
           status,
         );
         showToast(
@@ -253,6 +257,9 @@ export function RegistrationReviewScreen() {
         return;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Lỗi xử lý hồ sơ');
+        // Someone else decided first: show the file as it is now rather than leave the
+        // stale buttons on screen.
+        if (err instanceof ApiError && err.status === 409) live.retry();
         return;
       }
     }
@@ -308,7 +315,7 @@ export function RegistrationReviewScreen() {
     <Screen
       width="wide"
       footer={
-        wide ? undefined : (
+        wide || !decidable ? undefined : (
           <StickyActions>
             <div className="grid w-full grid-cols-2 gap-sm lg:grid-cols-[auto_auto_auto]">
               <Button label="Yêu cầu bổ sung" variant="outline" onPress={() => act('MORE_INFO')} />
@@ -329,7 +336,7 @@ export function RegistrationReviewScreen() {
     >
       <AppHeader
         title={displayName}
-        subtitle="Thẩm định điểm kinh doanh vỉa hè (WARD-04/05/06)"
+        subtitle="Thẩm định điểm kinh doanh vỉa hè"
         back
       />
       <div className="flex flex-col gap-sm lg:flex-row lg:items-center lg:justify-between">
@@ -457,9 +464,8 @@ export function RegistrationReviewScreen() {
               </AiSuggestionCard>
             </div>
           ) : env.enableAiCompliance ? (
-            <AiHint title="Đối chiếu dữ liệu [Hệ thống — chưa xác minh bằng AI]">
-              Thông tin số CCCD và địa chỉ khai báo khớp với tiêu chuẩn điểm kinh doanh vỉa hè theo
-              quy định địa phương.
+            <AiHint title="Đối chiếu dữ liệu [Hệ thống, không dùng AI]">
+              Số CCCD và địa chỉ khai báo đã đủ để thẩm định.
             </AiHint>
           ) : null}
 
@@ -489,7 +495,7 @@ export function RegistrationReviewScreen() {
 
           <DossierBlock
             id="reg-identity"
-            title="Xác minh danh tính (bắt buộc trước khi duyệt — BR-41)"
+            title="Xác minh danh tính (bắt buộc trước khi duyệt)"
             icon="account-circle-outline"
           >
             <div className="rounded-[20px] bg-card p-md shadow-card ring-1 ring-border md:p-lg">
@@ -547,7 +553,7 @@ export function RegistrationReviewScreen() {
               facts={[
                 { label: 'Chủ hộ kinh doanh', value: ownerName || <Missing />, emphasis: true },
                 {
-                  label: 'Số CCCD / Định danh thật',
+                  label: 'Số CCCD / số định danh',
                   value: idNumber ? (
                     <span>
                       <span className="font-sign text-[18px] font-bold tracking-[0.02em] font-tabular">
@@ -661,45 +667,52 @@ export function RegistrationReviewScreen() {
             <LegalBasisLink anchor="cap-phuong" />
           </div>
 
-          {wide ? null : noteField}
+          {wide || !decidable ? null : noteField}
+          {!wide && !decidable ? <DecisionClosedNote status={status} /> : null}
         </div>
 
         {wide ? (
           <div className="flex flex-col gap-md pb-[88px] xl:sticky xl:top-md">
             <DecisionDeskCard title="Quyết định thẩm định">
-              <p
-                className={`flex items-center gap-xs rounded-[12px] px-sm py-xs text-body-sm font-semibold ${
-                  identityVerified
-                    ? 'bg-[#E6F6EC] text-[#0B5D33] dark:bg-[#10301F] dark:text-[#8BE3B0]'
-                    : 'bg-[#FFF3E8] text-[#8A3200] dark:bg-[#3A2414] dark:text-[#FFB98A]'
-                }`}
-              >
-                <Icon
-                  name={identityVerified ? 'check-circle' : 'lock-outline'}
-                  size={16}
-                  color="currentColor"
-                />
-                {identityVerified ? 'Cổng BR-41: đã mở' : 'Cổng BR-41: chờ bước 2'}
-              </p>
-              {noteField}
-              <div className="flex flex-col gap-sm">
-                <Button
-                  label={approveLabel}
-                  variant="approve"
-                  icon={approveIcon}
-                  disabled={!identityVerified}
-                  onPress={() => act('APPROVE')}
-                />
-                {lockHint}
-                <Button
-                  label="Yêu cầu bổ sung"
-                  variant="outline"
-                  onPress={() => act('MORE_INFO')}
-                />
-                <div className="pt-xs">
-                  <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
-                </div>
-              </div>
+              {decidable ? (
+                <>
+                  <p
+                    className={`flex items-center gap-xs rounded-[12px] px-sm py-xs text-body-sm font-semibold ${
+                      identityVerified
+                        ? 'bg-[#E6F6EC] text-[#0B5D33] dark:bg-[#10301F] dark:text-[#8BE3B0]'
+                        : 'bg-[#FFF3E8] text-[#8A3200] dark:bg-[#3A2414] dark:text-[#FFB98A]'
+                    }`}
+                  >
+                    <Icon
+                      name={identityVerified ? 'check-circle' : 'lock-outline'}
+                      size={16}
+                      color="currentColor"
+                    />
+                    {identityVerified ? 'Đã xác minh danh tính, có thể duyệt' : 'Chờ đối chiếu CCCD gốc (bước 2)'}
+                  </p>
+                  {noteField}
+                  <div className="flex flex-col gap-sm">
+                    <Button
+                      label={approveLabel}
+                      variant="approve"
+                      icon={approveIcon}
+                      disabled={!identityVerified}
+                      onPress={() => act('APPROVE')}
+                    />
+                    {lockHint}
+                    <Button
+                      label="Yêu cầu bổ sung"
+                      variant="outline"
+                      onPress={() => act('MORE_INFO')}
+                    />
+                    <div className="pt-xs">
+                      <Button label="Từ chối" variant="danger" onPress={() => act('REJECT')} />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <DecisionClosedNote status={status} />
+              )}
             </DecisionDeskCard>
           </div>
         ) : null}

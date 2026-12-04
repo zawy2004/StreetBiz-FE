@@ -170,7 +170,7 @@ export function RegistrationDetailScreen() {
           {isFixedApproved ? (
             <NextStepCard
               label="Cập nhật địa chỉ kinh doanh"
-              caption="Báo Phường khi cửa hàng chuyển địa chỉ"
+              caption="Báo phường khi cửa hàng chuyển địa chỉ"
               art="plate"
               onPress={() =>
                 navigate(`/vendor/registrations/${registration.registrationId}/address`)
@@ -277,7 +277,11 @@ export function RegistrationDetailScreen() {
       <ConfirmDialog
         visible={confirmWithdraw}
         title="Rút hồ sơ đăng ký?"
-        description="Bạn có thể nộp lại hồ sơ mới bất cứ lúc nào."
+        description={
+          registration.registrationStatus === 'APPROVED'
+            ? 'Hồ sơ này đã được phường duyệt. Rút hồ sơ là mất kết quả duyệt: muốn kinh doanh lại, bạn phải nộp hồ sơ mới và chờ duyệt từ đầu.'
+            : 'Bạn có thể nộp lại hồ sơ mới bất cứ lúc nào.'
+        }
         confirmLabel="Rút hồ sơ"
         confirmVariant="danger"
         onConfirm={doWithdraw}

@@ -142,7 +142,7 @@ export const CHANNEL_OPTIONS = (Object.keys(CHANNEL_LABEL) as RevenueChannel[]).
 
 export const HOUSEHOLD_STATUS_LABEL: Record<HouseholdStatus, string> = {
   ACTIVE: 'Đang hoạt động',
-  SUSPENDED: 'Tạm đình chỉ',
+  SUSPENDED: 'Tạm ngưng',
   ENDED: 'Đã ngừng',
   NOT_STARTED: 'Chưa thuê ô',
 };
@@ -187,4 +187,26 @@ export function validTaxCode(text: string): boolean {
   const digits = text.replace(/[\s-]/g, '');
   if (digits === '') return true;
   return /^\d+$/.test(digits) && [10, 12, 13, 14].includes(digits.length);
+}
+
+/**
+ * The day an `?add=` link asks to record: "today", or an ISO day from the first tax year up to
+ * today. Anything else (a malformed or future day) opens nothing.
+ */
+export function addRequestDay(value: string | null, today: string = todayIso()): string | null {
+  if (value === 'today') return today;
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) return null;
+  return value >= `${FIRST_TAX_YEAR}-01-01` && value <= today ? value : null;
+}
+
+/** Whole days from `from` to `to`, both ISO dates (yyyy-mm-dd). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** The headline for a household whose latest direct sale was recorded on `last` (null: never). */
+export function bannerTitle(last: string | null, today: string): string {
+  if (last === null) return 'Bạn chưa ghi khoản bán trực tiếp nào';
+  const days = daysBetween(last, today);
+  return days <= 1 ? 'Hôm nay bạn chưa ghi bán trực tiếp' : `Đã ${days} ngày bạn chưa ghi bán trực tiếp`;
 }
