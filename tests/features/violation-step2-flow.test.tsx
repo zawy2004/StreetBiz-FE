@@ -95,9 +95,18 @@ function violation(over: Partial<WardViolationDetail> = {}): WardViolationDetail
 }
 
 function setup(created = violation()) {
-  vi.spyOn(complianceApi, 'listEnrollments').mockResolvedValue([
-    { vendorId: 11, displayName: 'Bánh mì Cô Lan', ownerName: 'Trần Thị Lan' },
-  ] as never);
+  vi.spyOn(complianceApi, 'searchViolationTargets').mockResolvedValue({
+    items: [
+      {
+        vendorId: 11,
+        ownerName: 'Trần Thị Lan',
+        phone: '0905000101',
+        storeNames: ['Bánh mì Cô Lan'],
+        slots: [],
+      },
+    ],
+    total: 1,
+  });
   vi.spyOn(complianceApi, 'listPenaltySchedules').mockResolvedValue(SCHEDULES);
   vi.spyOn(wardApi, 'me').mockResolvedValue({
     sanctionAuthorityTitle: 'Chủ tịch UBND phường',
@@ -123,7 +132,7 @@ function renderScreen() {
 }
 
 async function toStep2(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)', checked: true });
+  await user.click(await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)' }));
   const [behaviour] = await screen.findAllByRole('radio', { name: /Sử dụng trái phép vỉa hè/ });
   await user.click(behaviour!);
   await user.type(screen.getByLabelText('Mô tả chi tiết vi phạm tại hiện trường'), 'Lấn vạch');
