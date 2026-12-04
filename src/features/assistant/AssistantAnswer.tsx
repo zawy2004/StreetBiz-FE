@@ -93,6 +93,7 @@ export function MessageBubble({
   onAsk,
   readAloud,
   trail = [],
+  latest = true,
 }: {
   message: AssistantMessage;
   role: AssistantRole;
@@ -103,6 +104,8 @@ export function MessageBubble({
   onAsk?: (question: string) => void;
   readAloud?: ReadAloud;
   trail?: string[];
+  /** Only the newest answer offers "ask next" chips; older ones would repeat stale choices. */
+  latest?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<boolean>();
@@ -160,7 +163,12 @@ export function MessageBubble({
   const failed = ['FAILED', 'INTERRUPTED', 'CANCELLED'].includes(message.status);
   const live = message.sources.find((s) => s.kind === 'LIVE_DATA' && s.observedAt);
   const kinds = [...new Set(message.sources.map((s) => s.kind))];
-  const suggestions = onAsk ? followUps(message, role) : [];
+  const suggestions =
+    onAsk && latest && message.status === 'COMPLETED'
+      ? message.suggestions?.length
+        ? message.suggestions.slice(0, 3)
+        : followUps(message, role)
+      : [];
   const copy = async () => {
     try {
       const cards = message.cards

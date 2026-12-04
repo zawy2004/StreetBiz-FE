@@ -793,6 +793,7 @@ export function AssistantPanel({ accountKey, role, open, fullPage, onClose, onUn
                     trail={message.status === 'GENERATING' ? chat.trail : []}
                     readAloud={readAloud}
                     onAsk={(q) => void send(q)}
+                    latest={index === chat.messages.length - 1}
                     onNavigate={onNavigate}
                     onRetry={() => {
                       const question = chat.messages
