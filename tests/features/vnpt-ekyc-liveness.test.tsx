@@ -183,7 +183,7 @@ describe('IdCardScanner liveness', () => {
       needsManualVerification: false,
       warnings: [],
       isAiGenerated: true,
-      summary: '[AI - VNPT eKYC] Ảnh chân dung được chụp từ người thật (điểm của VNPT 90.8%).',
+      summary: '[AI - VNPT eKYC] Ảnh chân dung được chụp từ người thật. Kết quả này không so với ảnh trên CCCD.',
       provider: 'VNPT eKYC',
     });
     useNewRegistrationStore.getState().setField('biometricConsent', true);
@@ -216,7 +216,9 @@ describe('IdCardScanner liveness', () => {
       biometricConsent: true,
     });
     expect(await screen.findByText('Kiểm tra người thật [AI - VNPT eKYC]')).toBeInTheDocument();
-    expect(screen.getByText('Người thật · 91%')).toBeInTheDocument();
+    // VNPT's verdict alone: its liveness_prob is not a live-person score, so no percentage.
+    expect(screen.getByText('Người thật')).toBeInTheDocument();
+    expect(screen.queryByText(/91%|90\.8/)).not.toBeInTheDocument();
     expect(screen.getByText(/không so với ảnh trên CCCD; cán bộ phường sẽ/)).toBeInTheDocument();
   });
 
@@ -238,12 +240,13 @@ describe('IdCardScanner liveness', () => {
 describe('ward review: eKYC results and evidence', () => {
   const base = { confidencePercent: null, warnings: null, createdAt: '2026-12-01T08:00:00Z' };
 
-  it('shows liveness with its provider, and an older face match as a past result', () => {
+  it('shows liveness as a verdict with its provider, and an older face match as a past result', () => {
     render(
       <KycCheckBars
         checks={[
           { ...base, checkType: 'ID_CARD_OCR', provider: 'VNPT eKYC', isMatch: null, similarityPercent: null, confidencePercent: 92 },
-          { ...base, checkType: 'LIVENESS', provider: 'VNPT eKYC', isMatch: false, similarityPercent: 22, warnings: 'Ảnh khuôn mặt không hợp lệ' },
+          // As VNPT really answered for a photo of a CCCD: a high liveness_prob on a failure.
+          { ...base, checkType: 'LIVENESS', provider: 'VNPT eKYC', isMatch: false, similarityPercent: 98.7, warnings: 'Ảnh khuôn mặt không hợp lệ' },
           { ...base, checkType: 'FACE_MATCH', provider: 'Nhà cung cấp cũ', isMatch: true, similarityPercent: 87.5 },
         ]}
       />,
@@ -254,7 +257,7 @@ describe('ward review: eKYC results and evidence', () => {
     expect(within(rows[1]!).getByText('Kiểm tra người thật (liveness)')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('[AI - VNPT eKYC]')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Nghi giả mạo')).toBeInTheDocument();
-    expect(within(rows[1]!).getByText('· điểm 22%')).toBeInTheDocument();
+    expect(rows[1]!.textContent).not.toMatch(/98|%/);
     expect(within(rows[1]!).getByText('Ảnh khuôn mặt không hợp lệ')).toBeInTheDocument();
     expect(within(rows[2]!).getByText(/\(kết quả cũ\)/)).toBeInTheDocument();
   });

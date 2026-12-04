@@ -386,10 +386,8 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
           <p>{kycSource(liveness.summary, liveness.isAiGenerated).text}</p>
           {liveness.isAiGenerated ? (
             <p className="mt-1 flex flex-wrap items-center gap-x-sm gap-y-1 text-body-sm font-semibold text-text">
-              <span>
-                {liveness.isLive ? 'Người thật' : 'Chưa xác nhận người thật'}
-                {liveness.scorePercent != null ? ` · ${Math.round(liveness.scorePercent)}%` : ''}
-              </span>
+              {/* VNPT's verdict only: its liveness_prob is high on failures too, so it is not a score. */}
+              <span>{liveness.isLive ? 'Người thật' : 'Chưa xác nhận người thật'}</span>
               {liveness.needsManualVerification ? (
                 <span className="rounded-full bg-[#FFF3D1] px-2 py-0.5 text-[#6B4100] dark:bg-[#3A2A08] dark:text-[#FFD27A]">
                   Cần cán bộ đối chiếu thêm

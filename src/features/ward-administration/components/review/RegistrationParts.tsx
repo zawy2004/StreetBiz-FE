@@ -206,15 +206,14 @@ const KYC_CHECK_TITLE: Record<WardKycCheck['checkType'], string> = {
   FACE_MATCH: 'Đối chiếu khuôn mặt ↔ ảnh CCCD (kết quả cũ)',
 };
 
-/** The verdict words of a pass/fail check: liveness, or a face match recorded before it. */
+/**
+ * The verdict words of a pass/fail check: liveness, or a face match recorded before it. Liveness
+ * shows VNPT's verdict alone: its stored liveness_prob is high on failures too, so it is no score.
+ */
 function kycVerdict(check: WardKycCheck): { ok: boolean; text: string; score: string } {
   const ok = check.isMatch === true;
   return check.checkType === 'LIVENESS'
-    ? {
-        ok,
-        text: ok ? 'Người thật' : 'Nghi giả mạo',
-        score: check.similarityPercent != null ? `· điểm ${check.similarityPercent}%` : '',
-      }
+    ? { ok, text: ok ? 'Người thật' : 'Nghi giả mạo', score: '' }
     : {
         ok,
         text: ok ? 'Khớp' : 'Chưa khớp',
@@ -255,7 +254,9 @@ export function KycCheckBars({ checks }: { checks: WardKycCheck[] }) {
                 <span>Độ tin cậy {check.confidencePercent ?? 0}%</span>
               )}
             </p>
-            <ThresholdBar value={value} threshold={check.checkType === 'FACE_MATCH' ? 80 : undefined} />
+            {check.checkType === 'LIVENESS' ? null : (
+              <ThresholdBar value={value} threshold={check.checkType === 'FACE_MATCH' ? 80 : undefined} />
+            )}
             {check.warnings ? (
               <p
                 className={`rounded-[10px] px-sm py-1.5 text-body-sm ${VERDICT_TONES.danger.wash} ${VERDICT_TONES.danger.ink}`}

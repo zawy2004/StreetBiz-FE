@@ -37,7 +37,8 @@ export type KycIdCardExtraction = {
  */
 export type KycLivenessResult = {
   isLive: boolean;
-  /** VNPT's own score, 0–100; null when nothing was checked. */
+  /** VNPT's raw liveness_prob × 100, for the record. Not a live-person score (it is high on
+   * failures too): show `isLive`, never this. Null when nothing was checked. */
   scorePercent: number | null;
   needsManualVerification: boolean;
   warnings: string[];
