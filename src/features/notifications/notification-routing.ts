@@ -17,6 +17,8 @@ import type { NotificationItem } from './notifications-api';
  *   PERMIT_ISSUED             RentalContract                 application approved, permit issued
  *   PERMIT_APPLICATION_REJECTED RentalApplication            application rejected
  *   PERMIT_STATUS_SUSPENDED   DigitalPermit                  permit suspended or revoked
+ *   PERMIT_REINSTATED         DigitalPermit                  suspension lifted
+ *   CONTRACT_EXPIRED          RentalContract                 term over, slot open to others again
  *   RENEWAL_APPROVED/REJECTED RenewalRequest                 renewal reviewed
  *   WARD_REVIEW               proposals / conflicts / transfers   ward decided a slot case
  *   SLOT_PRICE_CHANGED        SidewalkSlot                   price of a slot the vendor applied for
@@ -54,7 +56,10 @@ function entityOf(item: NotificationItem): string | null {
 }
 
 /** Where a notification leads for the signed-in role, or null when it has nowhere to open. */
-export function notificationTarget(item: NotificationItem, role: RoleCode | undefined): string | null {
+export function notificationTarget(
+  item: NotificationItem,
+  role: RoleCode | undefined,
+): string | null {
   const id = item.entityId;
   const entity = entityOf(item);
 
@@ -89,7 +94,7 @@ export function notificationTarget(item: NotificationItem, role: RoleCode | unde
     case 'RentalContract':
       // A fee notice about a contract opens its schedule; a permit notice opens the contract.
       if (!id) return '/vendor/slots/contracts';
-      return item.type === 'PERMIT_ISSUED'
+      return item.type === 'PERMIT_ISSUED' || item.type === 'CONTRACT_EXPIRED'
         ? `/vendor/slots/contracts/${id}`
         : `/vendor/finance/contracts/${id}`;
     case 'PaymentTransaction':
@@ -133,7 +138,10 @@ export function notificationTarget(item: NotificationItem, role: RoleCode | unde
 export type NotificationTone = 'primary' | 'success' | 'warning' | 'error' | 'neutral';
 
 /** The icon badge on a notification, chosen from its type. */
-export function notificationVisual(item: NotificationItem): { icon: IconName; tone: NotificationTone } {
+export function notificationVisual(item: NotificationItem): {
+  icon: IconName;
+  tone: NotificationTone;
+} {
   switch (item.type) {
     case 'ORDER':
       return { icon: 'cart-outline', tone: 'primary' };
@@ -149,6 +157,7 @@ export function notificationVisual(item: NotificationItem): { icon: IconName; to
     case 'PENALTY_SANCTION_ISSUED':
       return { icon: 'alert-octagon-outline', tone: 'error' };
     case 'PERMIT_ISSUED':
+    case 'PERMIT_REINSTATED':
     case 'RENEWAL_APPROVED':
       return { icon: 'shield-check-outline', tone: 'success' };
     case 'PERMIT_STATUS_SUSPENDED':
@@ -164,6 +173,7 @@ export function notificationVisual(item: NotificationItem): { icon: IconName; to
     case 'ZONE_PRICE_CHANGED':
     case 'ZONE_FEES_CHANGED':
       return { icon: 'tag-outline', tone: 'warning' };
+    case 'CONTRACT_EXPIRED':
     case 'ZONE_HOURS_CHANGED':
       return { icon: 'clock-outline', tone: 'neutral' };
     case 'FOOD_SAFETY':

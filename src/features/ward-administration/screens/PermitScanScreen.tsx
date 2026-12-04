@@ -152,6 +152,7 @@ export function PermitScanScreen() {
   const hasResult = isLiveApi ? (liveResult?.found ?? false) : !!(mockPermit && mockContract);
   const vendorName = liveResult?.vendorName ?? mockVendor?.business_name ?? 'Hộ kinh doanh';
   const effectiveStatus = liveResult?.effectiveStatus ?? mockPermit?.permit_status ?? 'ACTIVE';
+  const suspended = effectiveStatus === 'SUSPENDED';
   const slotCode = liveResult?.slotCode ?? mockSlot?.slot_code ?? '';
   const slotStreet = liveResult?.slotStreet ?? mockSlot?.street ?? '';
   // Live: the server's measurements or nothing -- never a stand-in an officer could measure against.
@@ -256,9 +257,13 @@ export function PermitScanScreen() {
                 }
               />
               <Button
-                label="Đình chỉ / thu hồi"
+                label={suspended ? 'Gỡ đình chỉ / thu hồi' : 'Đình chỉ / thu hồi'}
                 variant="danger"
-                onPress={() => navigate(`/ward/patrol/permits/${permitId}/action`)}
+                onPress={() =>
+                  navigate(
+                    `/ward/patrol/permits/${permitId}/action${suspended ? '?suspended=1' : ''}`,
+                  )
+                }
               />
             </>
           )
