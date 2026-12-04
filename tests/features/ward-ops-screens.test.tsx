@@ -160,9 +160,9 @@ describe('W12 SlotOccupancyScreen (live)', () => {
 describe('W16 PermitActionScreen (live)', () => {
   beforeEach(() => useToastStore.setState({ message: null }));
 
-  const renderScreen = () =>
+  const renderScreen = (query = '') =>
     renderAt(
-      ['/ward/patrol', '/ward/patrol/permits/128/action'],
+      ['/ward/patrol', `/ward/patrol/permits/128/action${query}`],
       <>
         <Route path="/ward/patrol" element={<div>patrol</div>} />
         <Route path="/ward/patrol/permits/:permitId/action" element={<PermitActionScreen />} />
@@ -192,6 +192,20 @@ describe('W16 PermitActionScreen (live)', () => {
     expect(useToastStore.getState().message).toBe(
       'Vui lòng nhập lý do xử lý cụ thể (từ 5 đến 500 ký tự)',
     );
+  });
+
+  it('a suspended permit can be reinstated, not suspended again', async () => {
+    const action = vi.spyOn(complianceApi, 'permitAction').mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    renderScreen('?suspended=1');
+
+    expect(screen.getByText('GỠ ĐÌNH CHỈ')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Tạm đình chỉ/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đã khắc phục vi phạm' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
+
+    expect(action).toHaveBeenCalledWith(128, 'REINSTATE', 'Đã khắc phục vi phạm', false);
+    expect(await screen.findByText('patrol')).toBeInTheDocument();
   });
 
   it('revokes with the threshold flag, stamps the choice, and goes back', async () => {
