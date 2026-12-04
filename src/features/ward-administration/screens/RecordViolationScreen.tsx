@@ -8,6 +8,7 @@ import { showToast } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { wardVendorReportsApi } from '@/core/api/ai-api';
 import { vendorRegistrationApi } from '@/core/api/vendor-registration-api';
+import { EvidencePreview } from '@/features/business-registrations/components/EvidencePreview';
 import { isLiveApi } from '@/core/config/env';
 import { useMockDb } from '@/mocks/db';
 import { AiSuggestionCard } from '../components/AiSuggestionCard';
@@ -52,6 +53,14 @@ import { ViolationTypePicker } from '../components/ops/violation/ViolationTypePi
 import { daysUntil, parseFineBracket } from '../components/ops/violation/violation-utils';
 import { violationDescriptionFromReport } from '../vendor-report-view';
 
+/** Where a record stands once a decision exists (the penalty's own status). */
+const DECIDED_LABELS: Record<string, string> = {
+  UNPAID: 'Đã ra quyết định, chưa nộp phạt',
+  PAID: 'Đã nộp phạt',
+  WAIVED: 'Đã miễn phạt',
+  CANCELLED: 'Quyết định đã huỷ',
+};
+
 const PENDING = VERDICT_TONES.pending;
 const NEUTRAL = VERDICT_TONES.neutral;
 
@@ -61,7 +70,12 @@ const NEUTRAL = VERDICT_TONES.neutral;
  * step 2 is the sanction decision, signed only by an account with sanction
  * authority. AI text is advisory and labelled; nothing here fines on its own.
  */
-export function RecordViolationScreen() {
+export function RecordViolationScreen({
+  recorded,
+}: {
+  /** A record made earlier and opened again (from a notification): the screen starts at step 2. */
+  recorded?: WardViolationDetail;
+}) {
   const [searchParams] = useSearchParams();
   const paramContractId = searchParams.get('contractId') ?? undefined;
   const paramSlotId = searchParams.get('slotId') ?? undefined;
@@ -170,7 +184,10 @@ export function RecordViolationScreen() {
 
   // Live penalty schedules from DB
   const [schedules, setSchedules] = useState<PenaltyScheduleItem[]>([]);
-  const [createdViolation, setCreatedViolation] = useState<WardViolationDetail | null>(null);
+  const [createdViolation, setCreatedViolation] = useState<WardViolationDetail | null>(
+    recorded ?? null,
+  );
+  const decided = createdViolation !== null && createdViolation.status !== 'PENDING_SANCTION';
 
   // BR-41: decision support only -- a reference note shown when the officer picks "Ngoài giờ".
   // The system never reads the clock itself and never blocks recording the violation; the officer
@@ -267,13 +284,17 @@ export function RecordViolationScreen() {
 
   useEffect(() => {
     if (!isLiveApi) return;
+    // A record opened again is decided on the rates of its own day, not today's.
     complianceApi
-      .listPenaltySchedules()
+      .listPenaltySchedules(recorded ? vnDateOf(recorded.recordedAt) : undefined)
       .then((data) => {
         setSchedules(data);
+        if (!recorded) return;
+        const own = data.find((s) => s.violationType === recorded.violationType && s.legalBasis);
+        setSanctionScheduleId((current) => current ?? own?.scheduleId ?? null);
       })
       .catch((err) => console.warn('Could not load penalty schedules:', err));
-  }, []);
+  }, [recorded]);
 
   useEffect(() => {
     if (!preferredType || preferenceApplied.current) return;
@@ -694,26 +715,33 @@ export function RecordViolationScreen() {
     (s) => s.scheduleId === sanctionScheduleId && s.legalBasis,
   );
   const fineBracket = parseFineBracket(chosenSanction?.legalBasis);
-  const step2Placard = chosenSanction
+  const step2Placard = decided
     ? {
         state: 'amount' as const,
-        amount: chosenSanction.penaltyAmount,
-        legalBasis: chosenSanction.legalBasis,
-        caption: 'Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng.',
+        amount: createdViolation.penaltyAmount,
+        legalBasis: null,
+        caption: DECIDED_LABELS[createdViolation.status] ?? 'Đã ra quyết định.',
       }
-    : isLiveApi && !sanctionOptions.some((s) => s.legalBasis)
+    : chosenSanction
       ? {
-          state: 'missing' as const,
-          amount: null,
-          legalBasis: null,
-          caption: 'Cấu hình Biểu mức phạt trước khi ra quyết định.',
+          state: 'amount' as const,
+          amount: chosenSanction.penaltyAmount,
+          legalBasis: chosenSanction.legalBasis,
+          caption: 'Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng.',
         }
-      : {
-          state: 'unknown' as const,
-          amount: null,
-          legalBasis: null,
-          caption: 'Chọn khung xử phạt trong phần Quyết định.',
-        };
+      : isLiveApi && !sanctionOptions.some((s) => s.legalBasis)
+        ? {
+            state: 'missing' as const,
+            amount: null,
+            legalBasis: null,
+            caption: 'Cấu hình Biểu mức phạt trước khi ra quyết định.',
+          }
+        : {
+            state: 'unknown' as const,
+            amount: null,
+            legalBasis: null,
+            caption: 'Chọn khung xử phạt trong phần Quyết định.',
+          };
   const placard = createdViolation ? step2Placard : step1Placard;
   // Said next to the disabled button, so it is clear why it cannot be pressed yet.
   const missingForRecord = [
@@ -723,7 +751,11 @@ export function RecordViolationScreen() {
     !typeCode ? 'hành vi vi phạm' : null,
     !description.trim() ? 'mô tả hiện trường' : null,
   ].filter((m): m is string => m !== null);
-  const placardTitle = createdViolation ? 'Khung xử phạt đang chọn' : 'Mức phạt (trung bình khung)';
+  const placardTitle = decided
+    ? 'Mức phạt đã quyết định'
+    : createdViolation
+      ? 'Khung xử phạt đang chọn'
+      : 'Mức phạt (trung bình khung)';
 
   const noAuthority = isLiveApi && sanctionAuthorityTitle === null;
   const explanationDaysLeft =
@@ -820,11 +852,13 @@ export function RecordViolationScreen() {
                 onPress={submitRecord}
               />
             </div>
+          ) : decided ? (
+            <Button label="Quay lại" variant="outline" onPress={() => navigate(-1)} />
           ) : (
             <div className="flex w-full gap-sm">
               <div className="flex-1">
                 <Button
-                  label="Xong bước 1, ra quyết định sau"
+                  label={recorded ? 'Ra quyết định sau' : 'Xong bước 1, ra quyết định sau'}
                   variant="outline"
                   onPress={() => navigate(-1)}
                 />
@@ -845,7 +879,13 @@ export function RecordViolationScreen() {
       }
     >
       <AppHeader
-        title={createdViolation ? 'Ra Quyết định xử phạt' : 'Lập biên bản vi phạm'}
+        title={
+          decided
+            ? 'Biên bản vi phạm'
+            : createdViolation
+              ? 'Ra Quyết định xử phạt'
+              : 'Lập biên bản vi phạm'
+        }
         subtitle="Xử lý vi phạm trật tự hè phố"
         back
       />
@@ -911,6 +951,7 @@ export function RecordViolationScreen() {
               ? (createdViolation.bienBanSo ?? `#${createdViolation.violationId}`)
               : null
           }
+          decided={decided}
           busy={loading || sanctioning}
           headDetails={
             createdViolation ? (
@@ -925,7 +966,9 @@ export function RecordViolationScreen() {
                     <strong
                       className={`rounded-[6px] px-xs py-0.5 font-semibold ${PENDING.wash} ${PENDING.ink}`}
                     >
-                      Chờ ra quyết định xử phạt
+                      {decided
+                        ? (DECIDED_LABELS[createdViolation.status] ?? createdViolation.status)
+                        : 'Chờ ra quyết định xử phạt'}
                     </strong>
                   </p>
                   {createdViolation.bienBanSo ? (
@@ -1208,6 +1251,22 @@ export function RecordViolationScreen() {
           ) : (
             /* STEP 2: what the patrol officer does on the spot first, then the decision. */
             <>
+              {recorded ? (
+                <SheetSection icon="file-document-outline" id={ids.scene} title="Nội dung biên bản">
+                  <p className="text-body-lg text-text">{createdViolation.description}</p>
+                  <p className="text-body-md text-muted">
+                    {createdViolation.recordedByName} lập lúc{' '}
+                    {new Date(createdViolation.recordedAt).toLocaleString('vi-VN')}
+                  </p>
+                  {createdViolation.evidenceUrl ? (
+                    <EvidencePreview
+                      evidence={{ fileUrl: createdViolation.evidenceUrl, evidenceType: 'OTHER' }}
+                      label="Ảnh hiện trường"
+                    />
+                  ) : null}
+                </SheetSection>
+              ) : null}
+
               <SheetSection icon="send-outline" id={ids.delivery} title="Giao biên bản">
                 <DeliveryPanel
                   violation={createdViolation}
@@ -1237,143 +1296,162 @@ export function RecordViolationScreen() {
                 </SheetSection>
               ) : null}
 
-              <SheetSection
-                icon="gavel"
-                id={ids.decision}
-                title="Thông tin Quyết định xử phạt hành chính"
-                description="Do người có thẩm quyền ký; mức phạt chọn từ biểu khung của phường, không nhập tay."
-              >
-                <TextField
-                  label="Số Quyết định xử phạt hành chính *"
-                  value={decisionNumber}
-                  onChangeText={setDecisionNumber}
-                  placeholder="Ví dụ: 01/QĐ-XPHC-HC1"
-                />
-
-                <div
-                  className={`-m-xs rounded-[20px] p-xs transition-shadow duration-500 ${
-                    flashSanction
-                      ? 'shadow-[0_0_0_3px_rgb(var(--c-brand)),0_0_0_9px_rgb(var(--c-brand)/0.16)]'
-                      : 'shadow-none'
-                  }`}
+              {decided ? (
+                <SheetSection icon="gavel" id={ids.decision} title="Quyết định xử phạt">
+                  <CaseFact label="Số quyết định">
+                    {createdViolation.sanctionDecisionNumber ?? 'Chưa ghi'}
+                  </CaseFact>
+                  <CaseFact label="Người ký">
+                    {[createdViolation.signerTitle, createdViolation.signerName]
+                      .filter(Boolean)
+                      .join(' ') || 'Chưa ghi'}
+                  </CaseFact>
+                  {createdViolation.sanctionedAt ? (
+                    <CaseFact label="Ngày ký">
+                      {new Date(createdViolation.sanctionedAt).toLocaleString('vi-VN')}
+                    </CaseFact>
+                  ) : null}
+                  <SanctionAmount amount={createdViolation.penaltyAmount} />
+                </SheetSection>
+              ) : (
+                <SheetSection
+                  icon="gavel"
+                  id={ids.decision}
+                  title="Thông tin Quyết định xử phạt hành chính"
+                  description="Do người có thẩm quyền ký; mức phạt chọn từ biểu khung của phường, không nhập tay."
                 >
-                  <SelectField
-                    label="Khung xử phạt áp dụng"
-                    value={String(sanctionScheduleId || '')}
-                    onChange={(val) => setSanctionScheduleId(Number(val))}
-                    options={sanctionOptions
-                      .filter((s) => s.legalBasis)
-                      .map((s) => ({
-                        value: String(s.scheduleId),
-                        label: `${s.violationTypeName} (${s.penaltyAmount.toLocaleString('vi-VN')} đ)`,
-                        description: s.legalBasis ?? '',
-                      }))}
+                  <TextField
+                    label="Số Quyết định xử phạt hành chính *"
+                    value={decisionNumber}
+                    onChangeText={setDecisionNumber}
+                    placeholder="Ví dụ: 01/QĐ-XPHC-HC1"
                   />
-                </div>
-                <SanctionAmount amount={chosenSanction?.penaltyAmount ?? null} />
-                {chosenSanction && fineBracket ? (
-                  <>
-                    <MoneyInput
-                      label="Mức phạt quyết định (không bắt buộc)"
-                      value={fineOverride}
-                      onChange={setFineOverride}
-                      helperText={`Để trống = áp dụng ${chosenSanction.penaltyAmount.toLocaleString('vi-VN')} đ. Khung cho phép: ${fineBracket.min.toLocaleString('vi-VN')} - ${fineBracket.max.toLocaleString('vi-VN')} đ.`}
+
+                  <div
+                    className={`-m-xs rounded-[20px] p-xs transition-shadow duration-500 ${
+                      flashSanction
+                        ? 'shadow-[0_0_0_3px_rgb(var(--c-brand)),0_0_0_9px_rgb(var(--c-brand)/0.16)]'
+                        : 'shadow-none'
+                    }`}
+                  >
+                    <SelectField
+                      label="Khung xử phạt áp dụng"
+                      value={String(sanctionScheduleId || '')}
+                      onChange={(val) => setSanctionScheduleId(Number(val))}
+                      options={sanctionOptions
+                        .filter((s) => s.legalBasis)
+                        .map((s) => ({
+                          value: String(s.scheduleId),
+                          label: `${s.violationTypeName} (${s.penaltyAmount.toLocaleString('vi-VN')} đ)`,
+                          description: s.legalBasis ?? '',
+                        }))}
                     />
-                    {fineOverride != null && fineOverride !== chosenSanction.penaltyAmount ? (
-                      <TextField
-                        label="Lý do tăng/giảm mức phạt *"
-                        value={fineReason}
-                        onChangeText={setFineReason}
-                        multiline
-                        placeholder="Tình tiết giảm nhẹ hoặc tăng nặng theo Điều 9, 10 Luật XLVPHC..."
+                  </div>
+                  <SanctionAmount amount={chosenSanction?.penaltyAmount ?? null} />
+                  {chosenSanction && fineBracket ? (
+                    <>
+                      <MoneyInput
+                        label="Mức phạt quyết định (không bắt buộc)"
+                        value={fineOverride}
+                        onChange={setFineOverride}
+                        helperText={`Để trống = áp dụng ${chosenSanction.penaltyAmount.toLocaleString('vi-VN')} đ. Khung cho phép: ${fineBracket.min.toLocaleString('vi-VN')} - ${fineBracket.max.toLocaleString('vi-VN')} đ.`}
                       />
-                    ) : null}
-                  </>
-                ) : null}
-                {isLiveApi && !sanctionOptions.some((s) => s.legalBasis) && (
-                  <Outcome tone="danger" icon="alert-octagon-outline" role="alert">
-                    Hành vi này chưa có căn cứ pháp lý hoặc mức phạt hiệu lực vào ngày vi phạm. Cấu
-                    hình Biểu mức phạt trước khi ra quyết định.
-                  </Outcome>
-                )}
-                <p className="text-body-sm text-muted">
-                  Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng (Luật XLVPHC Điều 23 khoản
-                  4).
-                </p>
+                      {fineOverride != null && fineOverride !== chosenSanction.penaltyAmount ? (
+                        <TextField
+                          label="Lý do tăng/giảm mức phạt *"
+                          value={fineReason}
+                          onChangeText={setFineReason}
+                          multiline
+                          placeholder="Tình tiết giảm nhẹ hoặc tăng nặng theo Điều 9, 10 Luật XLVPHC..."
+                        />
+                      ) : null}
+                    </>
+                  ) : null}
+                  {isLiveApi && !sanctionOptions.some((s) => s.legalBasis) && (
+                    <Outcome tone="danger" icon="alert-octagon-outline" role="alert">
+                      Hành vi này chưa có căn cứ pháp lý hoặc mức phạt hiệu lực vào ngày vi phạm.
+                      Cấu hình Biểu mức phạt trước khi ra quyết định.
+                    </Outcome>
+                  )}
+                  <p className="text-body-sm text-muted">
+                    Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng (Luật XLVPHC Điều 23 khoản
+                    4).
+                  </p>
 
-                <SignerBlock title={sanctionAuthorityTitle} />
+                  <SignerBlock title={sanctionAuthorityTitle} />
 
-                <TextField
-                  label="Ghi chú thi hành quyết định"
-                  value={sanctionNotes}
-                  onChangeText={setSanctionNotes}
-                  multiline
-                  placeholder="Thời hạn chấp hành nộp phạt vào Kho bạc Nhà nước..."
-                />
+                  <TextField
+                    label="Ghi chú thi hành quyết định"
+                    value={sanctionNotes}
+                    onChangeText={setSanctionNotes}
+                    multiline
+                    placeholder="Thời hạn chấp hành nộp phạt vào Kho bạc Nhà nước..."
+                  />
 
-                {/* AI Legal Co-pilot -- Mau MBB01 (Nghị định 118/2021/NĐ-CP) structure.
+                  {/* AI Legal Co-pilot -- Mau MBB01 (Nghị định 118/2021/NĐ-CP) structure.
                     LegalBasis and SuggestedPenaltyAmount always come from the ward's own
                     PenaltyFeeSchedules row on the backend, never AI-authored text. */}
-                {createdViolation.aiSuggestion ? (
-                  <AiSuggestionCard
-                    title={
-                      createdViolation.aiSuggestion.isAiGenerated
-                        ? 'Trợ lý Pháp lý [AI]'
-                        : 'Trợ lý Pháp lý [Hệ thống, không dùng AI]'
-                    }
-                    aiLogId={createdViolation.aiSuggestion.aiLogId}
-                  >
-                    <p className="font-medium text-text">
-                      {createdViolation.aiSuggestion.hanhViViPham}
-                    </p>
-                    <p className="mt-1 text-body-md text-text">
-                      Biện pháp khắc phục: {createdViolation.aiSuggestion.bienPhapKhacPhuc}
-                    </p>
-                    <p className="mt-1 text-body-sm font-semibold text-text">
-                      Căn cứ pháp lý (từ biểu khung phường):{' '}
-                      {createdViolation.aiSuggestion.legalBasis}
-                    </p>
-                    {createdViolation.aiSuggestion.suggestedPenaltyAmount ? (
-                      <div className="mt-sm flex flex-wrap items-center justify-between gap-sm border-t border-secondary/40 pt-sm">
-                        <span className="font-tabular text-[17px] font-bold text-[#8F1717] dark:text-[#FF9A90]">
-                          Mức phạt:{' '}
-                          {createdViolation.aiSuggestion.suggestedPenaltyAmount.toLocaleString(
-                            'vi-VN',
-                          )}{' '}
-                          đ
-                        </span>
-                        <Button
-                          label="Áp dụng khung này"
-                          variant="outline"
-                          fullWidth={false}
-                          onPress={() => {
-                            if (createdViolation.aiSuggestion?.penaltyScheduleId) {
-                              setSanctionScheduleId(
-                                createdViolation.aiSuggestion.penaltyScheduleId,
-                              );
-                            }
-                            showToast('Đã áp dụng khung xử phạt vào quyết định');
-                            setFlashSanction(true);
-                          }}
-                        />
-                      </div>
-                    ) : null}
-                  </AiSuggestionCard>
-                ) : null}
+                  {createdViolation.aiSuggestion ? (
+                    <AiSuggestionCard
+                      title={
+                        createdViolation.aiSuggestion.isAiGenerated
+                          ? 'Trợ lý Pháp lý [AI]'
+                          : 'Trợ lý Pháp lý [Hệ thống, không dùng AI]'
+                      }
+                      aiLogId={createdViolation.aiSuggestion.aiLogId}
+                    >
+                      <p className="font-medium text-text">
+                        {createdViolation.aiSuggestion.hanhViViPham}
+                      </p>
+                      <p className="mt-1 text-body-md text-text">
+                        Biện pháp khắc phục: {createdViolation.aiSuggestion.bienPhapKhacPhuc}
+                      </p>
+                      <p className="mt-1 text-body-sm font-semibold text-text">
+                        Căn cứ pháp lý (từ biểu khung phường):{' '}
+                        {createdViolation.aiSuggestion.legalBasis}
+                      </p>
+                      {createdViolation.aiSuggestion.suggestedPenaltyAmount ? (
+                        <div className="mt-sm flex flex-wrap items-center justify-between gap-sm border-t border-secondary/40 pt-sm">
+                          <span className="font-tabular text-[17px] font-bold text-[#8F1717] dark:text-[#FF9A90]">
+                            Mức phạt:{' '}
+                            {createdViolation.aiSuggestion.suggestedPenaltyAmount.toLocaleString(
+                              'vi-VN',
+                            )}{' '}
+                            đ
+                          </span>
+                          <Button
+                            label="Áp dụng khung này"
+                            variant="outline"
+                            fullWidth={false}
+                            onPress={() => {
+                              if (createdViolation.aiSuggestion?.penaltyScheduleId) {
+                                setSanctionScheduleId(
+                                  createdViolation.aiSuggestion.penaltyScheduleId,
+                                );
+                              }
+                              showToast('Đã áp dụng khung xử phạt vào quyết định');
+                              setFlashSanction(true);
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </AiSuggestionCard>
+                  ) : null}
 
-                {(createdViolation.complianceFlag.violationThresholdReached ||
-                  createdViolation.complianceFlag.hasOverduePenalty) && (
-                  <RevocationAdvisory flag={createdViolation.complianceFlag} />
-                )}
+                  {(createdViolation.complianceFlag.violationThresholdReached ||
+                    createdViolation.complianceFlag.hasOverduePenalty) && (
+                    <RevocationAdvisory flag={createdViolation.complianceFlag} />
+                  )}
 
-                {explanationBlockedMessage ? (
-                  <EarlySanctionBlock
-                    message={explanationBlockedMessage}
-                    checked={acknowledgeEarlySanction}
-                    onChecked={setAcknowledgeEarlySanction}
-                  />
-                ) : null}
-              </SheetSection>
+                  {explanationBlockedMessage ? (
+                    <EarlySanctionBlock
+                      message={explanationBlockedMessage}
+                      checked={acknowledgeEarlySanction}
+                      onChecked={setAcknowledgeEarlySanction}
+                    />
+                  ) : null}
+                </SheetSection>
+              )}
             </>
           )}
         </ViolationSheet>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  notificationGroup,
   notificationTarget,
   notificationVisual,
   splitByRecency,
@@ -39,6 +40,40 @@ describe('notificationTarget', () => {
     expect(vendor('FOOD_SAFETY', 'food-safety')).toBe('/vendor/store/food-safety');
   });
 
+  it('opens the exact file the ward has to act on', () => {
+    const ward = (type: string, entity: string) => notificationTarget(note(type, entity, 7), 'WARD_AUTHORITY');
+    expect(ward('WARD_REVIEW', 'BusinessRegistration')).toBe('/ward/inbox/registrations/7');
+    expect(ward('WARD_REVIEW', 'RentalApplication')).toBe('/ward/inbox/rental-applications/7');
+    expect(ward('WARD_REVIEW', 'RenewalRequest')).toBe('/ward/inbox/renewals/7');
+    expect(ward('WARD_REVIEW', 'proposals')).toBe('/ward/inbox/reviews/proposals/7');
+    expect(ward('WARD_REVIEW', 'transfers')).toBe('/ward/inbox/reviews/transfers/7');
+    expect(ward('WARD_REVIEW', 'conflicts')).toBe('/ward/inbox/reviews/conflicts/7');
+    expect(ward('WARD_REVIEW', 'food-safety')).toBe('/ward/inbox/food-safety/7');
+    expect(ward('VIOLATION_RECORDED', 'Violation')).toBe('/ward/patrol/violations/7');
+    expect(ward('VENDOR_REPORT_NEW', 'VendorReport')).toBe('/ward/inbox/vendor-reports/7');
+    expect(ward('PENALTY', 'Penalty')).toBe('/ward/finance');
+    expect(ward('SLOT_RETURNED', 'RentalContract')).toBe('/ward/finance/7');
+    expect(ward('PAYMENT_ACCOUNT', 'PayeeAccount')).toBe('/ward/finance/payout-account');
+  });
+
+  it('opens the case a platform administrator has to decide', () => {
+    const admin = (type: string, entity: string) => notificationTarget(note(type, entity, 7), 'PLATFORM_ADMIN');
+    expect(admin('CONTENT_REPORT_NEW', 'ReportedContent')).toBe('/platform/moderation/content/7');
+    expect(admin('ORDER_COMPLAINT_NEW', 'Complaint')).toBe('/platform/moderation/complaints/7');
+  });
+
+  it('leaves no vendor notice without a page', () => {
+    const vendor = (type: string, entity: string) => notificationTarget(note(type, entity, 7), 'VENDOR');
+    expect(vendor('VIOLATION_RECORDED', 'Violation')).toBe('/vendor/finance/violations');
+    expect(vendor('PERMIT_EXPIRING', 'RentalContract')).toBe('/vendor/slots/contracts/7');
+    expect(vendor('SLOT_TRANSFER_REQUEST', 'transfers')).toBe('/vendor/slots/transfers/7/accept');
+    expect(vendor('SLOT_TRANSFER_ANSWERED', 'transfers')).toBe('/vendor/slots/transfers');
+    expect(vendor('SLOT_RELEASE_BLOCKED', 'AddressChange')).toBe('/vendor/slots/mine');
+    expect(vendor('PAYMENT_ACCOUNT', 'PayeeAccount')).toBe('/vendor/finance/payout-account');
+    expect(vendor('ORDER_COMPLAINT_NEW', 'ORDER')).toBe('/vendor/orders/7');
+    expect(vendor('ACCOUNT_STATUS', 'UserAccount')).toBe('/account');
+  });
+
   it('reads the capitalised entity names of the demo seed too', () => {
     expect(notificationTarget(note('ENROLLMENT_STATUS_UPDATE', 'REGISTRATION', 4), 'VENDOR')).toBe('/vendor/registrations/4');
     expect(notificationTarget(note('PERMIT_ISSUED', 'CONTRACT', 4), 'VENDOR')).toBe('/vendor/slots/contracts/4');
@@ -72,6 +107,21 @@ describe('notificationTarget', () => {
   it('opens the sessions screen for a security alert, whatever the role', () => {
     for (const role of ['CUSTOMER', 'VENDOR', 'WARD_AUTHORITY', 'PLATFORM_ADMIN'] as const) {
       expect(notificationTarget(note('SECURITY_ALERT', 'UserAccount', 1), role)).toBe('/account/sessions');
+    }
+  });
+});
+
+describe('notificationGroup', () => {
+  it('puts every type in one group', () => {
+    const groups = {
+      files: ['ENROLLMENT_STATUS_UPDATE', 'WARD_REVIEW', 'PERMIT_ISSUED', 'PERMIT_EXPIRING', 'RENEWAL_REJECTED', 'CONTRACT_EXPIRED', 'SLOT_RETURNED', 'SLOT_TRANSFER_REQUEST', 'ZONE_HOURS_CHANGED', 'FOOD_SAFETY'],
+      violations: ['VIOLATION_RECORDED', 'PENALTY', 'PENALTY_SANCTION_ISSUED', 'VENDOR_REPORT_NEW', 'CONTENT_REPORT_NEW', 'CONTENT_MODERATION'],
+      orders: ['ORDER', 'ORDER_COMPLAINT', 'ORDER_COMPLAINT_NEW'],
+      money: ['FEE', 'TAX', 'PAYMENT_ACCOUNT', 'SLOT_PRICE_CHANGED', 'ZONE_PRICE_CHANGED', 'ZONE_FEES_CHANGED'],
+      other: ['SECURITY_ALERT', 'ACCOUNT_STATUS', 'SOMETHING_NEW'],
+    } as const;
+    for (const [group, types] of Object.entries(groups)) {
+      for (const type of types) expect([type, notificationGroup(type)]).toEqual([type, group]);
     }
   });
 });
