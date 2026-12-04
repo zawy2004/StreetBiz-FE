@@ -197,6 +197,20 @@ export function SlotPlanView({
     if (saved || pickedAxis || !axis) return zone.versionToken;
     return (await wardConfigApi.setStreetAxis(zone.zoneId, axis, zone.versionToken)).versionToken;
   };
+  /*
+   * Likewise, a side with no planned count shows one position past its last item, so adding or
+   * removing an item would respread the whole row. The first change pins the positions shown.
+   */
+  const pinPlan = async (): Promise<void> => {
+    const token = await pinAxis();
+    if (!rows || (plannedA != null && plannedB != null)) return;
+    await wardConfigApi.setPlannedSlots(
+      zone.zoneId,
+      plannedA ?? rows.A.bays.length,
+      plannedB ?? rows.B.bays.length,
+      token,
+    );
+  };
 
   const savePlanned = async (a: number | null, b: number | null) => {
     try {
@@ -218,7 +232,7 @@ export function SlotPlanView({
     setPending(draftNow);
     focusOn(draftNow.point);
     try {
-      await pinAxis();
+      await pinPlan();
       await work();
     } catch (error) {
       showToast(errorMessage(error));
@@ -372,7 +386,7 @@ export function SlotPlanView({
     let done = 0;
     let failed = 0;
     try {
-      await pinAxis();
+      await pinPlan();
       for (const feature of zoneFeatures) {
         try {
           await wardConfigApi.deleteFeature(feature);
@@ -412,7 +426,7 @@ export function SlotPlanView({
       return;
     }
     try {
-      await pinAxis();
+      await pinPlan();
       if (target.kind === 'slot') {
         await wardConfigApi.deleteSlot(target.slot);
         showToast(`Đã xoá ô ${target.slot.slotCode}`);
