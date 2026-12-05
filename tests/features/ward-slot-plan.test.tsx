@@ -430,6 +430,8 @@ describe('slot plan view', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
 
     await waitFor(() => expect(order).toEqual(['axis', 'slot']));
+    // The positions are then pinned on that new stretch, with the token its save returned.
+    expect(savePlanned.mock.calls[0]![2]).toBe('z2');
   });
 
   it('pins the positions shown before the first change, so adding a slot adds no position', async () => {
@@ -476,6 +478,58 @@ describe('slot plan view', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(savePlanned).not.toHaveBeenCalled();
+  });
+
+  it("reloads the zone after pinning the positions, even when the spot's warning stops the slot", async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [
+        {
+          severity: 'WARN',
+          code: 'slot_overlap',
+          message: 'Có thể chồng lấn ô S-1',
+          featureId: null,
+          slotId: 1,
+          distanceMeters: 1,
+        },
+      ],
+    });
+    // The server now holds the positions, under a new token.
+    savePlanned.mockResolvedValue({ ...onStretch(2, 1), versionToken: 'z2' } as WardZone);
+    const onRefresh = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[onStretch()]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, 5)))]}
+          features={[]}
+          onRefresh={onRefresh}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: /^Thêm vào dãy A/ })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+    await screen.findByRole('heading', { name: 'Ô mới' });
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+
+    // Before the reload lands, the next drop knows the positions are already pinned.
+    fireEvent.click(screen.getAllByRole('button', { name: /^Thêm vào dãy B/ })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+    await waitFor(() => expect(wardConfigApi.checkPlacement).toHaveBeenCalledTimes(2));
+    expect(savePlanned).toHaveBeenCalledTimes(1);
+  });
+
+  it('places nothing on the plan while a stretch is being redrawn', async () => {
+    const check = vi.spyOn(wardConfigApi, 'checkPlacement');
+    renderView(onStretch(), [slot(1, ...pt(frame.toPoint(10, 5)))]);
+    fireEvent.click(screen.getByRole('button', { name: 'Vẽ lại đoạn' }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Thêm vào dãy A/ })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(check).not.toHaveBeenCalled();
     expect(savePlanned).not.toHaveBeenCalled();
   });
 
@@ -749,6 +803,36 @@ describe('what to do on a picked stretch', () => {
     expect(onChoose).toHaveBeenCalledWith('single');
     fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
     expect(onNewZone).toHaveBeenCalled();
+  });
+
+  it('keeps a stretch under 10 m from becoming a zone or part of one', () => {
+    render(
+      <SegmentCard
+        meters={6}
+        action={null}
+        onChoose={vi.fn()}
+        onReset={vi.fn()}
+        onNewZone={vi.fn()}
+        addToZone={{ zoneName: 'Bạch Đằng', onAdd: vi.fn() }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Thêm làm đoạn mới của Bạch Đằng' })).toBeDisabled();
+    expect(screen.getByText(/phải dài ít nhất 10 m/)).toBeInTheDocument();
+  });
+
+  it('asks for another end when both taps landed on one spot', () => {
+    render(
+      <SegmentCard
+        meters={0.2}
+        action={null}
+        onChoose={vi.fn()}
+        onReset={vi.fn()}
+        onNewZone={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Hai điểm trùng nhau')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Đặt từng ô/ })).not.toBeInTheDocument();
   });
 
   it('folds to one line once a way is chosen, with the other way one press away', () => {

@@ -19,7 +19,11 @@ const FEATURE_INSET_METERS = 1;
 export const OFF_STREET_METERS = 30;
 /** A suggested axis runs this far past the outermost slots at each end. */
 const SUGGESTED_OVERHANG_METERS = 3;
-const MIN_AXIS_METERS = 10;
+/** The shortest stretch the server saves. */
+export const MIN_STRETCH_METERS = 10;
+// A suggested stretch is a little longer: the server measures on the sphere, a hair shorter than
+// this flat projection on an east-west street, and rounds the ends to 6 decimals.
+const MIN_SUGGESTED_METERS = 12;
 
 export type Side = 'A' | 'B';
 
@@ -108,10 +112,10 @@ export function suggestAxis(points: readonly MapPoint[]): ZoneStreetAxis | null 
   const along = local.map(({ x, y }) => x * ux + y * uy);
   let from = Math.min(...along) - SUGGESTED_OVERHANG_METERS;
   let to = Math.max(...along) + SUGGESTED_OVERHANG_METERS;
-  if (to - from < MIN_AXIS_METERS) {
+  if (to - from < MIN_SUGGESTED_METERS) {
     const mid = (from + to) / 2;
-    from = mid - MIN_AXIS_METERS / 2;
-    to = mid + MIN_AXIS_METERS / 2;
+    from = mid - MIN_SUGGESTED_METERS / 2;
+    to = mid + MIN_SUGGESTED_METERS / 2;
   }
   const at = (t: number) => ({
     latitude: round6(lat0 + (t * uy) / METERS_PER_DEGREE_LAT),
