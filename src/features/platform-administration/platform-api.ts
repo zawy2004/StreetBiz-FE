@@ -349,6 +349,12 @@ export const platformApi = {
     platformRequest<OfficerCredential>(`/platform/officers/${userId}/reset-password`, {
       method: 'POST',
     }),
+  auditLogs: (params: AuditLogParams = {}) =>
+    platformRequest<PlatformPage<AuditLogEntry>>(`/platform/audit-logs${query(params)}`),
+  auditLogFacets: (includeSignIns = false) =>
+    platformRequest<AuditLogFacets>(
+      `/platform/audit-logs/facets${query({ includeSignIns: includeSignIns ? 'true' : undefined })}`,
+    ),
   refunds: (params: RefundListParams = {}) =>
     platformRequest<PlatformPage<PlatformRefund>>(`/platform/refunds${query(params)}`),
   markRefunded: (refundId: number, reference: string) =>
@@ -405,6 +411,39 @@ export type PlatformRefund = {
   reference: string | null;
   requestedAt: string;
   completedAt: string | null;
+};
+
+export type AuditLogEntry = {
+  auditId: number;
+  createdAt: string;
+  actorUserId: number;
+  actorName: string | null;
+  actorMaskedPhone: string;
+  actorRole: 'CUSTOMER' | 'VENDOR' | 'WARD_AUTHORITY' | 'PLATFORM_ADMIN';
+  actorWardName: string | null;
+  action: string;
+  entityType: string;
+  entityId: number;
+  /** The JSON the module wrote, trimmed by the server when very long. */
+  details: string | null;
+};
+
+export type AuditFacet = { value: string; count: number };
+export type AuditLogFacets = { actions: AuditFacet[]; entityTypes: AuditFacet[] };
+
+export type AuditLogParams = {
+  actorUserId?: number;
+  actorRole?: AuditLogEntry['actorRole'];
+  actor?: string;
+  action?: string;
+  entityType?: string;
+  entityId?: number;
+  /** yyyy-mm-dd, Vietnam days. */
+  from?: string;
+  to?: string;
+  includeSignIns?: 'true';
+  page?: number;
+  pageSize?: number;
 };
 
 export type RefundListParams = { status?: RefundStatus; page?: number; pageSize?: number };

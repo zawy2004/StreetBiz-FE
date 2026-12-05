@@ -7,23 +7,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useToastStore } from '@/components/feedback';
 import { DA_NANG_WARDS } from '@/core/auth/danang-wards';
+import { auditActionLabel } from '@/features/platform-administration/components/audit-labels';
 import {
   platformApi,
   PlatformApiError,
   usePlatformSession,
+  type AuditLogEntry,
   type PlatformOfficer,
   type PlatformPage,
   type PlatformRefund,
 } from '@/features/platform-administration/platform-api';
 
-const { OfficersScreen, RefundsScreen } = await import('@/features/platform-administration/screens');
+const { AuditLogsScreen, OfficersScreen, RefundsScreen } =
+  await import('@/features/platform-administration/screens');
 
 function mount(path: string, element: ReactNode) {
+  const route = path.split('?')[0]!;
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path={path} element={element} />
+          <Route path={route} element={element} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -116,7 +122,10 @@ describe('ward officer accounts', () => {
     await user.type(within(dialog).getByLabelText('Số điện thoại đăng nhập'), '0911222333');
     await user.type(within(dialog).getByLabelText('Họ tên'), 'Phan Thị Lan');
     expect(confirm).toBeDisabled();
-    await user.selectOptions(within(dialog).getByLabelText('Phường phụ trách'), String(ward.unitId));
+    await user.selectOptions(
+      within(dialog).getByLabelText('Phường phụ trách'),
+      String(ward.unitId),
+    );
     await user.click(confirm);
 
     await waitFor(() =>
@@ -145,10 +154,15 @@ describe('ward officer accounts', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Số điện thoại đăng nhập'), '0911222333');
     await user.type(within(dialog).getByLabelText('Họ tên'), 'Phan Thị Lan');
-    await user.selectOptions(within(dialog).getByLabelText('Phường phụ trách'), String(ward.unitId));
+    await user.selectOptions(
+      within(dialog).getByLabelText('Phường phụ trách'),
+      String(ward.unitId),
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Số điện thoại này đã có tài khoản.');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Số điện thoại này đã có tài khoản.',
+    );
   });
 
   it('suspends with a reason and withdraws the sanction title with an empty field', async () => {
@@ -187,7 +201,9 @@ describe('ward officer accounts', () => {
     mount('/platform/officers', <OfficersScreen />);
 
     await user.click(await screen.findByRole('button', { name: 'Cấp lại mật khẩu' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cấp lại mật khẩu' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cấp lại mật khẩu' }),
+    );
 
     await waitFor(() => expect(reset).toHaveBeenCalledWith(41));
     expect(await screen.findByText('New#Pass2026')).toBeInTheDocument();
@@ -246,5 +262,114 @@ describe('order refunds', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('đã được ghi nhận');
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(1));
+  });
+});
+
+describe('audit log', () => {
+  const entry = (extra: Partial<AuditLogEntry> = {}): AuditLogEntry => ({
+    auditId: 501,
+    createdAt: '2026-12-04T03:00:00Z',
+    actorUserId: 3,
+    actorName: 'Phan Thị Lan',
+    actorMaskedPhone: '091****333',
+    actorRole: 'WARD_AUTHORITY',
+    actorWardName: 'Phường Hải Châu',
+    action: 'SANCTION_DECISION_ISSUED',
+    entityType: 'Penalty',
+    entityId: 9,
+    details: '{"amount":500000}',
+    ...extra,
+  });
+
+  beforeEach(() => {
+    vi.spyOn(platformApi, 'auditLogFacets').mockResolvedValue({
+      actions: [
+        { value: 'ADM_ACCOUNT_SUSPEND', count: 2 },
+        { value: 'SANCTION_DECISION_ISSUED', count: 1 },
+      ],
+      entityTypes: [
+        { value: 'Penalty', count: 1 },
+        { value: 'UserAccount', count: 2 },
+      ],
+    });
+  });
+
+  it('names the action, the actor with their ward and the record, and shows the details on demand', async () => {
+    const list = vi.spyOn(platformApi, 'auditLogs').mockResolvedValue(page([entry()]));
+    const user = userEvent.setup();
+    mount('/platform/audit-logs', <AuditLogsScreen />);
+
+    const rows = await screen.findByRole('list', { name: 'Nhật ký thao tác' });
+    expect(within(rows).getByText('Ban hành quyết định xử phạt')).toBeInTheDocument();
+    expect(within(rows).getByText(/Phường Hải Châu/)).toBeInTheDocument();
+    expect(within(rows).getByRole('button', { name: 'Quyết định phạt #9' })).toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith({ page: 1, pageSize: 50 });
+
+    await user.click(within(rows).getByText('Chi tiết'));
+    expect(within(rows).getByText(/"amount": 500000/)).toBeInTheDocument();
+  });
+
+  it('sends each filter, narrows to an actor or a record from a row, and clears them', async () => {
+    const list = vi.spyOn(platformApi, 'auditLogs').mockResolvedValue(page([entry()], 120));
+    const user = userEvent.setup();
+    mount('/platform/audit-logs', <AuditLogsScreen />);
+    await screen.findByRole('list', { name: 'Nhật ký thao tác' });
+
+    await user.selectOptions(await screen.findByLabelText('Hành động'), 'ADM_ACCOUNT_SUSPEND');
+    await user.click(screen.getByRole('tab', { name: /Cán bộ phường/ }));
+    await user.click(screen.getByLabelText('Gồm cả đăng nhập'));
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith({
+        actorRole: 'WARD_AUTHORITY',
+        action: 'ADM_ACCOUNT_SUSPEND',
+        includeSignIns: 'true',
+        page: 1,
+        pageSize: 50,
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Phan Thị Lan' }));
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ actorUserId: 3 })),
+    );
+
+    await user.click(screen.getAllByRole('button', { name: 'Xoá bộ lọc' })[0]!);
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ page: 1, pageSize: 50 }));
+  });
+
+  it('opens already narrowed to the record in the link', async () => {
+    const list = vi.spyOn(platformApi, 'auditLogs').mockResolvedValue(page([]));
+    mount('/platform/audit-logs?entityType=UserAccount&entityId=31', <AuditLogsScreen />);
+
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith({
+        entityType: 'UserAccount',
+        entityId: 31,
+        page: 1,
+        pageSize: 50,
+      }),
+    );
+    expect(await screen.findByText('Đang xem trên Tài khoản #31.')).toBeInTheDocument();
+  });
+
+  it('refuses a reversed day range without asking the server', async () => {
+    const list = vi.spyOn(platformApi, 'auditLogs').mockResolvedValue(page([]));
+    const user = userEvent.setup();
+    mount('/platform/audit-logs', <AuditLogsScreen />);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+    await user.type(screen.getByLabelText('Từ ngày'), '2026-12-05');
+    await user.type(screen.getByLabelText('Đến ngày'), '2026-12-01');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ngày kết thúc phải sau ngày bắt đầu.',
+    );
+    expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ to: '2026-12-01' }));
+  });
+
+  it('labels unknown codes by module and falls back to the code itself', () => {
+    expect(auditActionLabel('ADM_ACCOUNT_SUSPEND')).toBe('Khoá tài khoản');
+    expect(auditActionLabel('PERMIT_SOMETHING_NEW')).toBe('Giấy phép');
+    expect(auditActionLabel('MYSTERY_CODE')).toBe('MYSTERY_CODE');
   });
 });

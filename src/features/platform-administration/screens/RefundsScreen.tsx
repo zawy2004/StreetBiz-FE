@@ -9,7 +9,12 @@ import { AppHeader, Screen } from '@/components/layout';
 import { PanelButton } from '../components/AdminParts';
 import { formatDateTime, waitText } from '../components/admin-format';
 import { PlatformConnection } from '../components/PlatformConnection';
-import { platformApi, PlatformApiError, type PlatformRefund, type RefundStatus } from '../platform-api';
+import {
+  platformApi,
+  PlatformApiError,
+  type PlatformRefund,
+  type RefundStatus,
+} from '../platform-api';
 
 const PAGE_SIZE = 20;
 const KEY = ['platform', 'refunds'] as const;
@@ -80,7 +85,11 @@ function RefundsContent() {
         </div>
 
         {refunds.isPending ? (
-          <div role="status" aria-label="Đang tải khoản hoàn tiền" className="flex flex-col gap-sm p-md">
+          <div
+            role="status"
+            aria-label="Đang tải khoản hoàn tiền"
+            className="flex flex-col gap-sm p-md"
+          >
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-14 w-full" />
             ))}
@@ -97,7 +106,9 @@ function RefundsContent() {
         ) : !data || data.items.length === 0 ? (
           <EmptyState
             icon="cash-multiple"
-            title={status === 'PENDING' ? 'Không còn khoản nào chờ hoàn' : 'Không có khoản hoàn tiền nào'}
+            title={
+              status === 'PENDING' ? 'Không còn khoản nào chờ hoàn' : 'Không có khoản hoàn tiền nào'
+            }
           />
         ) : (
           <ul aria-label="Danh sách hoàn tiền" className="divide-y divide-border">
@@ -146,7 +157,8 @@ function RefundRow({ refund, onMark }: { refund: PlatformRefund; onMark: () => v
           <StatusBadge status={refund.status} />
         </p>
         <p className="mt-0.5 text-body-sm text-muted">
-          {refund.customerName ?? 'Người mua'} · {refund.storefrontName} · {REASON_LABEL[refund.refundReason]}
+          {refund.customerName ?? 'Người mua'} · {refund.storefrontName} ·{' '}
+          {REASON_LABEL[refund.refundReason]}
           {refund.complaintId ? (
             <>
               {' '}
@@ -166,8 +178,9 @@ function RefundRow({ refund, onMark }: { refund: PlatformRefund; onMark: () => v
           {refund.reference ? (
             <>
               {' '}
-              · Mã giao dịch <span className="font-tabular text-text">{refund.reference}</span>,{' '}
-              {formatDateTime(refund.completedAt)}
+              · Mã giao dịch <span className="font-tabular text-text">
+                {refund.reference}
+              </span>, {formatDateTime(refund.completedAt)}
             </>
           ) : null}
         </p>

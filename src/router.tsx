@@ -426,6 +426,10 @@ const RefundsScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
   'RefundsScreen',
 );
+const AuditLogsScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'AuditLogsScreen',
+);
 const ModerationScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
   'ModerationScreen',
@@ -713,6 +717,7 @@ export function AppRouter() {
           <Route path="accounts" element={<AccountsScreen />} />
           <Route path="officers" element={<OfficersScreen />} />
           <Route path="refunds" element={<RefundsScreen />} />
+          <Route path="audit-logs" element={<AuditLogsScreen />} />
           <Route path="categories" element={<CategoriesScreen />} />
           <Route path="moderation" element={<ModerationScreen />} />
           <Route path="tax-policies" element={<TaxPoliciesScreen />} />

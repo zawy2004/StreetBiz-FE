@@ -29,7 +29,8 @@ type Dialog =
 const PAGE_SIZE = 20;
 const KEY = ['platform', 'officers'] as const;
 
-const officerName = (officer: PlatformOfficer) => officer.fullName?.trim() || `Cán bộ #${officer.userId}`;
+const officerName = (officer: PlatformOfficer) =>
+  officer.fullName?.trim() || `Cán bộ #${officer.userId}`;
 
 const errorText = (error: unknown, fallback: string) =>
   error instanceof PlatformApiError
@@ -190,7 +191,12 @@ function OfficersContent() {
         />
       ) : null}
       {dialog?.kind === 'status' ? (
-        <StatusDialog officer={dialog.officer} onClose={() => setDialog(undefined)} onDone={done} onStale={reload} />
+        <StatusDialog
+          officer={dialog.officer}
+          onClose={() => setDialog(undefined)}
+          onDone={done}
+          onStale={reload}
+        />
       ) : null}
       {dialog?.kind === 'title' ? (
         <TitleDialog officer={dialog.officer} onClose={() => setDialog(undefined)} onDone={done} />
@@ -250,7 +256,11 @@ function OfficerRow({
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-xs lg:justify-end">
-        <PanelButton size="sm" label="Thẩm quyền ký" onPress={() => onAction({ kind: 'title', officer })} />
+        <PanelButton
+          size="sm"
+          label="Thẩm quyền ký"
+          onPress={() => onAction({ kind: 'title', officer })}
+        />
         <PanelButton
           size="sm"
           label="Cấp lại mật khẩu"
@@ -371,7 +381,8 @@ function StatusDialog({
       suspending
         ? platformApi.suspendOfficer(officer.userId, text.trim())
         : platformApi.reactivateOfficer(officer.userId, text.trim() || undefined),
-    onSuccess: () => onDone(suspending ? `Đã khoá tài khoản ${name}` : `Đã mở khoá tài khoản ${name}`),
+    onSuccess: () =>
+      onDone(suspending ? `Đã khoá tài khoản ${name}` : `Đã mở khoá tài khoản ${name}`),
     onError: (error) => {
       if (error instanceof PlatformApiError && error.status === 409) onStale();
     },
