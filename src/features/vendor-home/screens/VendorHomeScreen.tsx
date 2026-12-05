@@ -16,6 +16,7 @@ import { useRegistrations } from '@/features/business-registrations/useRegistrat
 import { VoiceEntryCard } from '@/features/business-registrations/voice/VoiceEntryCard';
 import { useFeeItems, usePenalties } from '@/features/fee-schedules/useFinance';
 import { hkdCode } from '@/features/sidewalk-slots/slot-format';
+import { RefundDueBanner } from '@/features/orders/components/RefundDueBanner';
 import { useMockDb } from '@/mocks/db';
 import { useAuthStore } from '@/store/auth-store';
 import {
@@ -76,6 +77,7 @@ export function VendorHomeScreen() {
 
       <div className="grid items-start gap-lg xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-xl">
         <div className="flex min-w-0 flex-col gap-lg">
+          <RefundDueBanner />
           <TodayBoard
             todos={todos}
             upcoming={upcoming}

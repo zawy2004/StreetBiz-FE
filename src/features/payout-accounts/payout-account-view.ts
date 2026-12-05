@@ -22,7 +22,7 @@ export const OWNER_COPY: Record<
   ward: {
     title: 'Tài khoản nhận phí thuê ô',
     intro:
-      'Hộ kinh doanh trả phí thuê ô thẳng vào tài khoản ngân hàng của phường qua payOS. StreetBiz không giữ và không chuyển tiền hộ. Mọi cán bộ của phường dùng chung một tài khoản.',
+      'Hộ kinh doanh trả phí thuê ô thẳng vào tài khoản ngân hàng của phường qua payOS. StreetBiz không giữ và không chuyển tiền hộ. Mọi cán bộ của phường dùng chung một tài khoản; đổi tài khoản cần Chủ tịch hoặc Phó Chủ tịch duyệt, vì đây là tiền thu của nhà nước.',
     whenOff:
       'Hộ chưa thể trả phí thuê ô online: họ chỉ thấy hướng dẫn nộp trực tiếp tại phường cho đến khi phường kết nối tài khoản nhận tiền.',
     whoPays: 'hộ kinh doanh',

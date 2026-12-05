@@ -10,7 +10,13 @@ import { useMockDb } from '@/mocks/db';
 import { usePenaltyTreasury } from '../useFinance';
 import { LoadingBlock } from '../components/FinanceParts';
 import { PenaltyNote, PenaltyNotice } from '../components/PaymentParts';
-import { ReceiptForm, ReceiptStatus, TreasuryGuide } from '../components/TreasuryReceipt';
+import {
+  PenaltyRights,
+  ReceiptForm,
+  ReceiptStatus,
+  TreasuryGuide,
+  TreasuryPaymentFacts,
+} from '../components/TreasuryReceipt';
 
 export function PenaltyPaymentScreen() {
   return isLiveApi ? <LivePenaltyPaymentScreen /> : <MockPenaltyPaymentScreen />;
@@ -74,12 +80,14 @@ function LivePenaltyPaymentScreen() {
           ) : null}
         </div>
         <div className="flex min-w-0 max-w-[640px] flex-col gap-md">
+          {fine.penaltyStatus === 'UNPAID' ? <TreasuryPaymentFacts fine={fine} /> : null}
           {fine.canSubmit ? (
             <>
               <TreasuryGuide instructions={fine.instructions} />
               <ReceiptForm penaltyId={penaltyId} issuedAt={fine.issuedAt} />
             </>
           ) : null}
+          <PenaltyRights />
           <PenaltyNote />
         </div>
       </div>

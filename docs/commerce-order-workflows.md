@@ -27,6 +27,8 @@ must allow the Vite origin (normally `http://localhost:5173`) in CORS.
 | Vendor | `/vendor/orders` or `/vendor/store/orders` | SORD-01–03: paged queue and state-dependent commands. |
 | Vendor | `/vendor/orders/:orderId` | SORD-01–03: vendor order detail and status timeline. |
 | Vendor | `/vendor/orders/sales-summary` or `/vendor/store/sales` | SORD-04: day/week/month sales summary. |
+| Vendor | `/vendor/orders/refunds` | "Hoàn tiền cho khách": refunds of orders paid by VietQR, which landed in the household's own account. The household transfers the money back and records the bank reference (and a receipt image); a banner on its home points here and turns red once one is past its 3 days (the stall then takes no online order). |
+| Customer | `/orders/:orderId` | Also shows "Tiền hoàn" for a payOS order: the stall's reference and proof, with "Đã nhận lại tiền" / "Chưa nhận được" (a note is required; the refund reopens for 3 days). |
 
 Customer and vendor detail views subscribe to `/hubs/orders` for their current
 order. The hub checks customer/vendor ownership before joining its group. If the

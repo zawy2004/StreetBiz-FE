@@ -15,7 +15,8 @@ export type ThresholdLevel = 'SAFE' | 'NEAR' | 'OVER';
 
 export type RevenueChannel = 'CASH' | 'BANK_TRANSFER' | 'EWALLET' | 'OTHER';
 
-export type TaxPeriodType = 'YEAR' | 'QUARTER';
+/** YEAR (the yearly notice), HALF (the first-half notice of a year that has two), QUARTER. */
+export type TaxPeriodType = 'YEAR' | 'HALF' | 'QUARTER';
 
 /** TaxPeriodStatuses. */
 export type TaxPeriodStatus =
@@ -57,6 +58,12 @@ export type TaxPolicyDto = {
   note: string | null;
   createdAt: string;
   rates: TaxIndustryRateDto[];
+  /** The first-half revenue notice (2026: 31/7), when the year has two; null otherwise. */
+  midyearNoticeMonth?: number | null;
+  midyearNoticeDay?: number | null;
+  /** Yearly PIT finalisation due date (next year), when the policy sets one. */
+  pitFinalizationMonth?: number | null;
+  pitFinalizationDay?: number | null;
 };
 
 export type TaxPolicyVersionDto = { policy: TaxPolicyDto; inForce: boolean };
@@ -74,6 +81,8 @@ export type TaxProfileDto = {
   eInvoiceRegistered: boolean;
   shareRevenueWithWard: boolean;
   consentUpdatedAt: string | null;
+  /** When the household said it told the tax office its business bank accounts (mẫu 01/BK-STK). */
+  bankAccountsNotifiedAt?: string | null;
 };
 
 export type UpdateTaxProfileRequest = {
@@ -81,6 +90,8 @@ export type UpdateTaxProfileRequest = {
   industryCode: string;
   eInvoiceRegistered: boolean;
   shareRevenueWithWard: boolean;
+  /** Set to record (true) or clear (false) the bank-account notice; omitted keeps it as it is. */
+  bankAccountsNotified?: boolean | null;
 };
 
 export type RevenueTotalsDto = { online: number; recorded: number; total: number };
@@ -200,6 +211,8 @@ export type TaxEstimateDto = {
   revenueThreshold: number;
   legalBasis: string;
   disclaimer: string;
+  /** False above the group-2 ceiling (3 tỷ): PIT is then only on income (revenue − costs). */
+  revenueMethodAllowed?: boolean;
 };
 
 export type TaxFilingDto = {
@@ -225,6 +238,49 @@ export type TaxPeriodDto = {
   canFile: boolean;
   systemRevenue: number;
   filing: TaxFilingDto | null;
+  /** The household declared less than StreetBiz now records for the period. */
+  underDeclared?: boolean;
+};
+
+export type TaxFilingChannelDto = { name: string; description: string; url: string | null };
+
+/**
+ * What the household needs to file one period itself: the form, the figures StreetBiz recorded,
+ * a reference tax for a quarter and the steps on the official channels. Not a tax form.
+ */
+export type TaxFilingSheetDto = {
+  taxYear: number;
+  periodType: TaxPeriodType;
+  periodNo: number;
+  label: string;
+  start: string;
+  end: string;
+  dueDate: string;
+  status: TaxPeriodStatus;
+  required: boolean;
+  formCode: string;
+  formName: string;
+  formsNote: string;
+  vendorName: string;
+  businessName: string | null;
+  taxCode: string | null;
+  industryCode: string;
+  industryName: string;
+  vatRate: number;
+  pitRate: number;
+  online: number;
+  recorded: number;
+  total: number;
+  cumulativeThroughEnd: number;
+  threshold: number;
+  taxable: boolean;
+  vatEstimate: number | null;
+  pitEstimate: number | null;
+  pitNote: string | null;
+  months: TaxMonthRevenueDto[];
+  steps: string[];
+  channels: TaxFilingChannelDto[];
+  disclaimer: string;
 };
 
 export type TaxDeclarationsDto = {
@@ -394,6 +450,14 @@ export const taxApi = {
 
   /** The year's revenue summary as a PDF. */
   exportSummary: (year?: number) => apiGetBlob(`/vendor/tax/summary/export${queryString({ year })}`),
+
+  /** The figures and steps for filing one period with the tax office (StreetBiz files nothing). */
+  filingSheet: (year: number, periodType: TaxPeriodType, periodNo: number) =>
+    apiGet<TaxFilingSheetDto>(`/vendor/tax/filing-sheet${queryString({ year, periodType, periodNo })}`),
+
+  /** The same sheet as a PDF draft to keep beside eTax (not a tax form). */
+  exportFilingSheet: (year: number, periodType: TaxPeriodType, periodNo: number) =>
+    apiGetBlob(`/vendor/tax/filing-sheet/export${queryString({ year, periodType, periodNo })}`),
 };
 
 /** The ward's side (`/ward/tax`). The ward collects no tax and sees revenue only with consent. */

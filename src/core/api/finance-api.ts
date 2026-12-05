@@ -25,6 +25,11 @@ export type PaymentOptionsDto = {
   /** LIVE = real gateways/transfers; SANDBOX = in-app simulated payment; UNAVAILABLE = nothing to pay with. */
   mode: 'LIVE' | 'SANDBOX' | 'UNAVAILABLE';
   providers: PaymentProvider[];
+  /**
+   * The platform wallets among `providers` (MoMo, ZaloPay): they run against the providers' test
+   * environments and move no real money, so the screens label them "Thử nghiệm".
+   */
+  testProviders?: PaymentProvider[];
   message: string;
   payee: PayeeDto | null;
 };
@@ -255,7 +260,8 @@ export type FeeItemDetailDto = {
 /**
  * A bank transfer by VietQR through payOS: the QR and what to type if the payer cannot scan
  * it. `transferContent` carries the payment code and must be sent unchanged. `qrContent` is the
- * QR's content (drawn here) and `checkoutUrl` payOS's hosted payment page.
+ * QR's content (drawn here) and `checkoutUrl` payOS's hosted payment page. `expiresAt` is when the
+ * QR stops being payable; the panel counts down to it.
  */
 export type BankTransferDto = {
   bankName: string;
@@ -265,6 +271,7 @@ export type BankTransferDto = {
   transferContent: string;
   qrContent?: string | null;
   checkoutUrl?: string | null;
+  expiresAt?: string | null;
 };
 
 /** One receipt a household uploaded for a fine it paid to the State Treasury. */
@@ -279,6 +286,15 @@ export type PenaltyReceiptDto = {
   submittedAt: string;
   reviewedAt: string | null;
   reviewNote: string | null;
+  /** Set once the receipt was found on a Treasury statement the ward imported. */
+  treasuryCheckedAt?: string | null;
+};
+
+/** The State Treasury account a ward's sanction decisions name. */
+export type TreasuryAccountDto = {
+  accountNumber: string | null;
+  accountName: string | null;
+  bankName: string | null;
 };
 
 /** How to pay a fine to the Treasury, and where the household's receipt stands. */
@@ -295,6 +311,17 @@ export type PenaltyTreasuryDto = {
   canSubmit: boolean;
   instructions: string[];
   latestReceipt: PenaltyReceiptDto | null;
+  /** Điều 73: 10 days from the decision (or the longer time it gives). "YYYY-MM-DD". */
+  dueDate?: string | null;
+  /** Days past the due date, and 0,05% of the fine for each (Điều 78 khoản 3). */
+  daysLate?: number;
+  lateAmount?: number;
+  treasuryAccount?: TreasuryAccountDto | null;
+  /** The transfer description that tells the Treasury which decision the money is for. */
+  transferContent?: string;
+  /** Set when a decision reduced the fine (Điều 77): the amount before it. */
+  amountBeforeRelief?: number | null;
+  reliefDecisionNumber?: string | null;
 };
 
 export type SubmitPenaltyReceiptBody = {
@@ -527,6 +554,15 @@ export const wardReportApi = {
   /** WARD-14 as an .xlsx workbook: the same totals plus the receipts behind them. */
   collectionReportXlsx: (from?: string, to?: string) =>
     apiGetBlob(`/ward/reports/collection/export${queryString({ from, to })}`),
+
+  /**
+   * The month's sidewalk fees as the "bảng kê" to pay into the State budget (TT 74/2022/TT-BTC):
+   * fee and deposit apart, by payment method, with signature lines. Fines are not in it.
+   */
+  feeRemittanceXlsx: (year: number, month: number) =>
+    apiGetBlob(
+      `/ward/reports/remittance/export${queryString({ year: String(year), month: String(month) })}`,
+    ),
 
   /** WARD-15. */
   dashboard: () => apiGet<WardDashboardDto>('/ward/dashboard'),
