@@ -66,7 +66,7 @@ export const SlotCard = memo(function SlotCard({
   onSelect,
 }: Props) {
   const tone = SLOT_TONES[state];
-  const size = formatSize(slot.widthMeters, slot.lengthMeters);
+  const size = formatSize(slot.lengthMeters, slot.widthMeters);
   const title =
     state === 'ACTIVE'
       ? (slot.tenantName ?? 'Đã cho thuê')

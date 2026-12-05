@@ -67,7 +67,7 @@ export function SlotDetailPanel({ slot, zone, variant = 'docked', onBackToPlan }
     queryFn: ({ signal }) => reverseGeocode(slot.latitude, slot.longitude, signal),
     staleTime: Infinity,
   });
-  const size = formatSize(slot.widthMeters, slot.lengthMeters);
+  const size = formatSize(slot.lengthMeters, slot.widthMeters);
   const area = formatAreaSqm(slot.widthMeters, slot.lengthMeters);
   const page = variant === 'page';
 

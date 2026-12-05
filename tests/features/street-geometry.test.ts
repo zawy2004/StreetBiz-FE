@@ -194,9 +194,9 @@ describe('buildStreetLayout', () => {
 });
 
 describe('slotFootprint', () => {
-  it('computes area from width x length when both are measured', () => {
+  it('runs the length along the street and the width across it, as the ward plan does', () => {
     const footprint = slotFootprint({ widthMeters: 2, lengthMeters: 3 });
-    expect(footprint).toEqual({ alongMeters: 2, acrossMeters: 3, areaSqm: 6, measured: true });
+    expect(footprint).toEqual({ alongMeters: 3, acrossMeters: 2, areaSqm: 6, measured: true });
   });
 
   it('never fabricates a size when either dimension is missing', () => {

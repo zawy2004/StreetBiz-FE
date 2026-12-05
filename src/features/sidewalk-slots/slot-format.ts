@@ -26,10 +26,18 @@ export function formatHours(from: string | null, to: string | null): string {
   return from && to ? `${formatTime(from)} – ${formatTime(to)}` : 'Cả ngày';
 }
 
-/** "1.8 × 2.5 m", or null when either side is unknown (never guessed). */
+/**
+ * "1.8 × 2.5 m", or null when either side is unknown (never guessed). Callers give the frontage
+ * (a slot's length, along the street) first, then its depth (width), as the ward's plan shows it.
+ */
 export function formatSize(width: number | null, length: number | null): string | null {
   if (width == null || length == null) return null;
   return `${fmt(width)} × ${fmt(length)} m`;
+}
+
+/** A percentage as written in Vietnamese: 10 -> "10", 4.5 -> "4,5". */
+export function formatPercent(value: number): string {
+  return value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 }
 
 export function formatAreaSqm(width: number | null, length: number | null): string | null {

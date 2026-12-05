@@ -87,10 +87,8 @@ export type StreetLayout =
     };
 
 /**
- * SidewalkSlots stores width_meters/length_meters with no recorded orientation.
- * ASSUMPTION: width = frontage along the street, length = depth from the kerb
- * to the building line. Flip the two fields here if the ward's convention is
- * the other way round -- nothing else in the diagram depends on the choice.
+ * As the backend's bearing_degrees, the ward's plan and the 3D view have it: length is the side
+ * along the street (the frontage), width the depth from the kerb to the building line.
  */
 export function slotFootprint(slot: Pick<SidewalkSlot, 'widthMeters' | 'lengthMeters'>): SlotFootprint {
   const { widthMeters, lengthMeters } = slot;
@@ -103,15 +101,31 @@ export function slotFootprint(slot: Pick<SidewalkSlot, 'widthMeters' | 'lengthMe
     };
   }
   return {
-    alongMeters: widthMeters,
-    acrossMeters: lengthMeters,
+    alongMeters: lengthMeters,
+    acrossMeters: widthMeters,
     areaSqm: widthMeters * lengthMeters,
     measured: true,
   };
 }
 
-export function buildStreetLayout(slots: readonly SidewalkSlot[]): StreetLayout {
+/** A street centre line the ward drew, start to end. Side A is on its left. */
+export type StreetAxis = {
+  startLatitude: number;
+  startLongitude: number;
+  endLatitude: number;
+  endLongitude: number;
+};
+
+/**
+ * Lays the slots out along the ward's own centre line when there is one, so the plan shows the
+ * same sides and distances as the ward's slot plan; otherwise fits an axis through the slots.
+ */
+export function buildStreetLayout(
+  slots: readonly SidewalkSlot[],
+  axis?: StreetAxis | null,
+): StreetLayout {
   if (slots.length === 0) return { kind: 'empty' };
+  if (axis) return layoutOnAxis(slots, axis);
 
   // Origin for the local-metres projection: the mean coordinate. This only
   // fixes the coordinate system -- it never changes the relative distances
@@ -235,6 +249,62 @@ export function buildStreetLayout(slots: readonly SidewalkSlot[]): StreetLayout 
     offStreet,
     hasTwoSides,
     locate,
+  };
+}
+
+/**
+ * The slots placed against a drawn centre line: side by the sign of the distance across it (left
+ * = A, as on the ward's plan), metres counted from its start. No outlier filter or straightness
+ * test: the ward drew the street, and only slots near it are passed in.
+ */
+function layoutOnAxis(slots: readonly SidewalkSlot[], axis: StreetAxis): StreetLayout {
+  const origin = { lat0: axis.startLatitude, lng0: axis.startLongitude };
+  const end = toLocalMeters(axis.endLatitude, axis.endLongitude, origin);
+  const axisLength = Math.hypot(end.x, end.y);
+  const ux = axisLength ? end.x / axisLength : 1;
+  const uy = axisLength ? end.y / axisLength : 0;
+  const project = (latitude: number, longitude: number) => {
+    const p = toLocalMeters(latitude, longitude, origin);
+    return { along: p.x * ux + p.y * uy, cross: -p.x * uy + p.y * ux };
+  };
+
+  const raw = slots.map((slot) => {
+    const { along, cross } = project(slot.latitude, slot.longitude);
+    const footprint = slotFootprint(slot);
+    return {
+      slot,
+      footprint,
+      startMeters: along - footprint.alongMeters / 2,
+      endMeters: along + footprint.alongMeters / 2,
+      centerMeters: along,
+      crossMeters: cross,
+      side: (cross >= 0 ? 'A' : 'B') as 'A' | 'B',
+    };
+  });
+  // Zero is the stretch's start; a slot overhanging it moves the zero back.
+  const zero = Math.min(0, ...raw.map((p) => p.startMeters));
+  const placed = raw
+    .map((p) => ({
+      ...p,
+      startMeters: p.startMeters - zero,
+      endMeters: p.endMeters - zero,
+      centerMeters: p.centerMeters - zero,
+    }))
+    .sort((a, b) => a.centerMeters - b.centerMeters);
+
+  return {
+    kind: 'strip',
+    placed,
+    lengthMeters: Math.max(axisLength - zero, ...placed.map((p) => p.endMeters)),
+    bearingDegrees: (Math.atan2(uy, ux) * 180) / Math.PI,
+    offStreet: [],
+    // The ward drew the street: both its sides are drawn, as on the ward's plan, even when the
+    // slots stand on one of them only.
+    hasTwoSides: true,
+    locate: (latitude, longitude) => {
+      const { along, cross } = project(latitude, longitude);
+      return { alongMeters: along - zero, crossMeters: cross };
+    },
   };
 }
 

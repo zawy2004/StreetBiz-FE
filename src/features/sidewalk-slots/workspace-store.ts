@@ -12,6 +12,8 @@ export type WorkspaceView = 'PLAN' | 'MAP';
 type WorkspaceState = {
   zoneId: number | null;
   selectedSlotId: number | null;
+  /** Bumped on every pick of a slot, even of the one already selected: the plan brings it up again. */
+  slotPickCount: number;
   view: WorkspaceView;
   filters: SlotFilters;
   /** Draws the technical corridors and street furniture on the plan. */
@@ -38,6 +40,7 @@ type WorkspaceState = {
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   zoneId: null,
   selectedSlotId: null,
+  slotPickCount: 0,
   view: 'PLAN',
   filters: NO_FILTERS,
   showFeatures: true,
@@ -46,8 +49,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
 
   // A slot belongs to one zone, so changing zone always drops the selection.
   selectZone: (zoneId) => set((s) => (s.zoneId === zoneId ? s : { zoneId, selectedSlotId: null })),
-  selectSlot: (selectedSlotId) => set({ selectedSlotId }),
-  focusSlot: (zoneId, slotId) => set({ zoneId, selectedSlotId: slotId, view: 'PLAN' }),
+  selectSlot: (selectedSlotId) => set((s) => ({ selectedSlotId, slotPickCount: s.slotPickCount + 1 })),
+  focusSlot: (zoneId, slotId) =>
+    set((s) => ({ zoneId, selectedSlotId: slotId, view: 'PLAN', slotPickCount: s.slotPickCount + 1 })),
   setView: (view) => set({ view }),
   setFilters: (filters) => set({ filters }),
   toggleFeatures: () => set((s) => ({ showFeatures: !s.showFeatures })),

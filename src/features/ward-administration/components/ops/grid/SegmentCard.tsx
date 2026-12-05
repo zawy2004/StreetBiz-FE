@@ -4,6 +4,7 @@ import { Button, Icon } from '@/components/common';
 import { InspectorCard } from './fields';
 import { PinPlusGlyph, StripGlyph } from './ModePalette';
 import { formatSegment } from './placement';
+import { MIN_STRETCH_METERS } from './street-axis';
 
 export type SegmentAction = 'batch' | 'single';
 
@@ -43,9 +44,22 @@ export function SegmentCard({
   /** Make this stretch a new zone: the zone form, then the stretch as its street axis. */
   onNewZone: () => void;
   /** With a zone chosen: add this stretch to it, as one more plan of the zone. */
-  addToZone?: { zoneName: string; onAdd: () => void };
+  addToZone?: { zoneName: string; onAdd: () => void; busy?: boolean };
 }) {
   const length = `${formatSegment(meters)} m`;
+  // Two taps on one spot: nothing to place along.
+  if (meters < 1)
+    return (
+      <InspectorCard
+        eyebrow="Đoạn vỉa hè"
+        title="Hai điểm trùng nhau"
+        action={<Button label="Chọn lại đoạn" variant="ghost" fullWidth={false} onPress={onReset} />}
+      >
+        <p className="text-body-md text-text">Chạm điểm cuối ở chỗ khác điểm đầu.</p>
+      </InspectorCard>
+    );
+  // The server keeps a zone's stretch only from this long.
+  const tooShort = meters < MIN_STRETCH_METERS;
   if (action) {
     const other = ACTIONS.find((a) => a.value !== action)!;
     return (
@@ -93,6 +107,8 @@ export function SegmentCard({
           label={`Thêm làm đoạn mới của ${addToZone.zoneName}`}
           variant="outline"
           icon={<Icon name="ruler-square" size={18} color="currentColor" />}
+          disabled={tooShort}
+          loading={addToZone.busy}
           onPress={addToZone.onAdd}
         />
       )}
@@ -100,8 +116,14 @@ export function SegmentCard({
         label="Tạo khu vực mới cho đoạn này"
         variant="outline"
         icon={<Icon name="plus" size={18} color="currentColor" />}
+        disabled={tooShort}
         onPress={onNewZone}
       />
+      {tooShort && (
+        <p className="text-body-sm text-muted">
+          Một đoạn đường của khu phải dài ít nhất {MIN_STRETCH_METERS} m.
+        </p>
+      )}
     </InspectorCard>
   );
 }

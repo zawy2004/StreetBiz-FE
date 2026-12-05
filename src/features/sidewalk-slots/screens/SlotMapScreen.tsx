@@ -17,7 +17,7 @@ import { ZonePlan } from '../components/ZonePlan';
 import { DEFAULT_CENTER, DEFAULT_SPAN } from '../map-constants';
 import { countSlots, slotMatchesFilters } from '../slot-stats';
 import { PAVING } from '../slot-visuals';
-import { useHolds } from '../useHolds';
+import { useApprovedRegistration, useHolds } from '../useHolds';
 import { useNow } from '../useNow';
 import { useWorkspaceStore, type SlotSearchEntry, type ZoneOption } from '../workspace-store';
 
@@ -39,12 +39,16 @@ const DEFAULT_CARD_WIDTH_INDEX = 1;
  */
 export function SlotMapScreen() {
   const userId = useAuthStore((s) => s.user?.id);
-  const wardUnitId = useAuthStore((s) => s.user?.wardUnitId ?? null);
+  const accountWardId = useAuthStore((s) => s.user?.wardUnitId ?? null);
   const nowMs = useNow();
   const { holds } = useHolds();
+  // The ward the vendor trades in is the approved registration's; the account's ward (optional
+  // at sign-up) only stands in for it.
+  const wardUnitId = useApprovedRegistration()?.wardUnitId ?? accountWardId;
 
   const zoneId = useWorkspaceStore((s) => s.zoneId);
   const selectedSlotId = useWorkspaceStore((s) => s.selectedSlotId);
+  const slotPickCount = useWorkspaceStore((s) => s.slotPickCount);
   const view = useWorkspaceStore((s) => s.view);
   const filters = useWorkspaceStore((s) => s.filters);
   const showFeatures = useWorkspaceStore((s) => s.showFeatures);
@@ -83,31 +87,32 @@ export function SlotMapScreen() {
     placeholderData: (previous) => previous,
   });
 
-  // Every street of the ward the vendor trades in, wherever the map happens to be: the list
-  // would otherwise hold only the streets inside the first view (one street, for Hải Châu).
-  const wardSlots = useQuery({
-    queryKey: ['side', userId, 'slots', { wardUnitId, includeUnavailable: true }],
-    queryFn: () =>
-      sideApi.searchSlots({ wardUnitId: wardUnitId!, includeUnavailable: true, take: 500 }),
+  // Every street of the ward the vendor trades in, wherever the map happens to be (and with
+  // or without a slot yet): the list would otherwise hold only the streets inside the first view.
+  // Not under 'slots', so a hold taken or released does not reload it.
+  const wardZones = useQuery({
+    queryKey: ['side', userId, 'ward-zones', wardUnitId],
+    queryFn: () => sideApi.listWardZones(wardUnitId!),
     enabled: wardUnitId != null,
   });
+  // The ward's list has answered (or there is none to wait for).
+  const wardZonesSettled = wardUnitId == null || !wardZones.isPending;
 
   // The ward's streets by name, then any other street the map shows.
   const nearbyZones = useMemo<ZoneOption[]>(() => {
-    const ward = new Map<number, ZoneOption>();
-    for (const s of wardSlots.data ?? [])
-      ward.set(s.zoneId, { zoneId: s.zoneId, zoneName: s.zoneName });
     const byId = new Map(
-      [...ward.values()]
+      [...(wardZones.data ?? [])]
         .sort((a, b) => a.zoneName.localeCompare(b.zoneName, 'vi'))
-        .map((z) => [z.zoneId, z]),
+        .map((z) => [z.zoneId, { zoneId: z.zoneId, zoneName: z.zoneName }]),
     );
     for (const s of nearby.data ?? [])
       if (!byId.has(s.zoneId)) byId.set(s.zoneId, { zoneId: s.zoneId, zoneName: s.zoneName });
     return [...byId.values()];
-  }, [wardSlots.data, nearby.data]);
+  }, [wardZones.data, nearby.data]);
 
-  const activeZoneId = zoneId ?? nearbyZones[0]?.zoneId ?? null;
+  // The street opened first is the ward's first by name, once that list is in: not whichever
+  // request happened to answer first.
+  const activeZoneId = zoneId ?? (wardZonesSettled ? (nearbyZones[0]?.zoneId ?? null) : null);
 
   // The whole street: its own zone-scoped query, because the viewport query's
   // take-200 cut would silently clip a long street.
@@ -199,7 +204,8 @@ export function SlotMapScreen() {
 
   // With nothing around the viewport there is no zone to plan, so the map is the
   // only way to find one -- show it whatever view was last chosen.
-  const effectiveView = nearbyZones.length === 0 && activeZoneId == null ? 'MAP' : view;
+  const effectiveView =
+    wardZonesSettled && nearbyZones.length === 0 && activeZoneId == null ? 'MAP' : view;
 
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-bg xl:flex xl:overflow-hidden">
@@ -248,7 +254,8 @@ export function SlotMapScreen() {
 
           {effectiveView === 'PLAN' && (
             <>
-              {zoneSlots.isPending && activeZoneId != null && <StreetSkeleton />}
+              {((activeZoneId != null && (zoneSlots.isPending || zone.isPending)) ||
+                (activeZoneId == null && !wardZonesSettled)) && <StreetSkeleton />}
               {zoneSlots.error && (
                 <div className="overflow-hidden rounded-[20px] border border-border bg-card shadow-card">
                   <div className={PAVING}>
@@ -264,7 +271,9 @@ export function SlotMapScreen() {
                   <div aria-hidden="true" className="sb-kerb sb-kerb-thin" />
                 </div>
               )}
-              {zoneSlots.data && (
+              {/* Drawn once the zone's stretches are known, so it is not first fitted through
+                  every slot and then redrawn per stretch. */}
+              {zoneSlots.data && !zone.isPending && (
                 <ZonePlan
                   key={activeZoneId ?? 'none'}
                   zoneName={zoneName}
@@ -278,6 +287,8 @@ export function SlotMapScreen() {
                   nowMs={nowMs}
                   onSelect={onSelectSlot}
                   onShowMap={() => setView('MAP')}
+                  stretches={zone.data?.streetSegments ?? undefined}
+                  slotPickCount={slotPickCount}
                 />
               )}
             </>

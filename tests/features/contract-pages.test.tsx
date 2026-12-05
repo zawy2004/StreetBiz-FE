@@ -75,7 +75,7 @@ describe('Chi tiết hợp đồng', () => {
     expect(await screen.findByText('30.000 đ')).toBeInTheDocument();
     expect(screen.getByText('Còn 73 ngày')).toBeInTheDocument();
     expect(screen.getByText('ĐANG HOẠT ĐỘNG')).toBeInTheDocument();
-    expect(screen.getByText('2 × 3 m · 6 m²')).toBeInTheDocument();
+    expect(screen.getByText('3 × 2 m · 6 m²')).toBeInTheDocument();
     expect(screen.getByText('05:00 – 22:00')).toBeInTheDocument();
     expect(screen.getByText('#5')).toBeInTheDocument();
     expect(screen.queryByText(/sắp hết hạn/i)).not.toBeInTheDocument();

@@ -111,6 +111,17 @@ export type SidewalkZone = {
   quarterDiscountPercent: number | null;
   /** The HĐND resolution behind the zone's fee rate; null until the ward gives it. */
   feeLegalBasis?: string | null;
+  /** The stretches of street the ward drew for the zone, in order; each is its own street plan. */
+  streetSegments?: ZoneStretch[] | null;
+};
+
+/** One stretch of a zone's street: its centre line, start to end. */
+export type ZoneStretch = {
+  segmentId: number;
+  startLatitude: number;
+  startLongitude: number;
+  endLatitude: number;
+  endLongitude: number;
 };
 
 export type FeeQuoteLine = {
@@ -264,9 +275,10 @@ type SlotSearchFilters = {
 export type SearchSlotsParams =
   | ({ lat: number; lng: number; radiusMeters: number } & SlotSearchFilters)
   | ({ minLat: number; maxLat: number; minLng: number; maxLng: number } & SlotSearchFilters)
-  | ({ zoneId: number } & SlotSearchFilters)
-  /** Every slot of a ward: a vendor's list of the ward's streets. */
-  | ({ wardUnitId: number } & SlotSearchFilters);
+  | ({ zoneId: number } & SlotSearchFilters);
+
+/** A zone (street) of a ward, for the list of the ward's streets. */
+export type WardZoneOption = { zoneId: number; zoneName: string };
 
 export class SideApiError extends Error {
   constructor(
@@ -349,6 +361,9 @@ export const sideApi = {
     sideRequest<SidewalkSlot[]>(`/sidewalk-slots${query(params)}`),
   getSlot: (slotId: number) => sideRequest<SidewalkSlot>(`/sidewalk-slots/${slotId}`),
   getZone: (zoneId: number) => sideRequest<SidewalkZone>(`/sidewalk-zones/${zoneId}`),
+  /** Every zone of a ward by name, including a street with no slot yet. */
+  listWardZones: (wardUnitId: number) =>
+    sideRequest<WardZoneOption[]>(`/sidewalk-zones${query({ wardUnitId })}`),
   /** Informational price estimate; never stored. */
   getSlotQuote: (slotId: number, termDays: number) =>
     sideRequest<FeeQuote>(`/sidewalk-slots/${slotId}/quote${query({ termDays })}`),

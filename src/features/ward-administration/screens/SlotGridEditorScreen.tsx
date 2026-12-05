@@ -1,5 +1,6 @@
-import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 
 import { Button, Icon } from '@/components/common';
 import { LoadingState, showToast } from '@/components/feedback';
@@ -123,12 +124,43 @@ function SlotGridContent() {
   // below would otherwise be immediately followed by a same-point duplicate -- in batch
   // mode that silently collapses the two picked pins into one point twice in a row.
   const lastClickRef = useRef<{ point: MapPoint; at: number } | null>(null);
+  // A stretch being added to a zone: a second press would add it twice.
+  const [addingStretch, setAddingStretch] = useState(false);
+  // The zone last placed into from "Tất cả": the next spot offers it again.
+  const [lastPlaceZoneId, setLastPlaceZoneId] = useState<number | null>(null);
   // The turn being tried on one slot (map handle and the panel's field share it); dropped on save.
   const [turn, setTurn] = useState<{ slotId: number; bearing: number } | null>(null);
   // Each zone's street, read from where its slots stand: what an unturned slot lies along.
   const gridSlots = grid.data?.slots;
   const streetBearings = useMemo(() => zoneStreetBearings(gridSlots ?? []), [gridSlots]);
   const refresh = () => client.invalidateQueries({ queryKey: ['ward', userId] });
+
+  // "Cấu hình lại" on a slot's page opens it here (?slot=<id>): on the map, picked, its sheet
+  // open. Once only: the link is dropped, so a later pick or a reload is not pulled back to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedSlotId = searchParams.get('slot');
+  useEffect(() => {
+    if (!linkedSlotId || !gridSlots) return;
+    setSearchParams(
+      (params) => {
+        params.delete('slot');
+        return params;
+      },
+      { replace: true },
+    );
+    const linked = gridSlots.find((s) => String(s.slotId) === linkedSlotId);
+    if (!linked) {
+      showToast('Không tìm thấy ô này trên lưới ô, có thể ô đã bị xoá.');
+      return;
+    }
+    setView('MAP');
+    setMode('segment');
+    setSelected(linked);
+    setFocus((f) => ({
+      point: { latitude: linked.latitude, longitude: linked.longitude },
+      key: (f?.key ?? 0) + 1,
+    }));
+  }, [linkedSlotId, gridSlots, setSearchParams]);
 
   if (zones.isPending || grid.isPending) return <GridLoading />;
   if (zones.error || grid.error)
@@ -213,6 +245,8 @@ function SlotGridContent() {
   const filterZone = zones.data.find((z) => z.zoneId === zoneFilter) ?? null;
   /** One more stretch for the zone shown: its own plan in Sơ đồ. */
   const addStretchToZone = async (zone: WardZone, stretch: readonly [MapPoint, MapPoint]) => {
+    if (addingStretch) return;
+    setAddingStretch(true);
     try {
       const saved = await wardConfigApi.addStreetSegment(
         zone.zoneId,
@@ -222,9 +256,12 @@ function SlotGridContent() {
       showToast(
         `Đã thêm đoạn ${saved.streetSegments?.length ?? 1} cho ${zone.zoneName}, xem ở Sơ đồ.`,
       );
-      void refresh();
+      resetSegment();
+      await refresh();
     } catch (error) {
       showToast(errorMessage(error));
+    } finally {
+      setAddingStretch(false);
     }
   };
   /** A zone just made: show it, with the stretch it came from as its street, ready to place on. */
@@ -334,6 +371,8 @@ function SlotGridContent() {
 
       {view === 'PLAN' ? (
         <SlotPlanView
+          // A zone of its own: what was being drawn or picked in another one does not carry over.
+          key={zoneFilter ?? 'none'}
           zones={zones.data}
           zoneId={zoneFilter}
           slots={data.slots}
@@ -485,6 +524,7 @@ function SlotGridContent() {
                         ? {
                             zoneName: filterZone.zoneName,
                             onAdd: () => void addStretchToZone(filterZone, segmentLine),
+                            busy: addingStretch,
                           }
                         : undefined
                     }
@@ -510,10 +550,18 @@ function SlotGridContent() {
                     key={`${pins[0].latitude},${pins[0].longitude}`}
                     point={pins[0]}
                     zones={zones.data}
-                    defaultZoneId={defaultZone}
+                    defaultZoneId={
+                      zoneFilter ??
+                      (zones.data.some((z) => z.zoneId === lastPlaceZoneId)
+                        ? lastPlaceZoneId!
+                        : defaultZone)
+                    }
                     onPlaced={(slot) => {
                       setPins([]);
-                      if (slot) setAddedSlotId(slot.slotId);
+                      if (slot) {
+                        setAddedSlotId(slot.slotId);
+                        setLastPlaceZoneId(slot.zoneId);
+                      }
                       void refresh();
                     }}
                     onDetails={(zoneId, size) => setSlotDetails({ zoneId, size })}

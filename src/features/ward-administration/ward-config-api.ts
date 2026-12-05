@@ -219,6 +219,42 @@ export type ConfigHistoryEntry = {
   details: string | null;
 };
 
+/** One rental contract of a slot. Dates are `YYYY-MM-DD`; renewalCount: renewals approved on it. */
+export type WardSlotContract = {
+  contractId: number;
+  vendorName: string;
+  vendorPhone: string | null;
+  storefrontName: string | null;
+  contractStatus: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'CANCELLED' | 'REVOKED' | (string & {});
+  startDate: string;
+  endDate: string;
+  renewalCount: number;
+};
+
+/** Who rents a slot: the running contract and what waits on it, and who rented it before. */
+export type WardSlotTenancy = {
+  current: WardSlotContract | null;
+  /** A renewal waiting on the running contract: the end date would move to proposedEndDate. */
+  openRenewal: {
+    renewalId: number;
+    status: string;
+    requestedTermDays: number;
+    currentEndDate: string;
+    proposedEndDate: string;
+    createdAt: string;
+  } | null;
+  /** A rental application waiting on the slot. */
+  openApplication: {
+    applicationId: number;
+    vendorName: string;
+    status: string;
+    requestedTermDays: number;
+    createdAt: string;
+  } | null;
+  /** Earlier tenants, latest first. */
+  past: WardSlotContract[];
+};
+
 // -- AIC-07: zone price suggestion --
 export type ZonePriceSuggestion = {
   zoneId: number;
@@ -426,6 +462,7 @@ export const wardConfigApi = {
   ) => apiPost<WardSlot[]>('/ward/slot-grid/batch', request),
   slotHistory: (slotId: number) =>
     apiGet<ConfigHistoryEntry[]>(`/ward/slot-grid/${slotId}/history`),
+  slotTenancy: (slotId: number) => apiGet<WardSlotTenancy>(`/ward/slot-grid/${slotId}/tenancy`),
   createFeature: (input: StreetFeatureInput) =>
     apiPost<{ feature: WardStreetFeature; affectedSlots: PlacementIssue[] }>(
       '/ward/street-features',
