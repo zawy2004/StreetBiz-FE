@@ -80,6 +80,12 @@ beforeEach(() => {
     boundaryConfigured: true,
     clearanceCheckEnabled: false,
   });
+  vi.spyOn(wardConfigApi, 'slotTenancy').mockResolvedValue({
+    current: null,
+    openRenewal: null,
+    openApplication: null,
+    past: [],
+  });
 });
 
 afterEach(() => {
