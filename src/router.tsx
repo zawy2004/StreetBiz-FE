@@ -310,6 +310,10 @@ const VendorOrderDetailScreen = lazyScreen(
   () => import('@/features/orders/screens'),
   'VendorOrderDetailScreen',
 );
+const VendorRefundsScreen = lazyScreen(
+  () => import('@/features/orders/screens'),
+  'VendorRefundsScreen',
+);
 const AddressConflictReviewScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/AddressConflictReviewScreen'),
   'AddressConflictReviewScreen',
@@ -418,6 +422,18 @@ const CategoriesScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
   'CategoriesScreen',
 );
+const OfficersScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'OfficersScreen',
+);
+const RefundsScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'RefundsScreen',
+);
+const AuditLogsScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'AuditLogsScreen',
+);
 const ModerationScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
   'ModerationScreen',
@@ -440,6 +456,7 @@ const RevenueLedgerScreen = lazyScreen(() => import('@/features/tax/screens'), '
 const TaxFilingsScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxFilingsScreen');
 const TaxEstimateScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxEstimateScreen');
 const TaxSettingsScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxSettingsScreen');
+const TaxFilingGuideScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxFilingGuideScreen');
 const WardTaxScreen = lazyScreen(() => import('@/features/tax/screens'), 'WardTaxScreen');
 const TaxPoliciesScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
@@ -643,6 +660,7 @@ export function AppRouter() {
           <Route path="tax/filings" element={<TaxFilingsScreen />} />
           <Route path="tax/estimate" element={<TaxEstimateScreen />} />
           <Route path="tax/settings" element={<TaxSettingsScreen />} />
+          <Route path="tax/guide" element={<TaxFilingGuideScreen />} />
           <Route path="chat" element={<ConversationsScreen />} />
           <Route path="chat/:conversationId" element={<ChatThreadScreen />} />
           <Route path="store" element={<StoreScreen />} />
@@ -656,6 +674,7 @@ export function AppRouter() {
           <Route path="orders" element={<VendorOrdersScreen />} />
           <Route path="orders/sales-summary" element={<SalesSummaryScreen />} />
           <Route path="orders/scan" element={<VendorPickupScanScreen />} />
+          <Route path="orders/refunds" element={<VendorRefundsScreen />} />
           <Route path="orders/:orderId" element={<VendorOrderDetailScreen />} />
         </Route>
 
@@ -703,6 +722,9 @@ export function AppRouter() {
         >
           <Route path="dashboard" element={<PlatformDashboardScreen />} />
           <Route path="accounts" element={<AccountsScreen />} />
+          <Route path="officers" element={<OfficersScreen />} />
+          <Route path="refunds" element={<RefundsScreen />} />
+          <Route path="audit-logs" element={<AuditLogsScreen />} />
           <Route path="categories" element={<CategoriesScreen />} />
           <Route path="moderation" element={<ModerationScreen />} />
           <Route path="tax-policies" element={<TaxPoliciesScreen />} />

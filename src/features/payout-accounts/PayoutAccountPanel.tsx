@@ -23,7 +23,7 @@ const dateTime = (value: string) =>
  * so the form is always blank and the account is shown masked.
  */
 export function PayoutAccountPanel({ owner }: { owner: PayoutOwner }) {
-  const { query, connect, check, disconnect } = usePayoutAccount(owner);
+  const { query, connect, check, disconnect, approve, reject } = usePayoutAccount(owner);
   const copy = OWNER_COPY[owner];
 
   if (query.isPending) {
@@ -66,14 +66,42 @@ export function PayoutAccountPanel({ owner }: { owner: PayoutOwner }) {
           disconnect.mutate(undefined, { onSuccess: () => showToast('Đã ngắt kết nối') })
         }
       />
+      {owner === 'ward' && account.pendingChange ? (
+        <PendingChangeCard
+          change={account.pendingChange}
+          deciding={approve.isPending || reject.isPending}
+          error={
+            approve.isError
+              ? errorMessage(approve.error)
+              : reject.isError
+                ? errorMessage(reject.error)
+                : undefined
+          }
+          onApprove={() =>
+            approve.mutate(account.pendingChange!.requestId, {
+              onSuccess: () => showToast('Đã duyệt tài khoản nhận phí mới'),
+            })
+          }
+          onReject={(reason) =>
+            reject.mutate(
+              { requestId: account.pendingChange!.requestId, reason },
+              { onSuccess: () => showToast('Đã từ chối đề nghị') },
+            )
+          }
+        />
+      ) : null}
       <KeyForm
         replacing={account.connected}
         pending={connect.isPending}
         error={connect.isError ? errorMessage(connect.error) : undefined}
         onSubmit={(values, done) =>
           connect.mutate(values, {
-            onSuccess: () => {
-              showToast('Đã kết nối tài khoản nhận tiền');
+            onSuccess: (next) => {
+              showToast(
+                owner === 'ward' && next.pendingChange
+                  ? 'Đã gửi đề nghị. Chủ tịch hoặc Phó Chủ tịch phường sẽ duyệt trước khi áp dụng.'
+                  : 'Đã kết nối tài khoản nhận tiền',
+              );
               done();
             },
           })
@@ -191,6 +219,83 @@ function AccountCard({
         }}
         onCancel={() => setConfirming(false)}
       />
+    </section>
+  );
+}
+
+/**
+ * A proposal to change the ward's receiving account. Households pay State money into it, so an
+ * officer without sanction authority only proposes keys; the Chairman / Vice-Chairman (never the
+ * proposer) compares the bank account with the ward's own and approves or rejects.
+ */
+function PendingChangeCard({
+  change,
+  deciding,
+  error,
+  onApprove,
+  onReject,
+}: {
+  change: NonNullable<PayoutAccountDto['pendingChange']>;
+  deciding: boolean;
+  error?: string;
+  onApprove: () => void;
+  onReject: (reason: string) => void;
+}) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  return (
+    <section
+      aria-label="Đề nghị đổi tài khoản nhận phí"
+      className="flex flex-col gap-sm rounded-[20px] bg-[#FFF4DB] p-md ring-1 ring-[#E6C77A] dark:bg-[#3A2A0A] dark:ring-[#7A5B16] md:p-lg"
+    >
+      <h2 className="flex items-center gap-xs font-sign text-[18px] font-bold leading-6 text-[#7A4D00] dark:text-[#FFD27A]">
+        <Icon name="clock-outline" size={22} color="currentColor" />
+        Đề nghị đổi tài khoản đang chờ duyệt
+      </h2>
+      <p className="text-body-md text-text">
+        {change.requestedByName ?? 'Một cán bộ'} đề nghị đổi sang tài khoản dưới đây (
+        {dateTime(change.requestedAt)}). Tài khoản hiện tại vẫn dùng cho đến khi được duyệt.
+      </p>
+      <dl className="flex flex-col divide-y divide-border rounded-[16px] bg-card/80 px-sm">
+        <Row label="Ngân hàng" value={change.bankName} />
+        <Row label="Số tài khoản" value={change.accountNumberMasked} />
+        <Row label="Chủ tài khoản" value={change.accountName} />
+      </dl>
+      <p className="text-body-sm text-text/80">
+        Chỉ duyệt khi <b>chủ tài khoản là UBND phường</b> hoặc đơn vị thu phí đã được giao.
+      </p>
+      {error ? (
+        <p role="alert" className="text-body-md text-error">
+          {error}
+        </p>
+      ) : null}
+      {change.canDecide ? (
+        rejecting ? (
+          <div className="flex flex-col gap-sm">
+            <TextField label="Lý do từ chối *" value={reason} onChangeText={setReason} multiline maxLength={500} />
+            <div className="flex flex-wrap justify-end gap-xs">
+              <Button label="Huỷ" variant="ghost" fullWidth={false} onPress={() => setRejecting(false)} />
+              <Button
+                label="Từ chối đề nghị"
+                variant="danger"
+                fullWidth={false}
+                loading={deciding}
+                disabled={!reason.trim()}
+                onPress={() => onReject(reason.trim())}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-xs">
+            <Button label="Duyệt tài khoản này" fullWidth={false} loading={deciding} onPress={onApprove} />
+            <Button label="Từ chối" variant="outline" fullWidth={false} onPress={() => setRejecting(true)} />
+          </div>
+        )
+      ) : (
+        <p className="text-body-sm text-muted">
+          Chờ Chủ tịch hoặc Phó Chủ tịch UBND phường (hoặc người được giao) duyệt. Người đề nghị không tự duyệt.
+        </p>
+      )}
     </section>
   );
 }

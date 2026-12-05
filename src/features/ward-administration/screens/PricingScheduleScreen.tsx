@@ -285,6 +285,7 @@ type Draft = {
   segmentFrom: string;
   segmentTo: string;
   applicationDeadline: string;
+  feeLegalBasis: string;
   feeComponents: ZoneFeeComponentInput[];
 };
 
@@ -307,11 +308,13 @@ function draftOf(zone: WardZone | null): Draft {
     segmentFrom: zone?.segmentFrom ?? '',
     segmentTo: zone?.segmentTo ?? '',
     applicationDeadline: zone?.applicationDeadline ?? '',
+    feeLegalBasis: zone?.feeLegalBasis ?? '',
     feeComponents:
-      zone?.feeComponents.map(({ componentName, calcBasis, unitAmount }) => ({
+      zone?.feeComponents.map(({ componentName, calcBasis, unitAmount, legalBasis }) => ({
         componentName,
         calcBasis,
         unitAmount,
+        legalBasis: legalBasis ?? '',
       })) ?? [],
   };
 }
@@ -369,7 +372,11 @@ export function ZoneEditor({
     documentReady &&
     draft.feeComponents.every((c) => c.componentName.trim());
   const feeComponentsKey = JSON.stringify(
-    draft.feeComponents.map((c) => ({ ...c, componentName: c.componentName.trim() })),
+    draft.feeComponents.map((c) => ({
+      componentName: c.componentName.trim(),
+      calcBasis: c.calcBasis,
+      unitAmount: c.unitAmount,
+    })),
   );
   const discount = draft.rentalMode === 'STANDARD' ? draft.quarterDiscountPercent : null;
   const monthPrice = draft.priceDisplayUnit === 'MONTH' ? (draft.pricePerMonth ?? 0) : null;
@@ -419,7 +426,9 @@ export function ZoneEditor({
     feeComponents: draft.feeComponents.map((c) => ({
       ...c,
       componentName: c.componentName.trim(),
+      legalBasis: c.legalBasis?.trim() || null,
     })),
+    feeLegalBasis: draft.feeLegalBasis.trim(),
     changeReason: reason.trim() || null,
     versionToken: zone?.versionToken ?? null,
   });
@@ -707,6 +716,8 @@ export function ZoneEditor({
           <FeeComponentsEditor
             value={draft.feeComponents}
             onChange={(v) => set('feeComponents', v)}
+            feeLegalBasis={draft.feeLegalBasis}
+            onFeeLegalBasis={(v) => set('feeLegalBasis', v)}
           />
         </div>
 
@@ -874,9 +885,13 @@ function PriceSuggestionBox({
 function FeeComponentsEditor({
   value,
   onChange,
+  feeLegalBasis,
+  onFeeLegalBasis,
 }: {
   value: ZoneFeeComponentInput[];
   onChange: (v: ZoneFeeComponentInput[]) => void;
+  feeLegalBasis: string;
+  onFeeLegalBasis: (v: string) => void;
 }) {
   const update = (i: number, patch: Partial<ZoneFeeComponentInput>) =>
     onChange(value.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
@@ -886,6 +901,14 @@ function FeeComponentsEditor({
       icon="receipt-text-outline"
       description="Các khoản này được cộng thẳng vào hoá đơn chính thức của hộ kinh doanh khi hợp đồng được duyệt — không phải chỉ để tham khảo. Khoản “một lần” và tiền cọc chỉ thu ở hợp đồng đầu, không thu lại khi gia hạn; tiền cọc được hoàn lại khi kết thúc."
     >
+      <TextField
+        label="Căn cứ mức thu phí thuê ô (nghị quyết của HĐND)"
+        value={feeLegalBasis}
+        maxLength={500}
+        onChangeText={onFeeLegalBasis}
+        placeholder="Ví dụ: Nghị quyết số …/NQ-HĐND ngày …/…/… của HĐND thành phố"
+        helperText="Mức phí sử dụng tạm thời lòng đường, hè phố do HĐND cấp tỉnh quyết định; phường chỉ áp dụng, không tự đặt thêm khoản thu. Hộ thấy căn cứ này ở báo giá."
+      />
       {value.map((c, i) => (
         <div
           key={i}
@@ -913,6 +936,20 @@ function FeeComponentsEditor({
             label="Số tiền"
             value={c.unitAmount}
             onChange={(v) => update(i, { unitAmount: v ?? 0 })}
+          />
+          <TextField
+            label="Căn cứ của khoản này"
+            value={c.legalBasis ?? ''}
+            maxLength={300}
+            onChangeText={(v) => update(i, { legalBasis: v })}
+            placeholder={
+              c.calcBasis === 'DEPOSIT'
+                ? 'Quyết định của UBND phường về tiền đặt cọc'
+                : 'Nghị quyết, quyết định cho phép thu khoản này'
+            }
+            helperText={
+              c.legalBasis?.trim() ? undefined : 'Chưa có căn cứ: hộ sẽ thấy khoản này được đánh dấu "chưa ghi căn cứ".'
+            }
           />
           <div className="flex justify-end">
             <Button

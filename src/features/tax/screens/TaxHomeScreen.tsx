@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { Button, Card, Icon, Money, formatVnd, type IconName } from '@/components/common';
 import { ErrorState, LoadingState, showToast } from '@/components/feedback';
@@ -124,16 +124,38 @@ function NextDeadline({ overview }: { overview: TaxOverviewDto }) {
         Bạn tự nộp trên cổng của cơ quan thuế; sau đó xác nhận ở đây để StreetBiz ngừng nhắc.
       </p>
       <div className="mt-sm">
-        <Button
-          label="Xem kỳ khai và xác nhận đã nộp"
-          variant="outline"
-          fullWidth={false}
-          onPress={() => navigate('/vendor/tax/filings')}
-        />
+        <div className="flex flex-wrap gap-xs">
+          <Button
+            label="Số liệu & cách khai"
+            fullWidth={false}
+            onPress={() =>
+              navigate(`/vendor/tax/guide?period=${deadline.periodType}-${deadline.periodNo}`)
+            }
+          />
+          <Button
+            label="Xác nhận đã nộp"
+            variant="outline"
+            fullWidth={false}
+            onPress={() => navigate('/vendor/tax/filings')}
+          />
+        </div>
       </div>
     </Card>
   );
 }
+
+/** Where to act on a duty: the screen that holds the figures, the form or the switch for it. */
+const OBLIGATION_ACTION: Record<string, { label: string; path: string }> = {
+  REGISTER_TAX_CODE: { label: 'Nhập mã số thuế', path: '/vendor/tax/settings' },
+  KEEP_REVENUE_BOOK: { label: 'Mở sổ doanh thu', path: '/vendor/tax/ledger' },
+  ANNUAL_REVENUE_NOTICE: { label: 'Số liệu & cách khai', path: '/vendor/tax/guide' },
+  BANK_ACCOUNTS_NOTICE: { label: 'Đánh dấu đã thông báo', path: '/vendor/tax/settings' },
+  DECLARE_PERIODIC: { label: 'Số liệu & cách khai', path: '/vendor/tax/guide' },
+  EINVOICE: { label: 'Cập nhật hồ sơ thuế', path: '/vendor/tax/settings' },
+  PAY_TAX: { label: 'Xem ước tính thuế', path: '/vendor/tax/estimate' },
+  PROFIT_METHOD: { label: 'Xem ước tính thuế', path: '/vendor/tax/estimate' },
+  PIT_FINALIZATION: { label: 'Số liệu & cách khai', path: '/vendor/tax/guide' },
+};
 
 function ObligationList({ items }: { items: TaxObligationDto[] }) {
   return (
@@ -153,6 +175,15 @@ function ObligationList({ items }: { items: TaxObligationDto[] }) {
               {item.done ? <span className="sr-only"> (đã xong)</span> : null}
             </p>
             <p className="text-body-sm text-muted">{item.detail}</p>
+            {item.kind === 'TODO' && !item.done && OBLIGATION_ACTION[item.code] ? (
+              <Link
+                to={OBLIGATION_ACTION[item.code]!.path}
+                className="mt-1 inline-flex min-h-[32px] items-center gap-1 text-label font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                {OBLIGATION_ACTION[item.code]!.label}
+                <Icon name="chevron-right" size={14} color="currentColor" />
+              </Link>
+            ) : null}
           </div>
         </li>
       ))}
@@ -163,8 +194,9 @@ function ObligationList({ items }: { items: TaxObligationDto[] }) {
 const LINKS: { icon: IconName; label: string; hint: string; path: string }[] = [
   { icon: 'receipt-text-outline', label: 'Sổ doanh thu', hint: 'Xem từng ngày, ghi bán trực tiếp', path: '/vendor/tax/ledger' },
   { icon: 'clipboard-text-outline', label: 'Thông báo & kê khai', hint: 'Các kỳ phải làm, xác nhận đã nộp', path: '/vendor/tax/filings' },
+  { icon: 'file-document-outline', label: 'Hướng dẫn khai, nộp thuế', hint: 'Số liệu của kỳ, mẫu tờ khai, các bước trên eTax', path: '/vendor/tax/guide' },
   { icon: 'calculator', label: 'Ước tính thuế', hint: 'Số tham khảo theo doanh thu', path: '/vendor/tax/estimate' },
-  { icon: 'cog-outline', label: 'Mã số thuế & quyền riêng tư', hint: 'Phường chỉ thấy doanh thu khi bạn đồng ý', path: '/vendor/tax/settings' },
+  { icon: 'cog-outline', label: 'Hồ sơ thuế', hint: 'Mã số thuế, tài khoản đã thông báo, quyền riêng tư', path: '/vendor/tax/settings' },
 ];
 
 function Links() {

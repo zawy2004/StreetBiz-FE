@@ -22,7 +22,7 @@ export const VENDOR_TABS: RoleTabItem[] = [
     to: '/vendor/slots',
     label: 'Ô thuê',
     icon: 'map-marker-radius-outline',
-    phoneOrder: 2,
+    phoneOrder: 5,
     children: [
       { to: '/vendor/slots', label: 'Chọn ô trên bản đồ' },
       { to: '/vendor/slots/mine', label: 'Ô của tôi' },
@@ -52,10 +52,11 @@ export const VENDOR_TABS: RoleTabItem[] = [
     to: '/vendor/orders',
     label: 'Đơn hàng',
     icon: 'receipt-text-outline',
-    phoneOrder: 4,
+    phoneOrder: 2,
     children: [
       { to: '/vendor/orders', label: 'Bảng đơn hàng' },
       { to: '/vendor/orders/scan', label: 'Quét mã giao hàng', match: [] },
+      { to: '/vendor/orders/refunds', label: 'Hoàn tiền cho khách', match: [] },
       {
         to: '/vendor/orders/sales-summary',
         label: 'Tổng kết bán hàng',
@@ -80,7 +81,7 @@ export const VENDOR_TABS: RoleTabItem[] = [
     to: '/vendor/finance',
     label: 'Tài chính',
     icon: 'cash-multiple',
-    phoneOrder: 3,
+    phoneOrder: 4,
     children: [
       { to: '/vendor/finance', label: 'Phí phải nộp' },
       { to: '/vendor/finance/invoices', label: 'Hoá đơn' },
@@ -94,15 +95,19 @@ export const VENDOR_TABS: RoleTabItem[] = [
     ],
   },
   {
+    // On a phone "Thuế" keeps its own tab: the revenue book is filled in every day, and the
+    // notice and filing deadlines are the household's own duty (StreetBiz files nothing).
     to: '/vendor/tax',
     label: 'Thuế',
     icon: 'calculator',
+    phoneOrder: 3,
     children: [
       { to: '/vendor/tax', label: 'Tổng quan thuế' },
       { to: '/vendor/tax/ledger', label: 'Sổ doanh thu' },
-      { to: '/vendor/tax/estimate', label: 'Ước tính thuế' },
       { to: '/vendor/tax/filings', label: 'Thông báo & kê khai' },
-      { to: '/vendor/tax/settings', label: 'Cài đặt thuế' },
+      { to: '/vendor/tax/guide', label: 'Hướng dẫn khai, nộp thuế', match: [] },
+      { to: '/vendor/tax/estimate', label: 'Ước tính thuế' },
+      { to: '/vendor/tax/settings', label: 'Hồ sơ thuế' },
     ],
   },
   { to: '/vendor/account', label: 'Tài khoản', icon: 'account-circle-outline' },
@@ -196,7 +201,10 @@ export const PLATFORM_TABS: RoleTabItem[] = [
     label: 'Tài khoản',
     icon: 'account-group-outline',
   },
+  { to: '/platform/officers', label: 'Cán bộ phường', icon: 'shield-check-outline' },
   { to: '/platform/moderation', label: 'Kiểm duyệt', icon: 'shield-alert-outline' },
+  { to: '/platform/refunds', label: 'Hoàn tiền', icon: 'cash-multiple' },
   { section: 'Cấu hình', to: '/platform/categories', label: 'Danh mục', icon: 'shape-outline' },
   { to: '/platform/tax-policies', label: 'Chính sách thuế', icon: 'calculator' },
+  { section: 'Giám sát', to: '/platform/audit-logs', label: 'Nhật ký hệ thống', icon: 'receipt-text-outline' },
 ];

@@ -405,7 +405,7 @@ describe('V27 Nộp phạt vào Kho bạc', () => {
 
     const picker = await screen.findByLabelText('Tải ảnh hoặc PDF biên lai');
     await userEvent.upload(picker, new File(['x'], 'bien-lai.jpg', { type: 'image/jpeg' }));
-    await userEvent.type(screen.getByLabelText('Số chứng từ (nếu có)'), 'KB-2026-1');
+    await userEvent.type(screen.getByLabelText(/Số chứng từ/), 'KB-2026-1');
     const send = () => screen.findByRole('button', { name: 'Gửi biên lai cho phường' });
 
     await userEvent.click(await send());
@@ -423,6 +423,42 @@ describe('V27 Nộp phạt vào Kho bạc', () => {
       note: null,
     });
     expect(body.paidOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('needs the Treasury document number before it sends a receipt', async () => {
+    answer({ '/vendor/finance/penalties/4/treasury': treasury });
+    client.apiUpload.mockResolvedValue({ fileUrl: receipt.receiptUrl, contentType: 'image/jpeg', sizeBytes: 12 });
+    renderPenalty();
+
+    const picker = await screen.findByLabelText('Tải ảnh hoặc PDF biên lai');
+    await userEvent.upload(picker, new File(['x'], 'bien-lai.jpg', { type: 'image/jpeg' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Gửi biên lai cho phường' }));
+
+    expect(await screen.findByText('Nhập số chứng từ trên biên lai.')).toBeInTheDocument();
+    expect(client.apiPost).not.toHaveBeenCalled();
+  });
+
+  it('tells the household where to pay, by when, and what a late payment adds (Điều 78)', async () => {
+    answer({
+      '/vendor/finance/penalties/4/treasury': {
+        ...treasury,
+        dueDate: '2026-10-11',
+        daysLate: 4,
+        lateAmount: 2_000,
+        treasuryAccount: { accountNumber: '3511.0.0000000', accountName: 'Kho bạc Nhà nước khu vực XIII', bankName: 'BIDV' },
+        transferContent: 'NOP PHAT QD QDXP-2026/0004 NGUYEN VAN A',
+      },
+    });
+    renderPenalty();
+
+    const facts = await screen.findByRole('region', { name: 'Thông tin nộp tiền phạt' });
+    expect(within(facts).getByText('3511.0.0000000')).toBeInTheDocument();
+    expect(within(facts).getByText('NOP PHAT QD QDXP-2026/0004 NGUYEN VAN A')).toBeInTheDocument();
+    expect(within(facts).getByText(/trễ 4 ngày/)).toBeInTheDocument();
+    expect(within(facts).getByText('Tiền chậm nộp (0,05%/ngày)')).toBeInTheDocument();
+    expect(within(facts).getByText('1.002.000 đ')).toBeInTheDocument();
+    // The household also sees what it may ask for: postponing, reducing or paying in instalments.
+    expect(screen.getByRole('region', { name: 'Quyền của bạn' })).toHaveTextContent('Điều 76, 77, 79');
   });
 
   it('while a receipt waits shows where it stands and offers no second one', async () => {

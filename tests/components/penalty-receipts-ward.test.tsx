@@ -113,7 +113,7 @@ function Where() {
   return <p>AT {useLocation().pathname}</p>;
 }
 
-function mount(path: string) {
+function mount(path: string, authority: string | null = null) {
   useAuthStore.setState({
     user: {
       id: '1', fullName: 'Ward', phone: '0983000001', password: '', role_code: 'WARD_AUTHORITY',
@@ -121,7 +121,15 @@ function mount(path: string) {
     },
     sessionExpired: false,
   });
-  vi.spyOn(wardApi, 'me').mockResolvedValue({ userId: '1', wardId: 1, name: 'Ward', sanctionAuthorityTitle: null });
+  vi.spyOn(wardApi, 'me').mockResolvedValue({ userId: '1', wardId: 1, name: 'Ward', sanctionAuthorityTitle: authority });
+  // The Treasury block under the receipts reads its own account and statements.
+  vi.spyOn(wardFinanceApi, 'treasuryAccount').mockResolvedValue({
+    accountNumber: '3511.0.0000000',
+    accountName: 'Kho bạc Nhà nước khu vực',
+    bankName: null,
+    canEdit: authority !== null,
+  });
+  vi.spyOn(wardFinanceApi, 'treasuryStatements').mockResolvedValue({ uncheckedAcceptedCount: 0, imports: [] });
   // The receipt file is opened with the bearer token; nothing here needs its bytes.
   vi.spyOn(vendorRegistrationApi, 'downloadEvidenceFile').mockRejectedValue(new Error('no file in test'));
   render(
@@ -261,7 +269,9 @@ describe('Ward finance: a decision annulled after the fine was paid', () => {
   it('offers no annulment on a fine that is not paid, and calls an annulled one by its name', async () => {
     vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('UNPAID'));
     mount('/ward/finance/7');
-    expect(await screen.findByRole('button', { name: 'Ghi nhận đã thu' })).toBeInTheDocument();
+    // A fine is State money paid into the Treasury: the ward cannot record it as cash it took.
+    expect(await screen.findByText(/Tiền phạt nộp vào Kho bạc Nhà nước, phường không thu/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ghi nhận đã thu' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Quyết định đã bị huỷ' })).not.toBeInTheDocument();
     cleanup();
 
@@ -269,5 +279,54 @@ describe('Ward finance: a decision annulled after the fine was paid', () => {
     mount('/ward/finance/7');
     expect(await screen.findByText('QUYẾT ĐỊNH ĐÃ HUỶ')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Quyết định đã bị huỷ' })).not.toBeInTheDocument();
+  });
+
+  it('lets only the officer with sanction authority reduce or waive a fine (Điều 77)', async () => {
+    vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('UNPAID'));
+    mount('/ward/finance/7');
+    expect(await screen.findByText(/Chỉ Chủ tịch, Phó Chủ tịch UBND phường/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Giảm tiền phạt' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Miễn khoản phạt' })).not.toBeInTheDocument();
+  });
+
+  it('waives a fine with the number of the decision that waives it', async () => {
+    vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('UNPAID'));
+    const waive = vi
+      .spyOn(wardFinanceApi, 'waivePenalty')
+      .mockResolvedValue({ message: 'Đã miễn khoản phạt.' });
+    mount('/ward/finance/7', 'Chủ tịch UBND Phường');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Miễn khoản phạt' }));
+    const panel = await screen.findByRole('group', { name: 'Miễn khoản phạt này' });
+    const confirm = within(panel).getByRole('button', { name: 'Xác nhận miễn' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText(/Lý do miễn/), { target: { value: 'Hộ nghèo, đã khắc phục' } });
+    expect(confirm).toBeDisabled(); // the decision number is still missing
+    fireEvent.change(within(panel).getByLabelText(/Số quyết định miễn tiền phạt/), { target: { value: '07/QĐ-MP' } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(waive).toHaveBeenCalledWith(3, 'Hộ nghèo, đã khắc phục', '07/QĐ-MP'));
+  });
+
+  it('reduces a fine to a smaller amount by a decision', async () => {
+    vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('UNPAID'));
+    const reduce = vi
+      .spyOn(wardFinanceApi, 'reducePenalty')
+      .mockResolvedValue({ message: 'Đã giảm khoản phạt.' });
+    mount('/ward/finance/7', 'Chủ tịch UBND Phường');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Giảm tiền phạt' }));
+    const panel = await screen.findByRole('group', { name: 'Giảm tiền phạt' });
+    const confirm = within(panel).getByRole('button', { name: 'Xác nhận giảm' });
+    // The amount starts at today's 500.000, which is not a reduction.
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText('Số tiền phạt sau khi giảm'), { target: { value: '250000' } });
+    fireEvent.change(within(panel).getByLabelText(/Số quyết định giảm tiền phạt/), { target: { value: '08/QĐ-GP' } });
+    fireEvent.change(within(panel).getByLabelText(/Lý do giảm/), { target: { value: 'Hoàn cảnh khó khăn' } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(reduce).toHaveBeenCalledWith(3, 250000, '08/QĐ-GP', 'Hoàn cảnh khó khăn'));
   });
 });
