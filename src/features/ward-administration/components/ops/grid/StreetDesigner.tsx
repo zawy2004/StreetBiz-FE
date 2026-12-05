@@ -469,8 +469,9 @@ export function StreetDesigner({
       )}
       {layout.offStreet > 0 && (
         <p className="text-body-sm text-muted">
-          {layout.offStreet} mục nằm xa trục tuyến hơn {OFF_STREET_METERS} m, không hiện trên sơ đồ
-          (xem ở chế độ Bản đồ).
+          {layout.offStreet} mục nằm xa mọi đoạn đường của khu hơn {OFF_STREET_METERS} m, không hiện
+          trên sơ đồ (vẫn bấm được ở chế độ Bản đồ). Bấm “Thêm đoạn” và vẽ đoạn đường chỗ đó để có
+          sơ đồ riêng cho chúng.
         </p>
       )}
       {menu && (

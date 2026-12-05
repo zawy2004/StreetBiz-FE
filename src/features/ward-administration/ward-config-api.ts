@@ -138,11 +138,20 @@ export type WardZone = {
   eventEndDate: string | null;
   /** STANDARD only: % off the rent of a 3/6/12-month term; null = no discount. */
   quarterDiscountPercent: number | null;
-  /** The street's centre line, start to end, that the slot plan lays slots out along. */
-  streetAxis?: ZoneStreetAxis | null;
-  /** How many slot positions the slot plan shows on each side; null = not planned yet. */
-  plannedSlotsA?: number | null;
-  plannedSlotsB?: number | null;
+  /**
+   * The stretches of street the slot plan is drawn along, one plan each, in order (a zone on a
+   * street that bends, or in two places, has several). Empty = none drawn yet.
+   */
+  streetSegments?: ZoneStreetSegment[] | null;
+};
+
+export type ZoneStreetSegment = {
+  segmentId: number;
+  /** The stretch's centre line, start to end; side A is on the left going start -> end. */
+  axis: ZoneStreetAxis;
+  /** How many slot positions each side shows, spread evenly; null = not planned yet. */
+  plannedSlotsA: number | null;
+  plannedSlotsB: number | null;
 };
 
 export type ZoneStreetAxis = {
@@ -316,20 +325,25 @@ export const wardConfigApi = {
       feeComponents,
       ...pricing,
     }),
-  /** null removes the zone's street axis. */
-  setStreetAxis: (zoneId: number, axis: ZoneStreetAxis | null, versionToken: string) =>
-    apiPut<WardZone>(`/ward/pricing-zones/${zoneId}/street-axis`, { axis, versionToken }),
-  setPlannedSlots: (
+  /** A new stretch at the end of the zone's list; the zone comes back with it. */
+  addStreetSegment: (zoneId: number, axis: ZoneStreetAxis, versionToken: string) =>
+    apiPost<WardZone>(`/ward/pricing-zones/${zoneId}/street-segments`, { axis, versionToken }),
+  /** Redraws a stretch and sets its positions per side (send the current ones to keep them). */
+  updateStreetSegment: (
     zoneId: number,
-    plannedSlotsA: number | null,
-    plannedSlotsB: number | null,
+    segment: Omit<ZoneStreetSegment, 'segmentId'> & { segmentId: number },
     versionToken: string,
   ) =>
-    apiPut<WardZone>(`/ward/pricing-zones/${zoneId}/planned-slots`, {
-      plannedSlotsA,
-      plannedSlotsB,
+    apiPut<WardZone>(`/ward/pricing-zones/${zoneId}/street-segments/${segment.segmentId}`, {
+      axis: segment.axis,
+      plannedSlotsA: segment.plannedSlotsA,
+      plannedSlotsB: segment.plannedSlotsB,
       versionToken,
     }),
+  deleteStreetSegment: (zoneId: number, segmentId: number, versionToken: string) =>
+    apiDelete<WardZone>(
+      `/ward/pricing-zones/${zoneId}/street-segments/${segmentId}?${token(versionToken)}`,
+    ),
   zoneHistory: (zoneId: number) =>
     apiGet<ConfigHistoryEntry[]>(`/ward/pricing-zones/${zoneId}/history`),
   /** AIC-07: a suggested price from 90 days of occupancy, within +-20% of the current price.

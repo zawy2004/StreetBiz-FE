@@ -84,6 +84,63 @@ export function layoutOnAxis(
   };
 }
 
+/**
+ * How far a point is from a stretch: across it, and past either end. A point level with the
+ * stretch is as far as it stands from the centre line.
+ */
+export function stretchDistance(frame: AxisFrame, point: MapPoint): number {
+  const { alongMeters, crossMeters } = frame.locate(point);
+  const past = Math.max(0, -alongMeters, alongMeters - frame.lengthMeters);
+  return Math.hypot(crossMeters, past);
+}
+
+/** Which stretch each slot and feature is drawn on. */
+export type StretchShare = {
+  slots: WardSlot[][];
+  features: WardStreetFeature[][];
+  /** Farther than OFF_STREET_METERS from every stretch: on no plan. */
+  offStreet: number;
+};
+
+/**
+ * Shares a zone's slots and features out between its stretches: each goes to the nearest one, if
+ * it is within OFF_STREET_METERS of it.
+ */
+export function shareOut(
+  frames: readonly AxisFrame[],
+  slots: readonly WardSlot[],
+  features: readonly WardStreetFeature[],
+): StretchShare {
+  const share: StretchShare = {
+    slots: frames.map(() => []),
+    features: frames.map(() => []),
+    offStreet: 0,
+  };
+  const nearest = (point: MapPoint) => {
+    let best = -1;
+    let bestDistance = OFF_STREET_METERS;
+    frames.forEach((frame, i) => {
+      const d = stretchDistance(frame, point);
+      if (d <= bestDistance) {
+        best = i;
+        bestDistance = d;
+      }
+    });
+    return best;
+  };
+  for (const slot of slots) {
+    const i = nearest(slot);
+    if (i < 0) share.offStreet++;
+    else share.slots[i]!.push(slot);
+  }
+  for (const feature of features) {
+    const i = nearest(feature);
+    if (i < 0) share.offStreet++;
+    else share.features[i]!.push(feature);
+  }
+  return share;
+}
+
 /** What stands on a position: a slot or a piece of street furniture. */
 export type BayItem =
   | { kind: 'slot'; placed: Placed<WardSlot> }

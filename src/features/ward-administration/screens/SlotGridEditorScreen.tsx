@@ -210,6 +210,23 @@ function SlotGridContent() {
     setSelected(null);
     setNewZone({ stretch });
   };
+  const filterZone = zones.data.find((z) => z.zoneId === zoneFilter) ?? null;
+  /** One more stretch for the zone shown: its own plan in Sơ đồ. */
+  const addStretchToZone = async (zone: WardZone, stretch: readonly [MapPoint, MapPoint]) => {
+    try {
+      const saved = await wardConfigApi.addStreetSegment(
+        zone.zoneId,
+        axisFromPins(stretch[0], stretch[1]),
+        zone.versionToken,
+      );
+      showToast(
+        `Đã thêm đoạn ${saved.streetSegments?.length ?? 1} cho ${zone.zoneName}, xem ở Sơ đồ.`,
+      );
+      void refresh();
+    } catch (error) {
+      showToast(errorMessage(error));
+    }
+  };
   /** A zone just made: show it, with the stretch it came from as its street, ready to place on. */
   const onZoneCreated = async (zone: WardZone) => {
     const stretch = newZone?.stretch ?? null;
@@ -218,13 +235,13 @@ function SlotGridContent() {
     setSlotPage(1);
     if (stretch) {
       try {
-        await wardConfigApi.setStreetAxis(
+        await wardConfigApi.addStreetSegment(
           zone.zoneId,
           axisFromPins(stretch[0], stretch[1]),
           zone.versionToken,
         );
       } catch (error) {
-        showToast(`Đã tạo khu vực, nhưng chưa lưu được trục tuyến: ${errorMessage(error)}`);
+        showToast(`Đã tạo khu vực, nhưng chưa lưu được đoạn đường: ${errorMessage(error)}`);
       }
     }
     await refresh();
@@ -463,6 +480,14 @@ function SlotGridContent() {
                     }}
                     onReset={resetSegment}
                     onNewZone={() => openNewZone(segmentLine)}
+                    addToZone={
+                      filterZone
+                        ? {
+                            zoneName: filterZone.zoneName,
+                            onAdd: () => void addStretchToZone(filterZone, segmentLine),
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 {placing && pins[0] && slotDetails && (

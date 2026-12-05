@@ -1,5 +1,5 @@
 import type { MapPoint } from '../../SlotGridMap';
-import type { WardZone, ZoneStreetAxis } from '../../../ward-config-api';
+import type { ZoneStreetAxis } from '../../../ward-config-api';
 
 /**
  * The slot plan's frame: a zone's street centre line, start to end. Slots and features are
@@ -30,10 +30,6 @@ export type AxisFrame = {
   toPoint: (alongMeters: number, crossMeters: number) => MapPoint;
   locate: (point: MapPoint) => { alongMeters: number; crossMeters: number };
 };
-
-export function axisOfZone(zone: Pick<WardZone, 'streetAxis'> | undefined): ZoneStreetAxis | null {
-  return zone?.streetAxis ?? null;
-}
 
 const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
 
