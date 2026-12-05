@@ -34,6 +34,7 @@ export function SegmentCard({
   onChoose,
   onReset,
   onNewZone,
+  addToZone,
 }: {
   meters: number;
   action: SegmentAction | null;
@@ -41,6 +42,8 @@ export function SegmentCard({
   onReset: () => void;
   /** Make this stretch a new zone: the zone form, then the stretch as its street axis. */
   onNewZone: () => void;
+  /** With a zone chosen: add this stretch to it, as one more plan of the zone. */
+  addToZone?: { zoneName: string; onAdd: () => void };
 }) {
   const length = `${formatSegment(meters)} m`;
   if (action) {
@@ -85,6 +88,14 @@ export function SegmentCard({
           </button>
         ))}
       </div>
+      {addToZone && (
+        <Button
+          label={`Thêm làm đoạn mới của ${addToZone.zoneName}`}
+          variant="outline"
+          icon={<Icon name="ruler-square" size={18} color="currentColor" />}
+          onPress={addToZone.onAdd}
+        />
+      )}
       <Button
         label="Tạo khu vực mới cho đoạn này"
         variant="outline"
