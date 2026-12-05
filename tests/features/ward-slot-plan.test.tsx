@@ -26,6 +26,9 @@ import {
   StreetDesigner,
 } from '@/features/ward-administration/components/ops/grid/StreetDesigner';
 import { SlotPlanView } from '@/features/ward-administration/components/ops/grid/SlotPlanView';
+import { PlacePicker } from '@/features/ward-administration/components/ops/grid/PlacePicker';
+import { snapToSegment } from '@/features/ward-administration/components/ops/grid/placement';
+import { SegmentCard } from '@/features/ward-administration/components/ops/grid/SegmentCard';
 
 vi.mock('@/core/config/env', () => ({
   env: { apiBaseUrl: 'https://api.example.test/api', useMockApi: false, appEnv: 'test' },
@@ -438,6 +441,26 @@ describe('slot plan view', () => {
     expect(savePlanned).not.toHaveBeenCalled();
   });
 
+  it('opens on the slot just added on the map, selected and scrolled into view', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const far = slot(7, ...pt(frame.toPoint(90, 5)));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[{ ...zone, streetAxis: EAST } as WardZone]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, 5))), far]}
+          features={[]}
+          initialSlotId={7}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: /^Ô S-7/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ inline: 'center' }));
+  });
+
   it('deletes the selected slot after confirming', async () => {
     const s = { ...slot(1, ...pt(frame.toPoint(10, 5))), canHardDelete: true } as WardSlot;
     const remove = vi.spyOn(wardConfigApi, 'deleteSlot').mockResolvedValue(undefined);
@@ -481,3 +504,158 @@ describe('slot plan view', () => {
 function pt(p: { latitude: number; longitude: number }): [number, number] {
   return [p.latitude, p.longitude];
 }
+
+describe('empty spot on the map', () => {
+  const zone = {
+    zoneId: 1,
+    zoneName: 'Bạch Đằng',
+    pricePerDay: 30000,
+    availableFrom: '05:00:00',
+    availableTo: '22:00:00',
+    isOvernight: false,
+    priceDisplayUnit: 'DAY',
+    pricePerMonth: null,
+    versionToken: 'z1',
+  } as unknown as WardZone;
+  const point = { latitude: 16.07, longitude: 108.2245 };
+  const renderPicker = (over: Partial<Parameters<typeof PlacePicker>[0]> = {}) => {
+    const props = {
+      point,
+      zones: [zone],
+      defaultZoneId: 1,
+      onPlaced: vi.fn(),
+      onDetails: vi.fn(),
+      onCancel: vi.fn(),
+      ...over,
+    };
+    render(<PlacePicker {...props} />);
+    return props;
+  };
+  const clear = { boundaryVerified: true, issues: [] };
+
+  it('saves a slot of the picked size at once when its spot is clear', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue(clear);
+    const created = slot(50, point.latitude, point.longitude);
+    const create = vi
+      .spyOn(wardConfigApi, 'createSlot')
+      .mockResolvedValue({ slot: created, check: clear });
+    const props = renderPicker();
+
+    expect(screen.getByRole('heading', { name: 'Ô trống' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '3 × 2 m' }));
+
+    await waitFor(() => expect(props.onPlaced).toHaveBeenCalledWith(created));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        zoneId: 1,
+        ...point,
+        widthMeters: 2,
+        lengthMeters: 3,
+        slotCode: null,
+      }),
+    );
+    expect(props.onDetails).not.toHaveBeenCalled();
+  });
+
+  it('opens the full form, with the picked size, when the spot has a warning', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [
+        {
+          severity: 'WARN',
+          code: 'slot_overlap',
+          message: 'Có thể chồng lấn',
+          featureId: null,
+          slotId: 5,
+          distanceMeters: 0.5,
+        },
+      ],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot');
+    const props = renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: '3 × 3 m' }));
+
+    await waitFor(() =>
+      expect(props.onDetails).toHaveBeenCalledWith(1, { widthMeters: 3, lengthMeters: 3 }),
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('saves a street feature at once', async () => {
+    const add = vi.spyOn(wardConfigApi, 'createFeature').mockResolvedValue({
+      feature: feature(9, point.latitude, point.longitude),
+      affectedSlots: [],
+    });
+    const props = renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: 'Cây xanh' }));
+
+    await waitFor(() => expect(props.onPlaced).toHaveBeenCalledWith(null));
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ zoneId: 1, featureType: 'TREE', label: 'Cây xanh', ...point }),
+    );
+  });
+
+  it('opens the full form for another size, or drops the empty spot', () => {
+    const props = renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: 'Ô sạp cỡ khác…' }));
+    expect(props.onDetails).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ ô trống' }));
+    expect(props.onCancel).toHaveBeenCalled();
+  });
+});
+
+describe('a spot on a picked stretch of sidewalk', () => {
+  const a = { latitude: 16.07, longitude: 108.224 };
+  const b = { latitude: 16.0705, longitude: 108.224 };
+
+  it('lands on the stretch, level with the tap', () => {
+    const p = snapToSegment({ latitude: 16.0702, longitude: 108.2242 }, a, b);
+    expect(p).toEqual({ latitude: 16.0702, longitude: 108.224 });
+  });
+
+  it('stops at the ends of the stretch', () => {
+    expect(snapToSegment({ latitude: 16.06, longitude: 108.23 }, a, b)).toEqual(a);
+    expect(snapToSegment({ latitude: 16.08, longitude: 108.2 }, a, b)).toEqual(b);
+  });
+});
+
+describe('what to do on a picked stretch', () => {
+  it('offers spreading slots, placing them one by one, or a new zone for it', () => {
+    const onChoose = vi.fn();
+    const onNewZone = vi.fn();
+    render(
+      <SegmentCard
+        meters={52.4}
+        action={null}
+        onChoose={onChoose}
+        onReset={vi.fn()}
+        onNewZone={onNewZone}
+      />,
+    );
+    expect(screen.getByText('Dài khoảng 52 m')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Rải hàng loạt/ }));
+    expect(onChoose).toHaveBeenCalledWith('batch');
+    fireEvent.click(screen.getByRole('button', { name: /^Đặt từng ô/ }));
+    expect(onChoose).toHaveBeenCalledWith('single');
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
+    expect(onNewZone).toHaveBeenCalled();
+  });
+
+  it('folds to one line once a way is chosen, with the other way one press away', () => {
+    const onChoose = vi.fn();
+    const onReset = vi.fn();
+    render(
+      <SegmentCard
+        meters={52.4}
+        action="single"
+        onChoose={onChoose}
+        onReset={onReset}
+        onNewZone={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi sang rải hàng loạt' }));
+    expect(onChoose).toHaveBeenCalledWith('batch');
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn đoạn khác' }));
+    expect(onReset).toHaveBeenCalled();
+  });
+});

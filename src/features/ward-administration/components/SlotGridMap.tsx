@@ -88,6 +88,11 @@ type Props = {
   streetBearings?: ReadonlyMap<number, number>;
   /** The selected slot's unsaved move or turn, drawn in place of its saved footprint. */
   draft?: SlotDraft | null;
+  /**
+   * The stretch of sidewalk being worked on, drawn as a line. Without it, two pins are taken as
+   * the stretch (batch mode's two taps).
+   */
+  segment?: readonly [MapPoint, MapPoint] | null;
   /** The zone street's centre line the slot plan is laid out along, start to end. */
   axisLine?: readonly [MapPoint, MapPoint] | null;
   /**
@@ -348,6 +353,7 @@ export function SlotGridMap({
   ruler,
   streetBearings = NO_BEARINGS,
   draft,
+  segment: segmentProp,
   axisLine,
   unprojectRef,
   onMapClick,
@@ -394,7 +400,12 @@ export function SlotGridMap({
   }, [focusKey]);
 
   // The line between two batch pins runs from the first to the second, then the tape label pops.
-  const segment = pins.length === 2 ? ([pins[0]!, pins[1]!] as const) : null;
+  const segment =
+    segmentProp !== undefined
+      ? segmentProp
+      : pins.length === 2
+        ? ([pins[0]!, pins[1]!] as const)
+        : null;
   const segmentKey = segment
     ? `${segment[0].latitude},${segment[0].longitude},${segment[1].latitude},${segment[1].longitude}`
     : null;

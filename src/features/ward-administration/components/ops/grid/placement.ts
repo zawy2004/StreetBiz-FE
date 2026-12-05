@@ -5,7 +5,8 @@ import { useAuthStore } from '@/store/auth-store';
 import type { MapPoint } from '../../SlotGridMap';
 import { wardConfigApi, type PlacementIssue, type WardZone } from '../../../ward-config-api';
 
-export type GridMode = 'slot' | 'batch' | 'feature';
+/** 'segment': pick a stretch of sidewalk, then spread slots on it or place them one by one. */
+export type GridMode = 'segment' | 'feature';
 
 export type GpsFix = MapPoint & { accuracy: number };
 
@@ -57,6 +58,24 @@ export function usePlacementCheck(
       ),
     enabled: !!point && width != null && length != null,
   });
+}
+
+/**
+ * The point of the stretch a→b nearest to p (local metres; fine over a street's length), so a
+ * tap made while placing items one by one on a stretch lands on that stretch.
+ */
+export function snapToSegment(p: MapPoint, a: MapPoint, b: MapPoint): MapPoint {
+  const kx = Math.cos((a.latitude * Math.PI) / 180);
+  const bx = (b.longitude - a.longitude) * kx;
+  const by = b.latitude - a.latitude;
+  const px = (p.longitude - a.longitude) * kx;
+  const py = p.latitude - a.latitude;
+  const len2 = bx * bx + by * by;
+  const t = len2 > 0 ? Math.min(1, Math.max(0, (px * bx + py * by) / len2)) : 0;
+  return {
+    latitude: Math.round((a.latitude + t * by) * 1e6) / 1e6,
+    longitude: Math.round((a.longitude + (t * bx) / kx) * 1e6) / 1e6,
+  };
 }
 
 /** Segment length as the batch panel prints it: one decimal under 10 m, whole metres above. */

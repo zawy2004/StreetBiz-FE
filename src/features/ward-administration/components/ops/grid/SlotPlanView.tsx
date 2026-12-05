@@ -81,12 +81,15 @@ export function SlotPlanView({
   zoneId,
   slots,
   features,
+  initialSlotId = null,
   onRefresh,
 }: {
   zones: WardZone[];
   zoneId: number | null;
   slots: WardSlot[];
   features: WardStreetFeature[];
+  /** Open with this slot selected (the one just added on the map), if it is in this zone. */
+  initialSlotId?: number | null;
   onRefresh: () => void;
 }) {
   const zone = zones.find((z) => z.zoneId === zoneId);
@@ -102,7 +105,9 @@ export function SlotPlanView({
   const [axisPins, setAxisPins] = useState<MapPoint[] | null>(null);
   const [tool, setTool] = useState<Tool>({ kind: 'slot', template: SLOT_TEMPLATES[0]! });
   const [action, setAction] = useState<Action | null>(null);
-  const [selected, setSelected] = useState<WardSlot | null>(null);
+  const [selected, setSelected] = useState<WardSlot | null>(
+    () => zoneSlots.find((s) => s.slotId === initialSlotId) ?? null,
+  );
   const [movePoint, setMovePoint] = useState<MapPoint | null>(null);
   // Bumped on every new action, so its form starts over with what was dropped.
   const [actionKey, setActionKey] = useState(0);
