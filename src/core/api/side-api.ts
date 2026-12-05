@@ -264,7 +264,9 @@ type SlotSearchFilters = {
 export type SearchSlotsParams =
   | ({ lat: number; lng: number; radiusMeters: number } & SlotSearchFilters)
   | ({ minLat: number; maxLat: number; minLng: number; maxLng: number } & SlotSearchFilters)
-  | ({ zoneId: number } & SlotSearchFilters);
+  | ({ zoneId: number } & SlotSearchFilters)
+  /** Every slot of a ward: a vendor's list of the ward's streets. */
+  | ({ wardUnitId: number } & SlotSearchFilters);
 
 export class SideApiError extends Error {
   constructor(

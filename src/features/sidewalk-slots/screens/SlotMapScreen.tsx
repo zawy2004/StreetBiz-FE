@@ -39,6 +39,7 @@ const DEFAULT_CARD_WIDTH_INDEX = 1;
  */
 export function SlotMapScreen() {
   const userId = useAuthStore((s) => s.user?.id);
+  const wardUnitId = useAuthStore((s) => s.user?.wardUnitId ?? null);
   const nowMs = useNow();
   const { holds } = useHolds();
 
@@ -82,12 +83,29 @@ export function SlotMapScreen() {
     placeholderData: (previous) => previous,
   });
 
+  // Every street of the ward the vendor trades in, wherever the map happens to be: the list
+  // would otherwise hold only the streets inside the first view (one street, for Hải Châu).
+  const wardSlots = useQuery({
+    queryKey: ['side', userId, 'slots', { wardUnitId, includeUnavailable: true }],
+    queryFn: () =>
+      sideApi.searchSlots({ wardUnitId: wardUnitId!, includeUnavailable: true, take: 500 }),
+    enabled: wardUnitId != null,
+  });
+
+  // The ward's streets by name, then any other street the map shows.
   const nearbyZones = useMemo<ZoneOption[]>(() => {
-    const byId = new Map<number, ZoneOption>();
+    const ward = new Map<number, ZoneOption>();
+    for (const s of wardSlots.data ?? [])
+      ward.set(s.zoneId, { zoneId: s.zoneId, zoneName: s.zoneName });
+    const byId = new Map(
+      [...ward.values()]
+        .sort((a, b) => a.zoneName.localeCompare(b.zoneName, 'vi'))
+        .map((z) => [z.zoneId, z]),
+    );
     for (const s of nearby.data ?? [])
-      byId.set(s.zoneId, { zoneId: s.zoneId, zoneName: s.zoneName });
+      if (!byId.has(s.zoneId)) byId.set(s.zoneId, { zoneId: s.zoneId, zoneName: s.zoneName });
     return [...byId.values()];
-  }, [nearby.data]);
+  }, [wardSlots.data, nearby.data]);
 
   const activeZoneId = zoneId ?? nearbyZones[0]?.zoneId ?? null;
 
