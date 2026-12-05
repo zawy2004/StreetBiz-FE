@@ -299,6 +299,10 @@ describe('slot plan view', () => {
     streetAxis: null,
   } as unknown as WardZone;
   const frame = axisFrame(EAST);
+  let savePlanned: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    savePlanned = vi.spyOn(wardConfigApi, 'setPlannedSlots').mockResolvedValue(zone);
+  });
 
   const renderView = (z: WardZone, slots: WardSlot[]) =>
     render(
@@ -387,6 +391,51 @@ describe('slot plan view', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
 
     await waitFor(() => expect(order).toEqual(['axis', 'slot']));
+  });
+
+  it('pins the positions shown before the first change, so adding a slot adds no position', async () => {
+    const order: string[] = [];
+    savePlanned.mockImplementation(async () => {
+      order.push('planned');
+      return zone;
+    });
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    vi.spyOn(wardConfigApi, 'createSlot').mockImplementation(async () => {
+      order.push('slot');
+      return { slot: slot(50, 16.07, 108.2201), check: { boundaryVerified: true, issues: [] } };
+    });
+    // Nothing planned: row A shows its 2 slots and one free position, row B one free position.
+    renderView(
+      { ...zone, streetAxis: EAST, plannedSlotsA: null, plannedSlotsB: null } as WardZone,
+      [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(60, 5)))],
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy A/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(order).toEqual(['planned', 'slot']));
+    expect(savePlanned).toHaveBeenCalledWith(1, 3, 1, 'z1');
+  });
+
+  it('leaves planned positions alone once they are set', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    renderView({ ...zone, streetAxis: EAST, plannedSlotsA: 4, plannedSlotsB: 2 } as WardZone, [
+      slot(1, ...pt(frame.toPoint(10, 5))),
+    ]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Thêm vào dãy A/ })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(savePlanned).not.toHaveBeenCalled();
   });
 
   it('deletes the selected slot after confirming', async () => {

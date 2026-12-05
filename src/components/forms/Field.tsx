@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { Children, ReactNode } from 'react';
 
 type Props = {
   /** Id of the control the label points at; omit for a group of controls. */
@@ -66,7 +66,14 @@ export function FormGrid({ children, columns = 2 }: GridProps) {
         columns === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : 'md:grid-cols-2',
       ].join(' ')}
     >
-      {children}
+      {/* Each child sits in its own wrapper, the column's container: a container query styles the
+          container's descendants, never the container itself, so a field placed directly in the
+          grid would measure the whole screen and squeeze its box beside the label. */}
+      {Children.toArray(children).map((child, i) => (
+        <div key={i} className="min-w-0">
+          {child}
+        </div>
+      ))}
     </div>
   );
 }

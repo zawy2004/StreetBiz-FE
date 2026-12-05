@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -18,6 +19,8 @@ vi.mock('@/core/config/env', async (importOriginal) => {
 
 const { RecordViolationScreen } =
   await import('@/features/ward-administration/screens/RecordViolationScreen');
+const { ViolationRecordScreen } =
+  await import('@/features/ward-administration/screens/ViolationRecordScreen');
 
 configure({ asyncUtilTimeout: 5_000 });
 
@@ -95,9 +98,18 @@ function violation(over: Partial<WardViolationDetail> = {}): WardViolationDetail
 }
 
 function setup(created = violation()) {
-  vi.spyOn(complianceApi, 'listEnrollments').mockResolvedValue([
-    { vendorId: 11, displayName: 'Bánh mì Cô Lan', ownerName: 'Trần Thị Lan' },
-  ] as never);
+  vi.spyOn(complianceApi, 'searchViolationTargets').mockResolvedValue({
+    items: [
+      {
+        vendorId: 11,
+        ownerName: 'Trần Thị Lan',
+        phone: '0905000101',
+        storeNames: ['Bánh mì Cô Lan'],
+        slots: [],
+      },
+    ],
+    total: 1,
+  });
   vi.spyOn(complianceApi, 'listPenaltySchedules').mockResolvedValue(SCHEDULES);
   vi.spyOn(wardApi, 'me').mockResolvedValue({
     sanctionAuthorityTitle: 'Chủ tịch UBND phường',
@@ -109,6 +121,18 @@ function setup(created = violation()) {
     deliver: vi.spyOn(complianceApi, 'deliverViolation'),
     download: vi.spyOn(complianceApi, 'downloadViolationDocument'),
   };
+}
+
+function renderRecord(id: string) {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[`/ward/patrol/violations/${id}`]}>
+        <Routes>
+          <Route path="/ward/patrol/violations/:violationId" element={<ViolationRecordScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 function renderScreen() {
@@ -123,13 +147,50 @@ function renderScreen() {
 }
 
 async function toStep2(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)', checked: true });
+  await user.click(await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)' }));
   const [behaviour] = await screen.findAllByRole('radio', { name: /Sử dụng trái phép vỉa hè/ });
   await user.click(behaviour!);
   await user.type(screen.getByLabelText('Mô tả chi tiết vi phạm tại hiện trường'), 'Lấn vạch');
   await user.click(screen.getByRole('button', { name: 'Lập biên bản vi phạm (Bước 1)' }));
   await screen.findByText('Đã lập biên bản vi phạm #77');
 }
+
+describe('ViolationRecordScreen (opened from a notification)', { timeout: 20_000 }, () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('opens a waiting record at the decision, on the rates of its own day', async () => {
+    setup();
+    const get = vi.spyOn(complianceApi, 'getViolation').mockResolvedValue(violation());
+    renderRecord('77');
+
+    expect(await screen.findByText('Nội dung biên bản')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith(77);
+    expect(complianceApi.listPenaltySchedules).toHaveBeenCalledWith('2026-10-10');
+    expect(screen.getByLabelText('Số Quyết định xử phạt hành chính *')).toBeInTheDocument();
+  });
+
+  it('never offers the decision form for a record already sanctioned', async () => {
+    setup();
+    vi.spyOn(complianceApi, 'getViolation').mockResolvedValue(
+      violation({ status: 'UNPAID', penaltyAmount: 2500000, sanctionDecisionNumber: '12/QĐ-XPHC' }),
+    );
+    renderRecord('77');
+
+    expect(await screen.findByText('12/QĐ-XPHC')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Số Quyết định xử phạt hành chính *')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ban hành/ })).not.toBeInTheDocument();
+  });
+
+  it('says so when the record cannot be read', async () => {
+    setup();
+    vi.spyOn(complianceApi, 'getViolation').mockRejectedValue(new Error('Không tìm thấy biên bản vi phạm.'));
+    renderRecord('77');
+    expect(await screen.findByText('Không tìm thấy biên bản vi phạm.')).toBeInTheDocument();
+  });
+});
 
 const toast = () => useToastStore.getState().message;
 

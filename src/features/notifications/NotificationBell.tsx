@@ -26,9 +26,12 @@ import {
   type NotificationItem,
 } from './notifications-api';
 import {
+  NOTIFICATION_GROUPS,
+  notificationGroup,
   notificationTarget,
   notificationVisual,
   splitByRecency,
+  type NotificationGroup,
   type NotificationTone,
 } from './notification-routing';
 
@@ -142,6 +145,7 @@ function NotificationPanel({
   const role = useAuthStore((s) => s.user?.role_code);
   const { items, isLoading, isError, error, refetch, markRead, markAllRead } = useNotifications();
   const [filter, setFilter] = useState<Filter>('all');
+  const [group, setGroup] = useState<NotificationGroup | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = `${id}-title`;
@@ -165,7 +169,15 @@ function NotificationPanel({
   }, [menuOpen, onClose]);
 
   const unreadCount = items.filter((n) => !n.read).length;
-  const shown = filter === 'unread' ? items.filter((n) => !n.read) : items;
+  // Only the groups this account really receives; one group alone needs no filter.
+  const groups = NOTIFICATION_GROUPS.map((g) => {
+    const own = items.filter((n) => notificationGroup(n.type) === g.key);
+    return { ...g, total: own.length, unread: own.filter((n) => !n.read).length };
+  }).filter((g) => g.total > 0);
+  const shown = items.filter(
+    (n) =>
+      (filter === 'all' || !n.read) && (group === null || notificationGroup(n.type) === group),
+  );
   const { recent, earlier } = splitByRecency(shown);
 
   const open = (item: NotificationItem) => {
@@ -256,6 +268,35 @@ function NotificationPanel({
             </button>
           ))}
         </div>
+
+        {groups.length > 1 ? (
+          <div
+            role="group"
+            aria-label="Phân loại thông báo"
+            className="flex flex-wrap gap-xs border-t border-border px-md py-sm"
+          >
+            {groups.map((g) => (
+              <button
+                key={g.key}
+                type="button"
+                aria-pressed={group === g.key}
+                aria-label={g.unread > 0 ? `${g.label}, ${g.unread} chưa đọc` : g.label}
+                onClick={() => setGroup((current) => (current === g.key ? null : g.key))}
+                className={[
+                  'flex h-8 items-center gap-1.5 rounded-full px-sm text-body-sm font-semibold ring-1 transition-colors',
+                  group === g.key
+                    ? 'bg-tint-primary text-primary-pressed ring-primary/40'
+                    : 'text-text/80 ring-border hover:bg-sunken',
+                ].join(' ')}
+              >
+                {g.label}
+                {g.unread > 0 ? (
+                  <span className="font-tabular text-primary-pressed">{g.unread}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-xs pb-xs">
           {isLoading ? (

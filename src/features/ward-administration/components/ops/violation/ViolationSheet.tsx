@@ -11,6 +11,8 @@ type SheetProps = {
   recordNumber: string | null;
   /** Lines under the sheet title (status, place, download) once recorded. */
   headDetails?: ReactNode;
+  /** The sanction decision is out: the "waiting for a decision" stamp no longer applies. */
+  decided?: boolean;
   /** A submit is running: the sheet reads as busy to assistive tech. */
   busy?: boolean;
   children: ReactNode;
@@ -23,7 +25,7 @@ type SheetProps = {
  * "ĐÃ LẬP · CHỜ RA QUYẾT ĐỊNH" comes down beside it, saying in plain words that
  * this is not yet a fine.
  */
-export function ViolationSheet({ recordNumber, headDetails, busy, children }: SheetProps) {
+export function ViolationSheet({ recordNumber, headDetails, decided, busy, children }: SheetProps) {
   return (
     <article
       aria-label="Biên bản vi phạm hành chính"
@@ -43,7 +45,7 @@ export function ViolationSheet({ recordNumber, headDetails, busy, children }: Sh
           </div>
           <div className="flex flex-wrap items-center gap-sm">
             <NumberSlot recordNumber={recordNumber} />
-            {recordNumber ? (
+            {recordNumber && !decided ? (
               <PermitStamp
                 icon="clock-outline"
                 inkClass={PENDING.ink}
@@ -136,7 +138,8 @@ export function SheetSection({
   return (
     <section aria-labelledby={id} className="flex flex-col gap-md px-md py-lg md:px-lg">
       <div className="flex flex-wrap items-start justify-between gap-sm">
-        <div className="flex min-w-0 flex-1 items-start gap-sm">
+        {/* basis: a long title keeps its width and the action wraps under it on a phone. */}
+        <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-sm">
           <span
             aria-hidden="true"
             className="mt-[-1px] flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-text font-sign text-[15px] font-bold text-card"

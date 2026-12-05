@@ -133,6 +133,24 @@ export type WardEnrollmentItem = {
    * above, which is the registration id. */
   vendorId: number;
 };
+/** A contract in force (ACTIVE or SUSPENDED) that a violation can be recorded against. */
+export type WardViolationTargetSlot = {
+  contractId: number;
+  slotId: number;
+  slotCode: string;
+  zoneName: string;
+  contractStatus: string;
+};
+/** One household of the ward, with its store names and the slots it holds now. */
+export type WardViolationTarget = {
+  vendorId: number;
+  ownerName: string;
+  phone: string;
+  storeNames: string[];
+  slots: WardViolationTargetSlot[];
+};
+/** At most 20 households per answer; `total` says how many matched in all. */
+export type WardViolationTargets = { items: WardViolationTarget[]; total: number };
 /** Mẫu số 01 Phụ lục II, Thông tư 68/2025/TT-BTC -- chủ hộ kinh doanh. */
 /**
  * Registration statuses that still wait for the ward. The same three statuses the backend
@@ -504,6 +522,12 @@ export const complianceApi = {
       `/ward/enrollments?${new URLSearchParams({ ...(status ? { status } : {}), page: String(page) })}`,
     ),
   getEnrollment: (id: string) => apiGet<WardEnrollmentDetail>(`/ward/enrollments/${id}`),
+  /** Households of the ward for a violation record, searched on the server by store name, owner,
+   * phone or slot code (tone marks ignored). An empty query returns the first 20. */
+  searchViolationTargets: (query: string) =>
+    apiGet<WardViolationTargets>(
+      `/ward/violation-targets${query ? `?${new URLSearchParams({ q: query })}` : ''}`,
+    ),
   /** The action word the API validates (WardComplianceUseCases), not the resulting status. */
   decideEnrollment: (
     id: string,
@@ -576,7 +600,7 @@ export const complianceApi = {
     }),
   permitAction: (
     permitId: number,
-    action: 'SUSPEND' | 'REVOKE',
+    action: 'SUSPEND' | 'REINSTATE' | 'REVOKE',
     reason: string,
     basedOnComplianceThreshold = false,
   ) =>

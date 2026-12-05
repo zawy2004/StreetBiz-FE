@@ -248,6 +248,18 @@ select:focus-visible {
   }
 }
 
+/* A field placed straight in a .form-grid column is that column's own container, and a container
+   query never styles the container itself: it would measure the whole screen and squeeze its box
+   beside the label. A grid column is narrow by design, so such a field always stacks. */
+.form-grid > .field {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-grid > .field > .field-label {
+  padding-top: 0;
+}
+
 /* ---------------------------------------------------------------------------
  * Slot plate (KerbTag): the sidewalk slot code set like a street-name plate —
  * ink plate, white inner rule, condensed signage figures. The one mark every
