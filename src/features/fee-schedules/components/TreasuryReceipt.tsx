@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 
-import { Button, Icon } from '@/components/common';
+import { Button, CopyButton, Icon } from '@/components/common';
 import { PhotoPicker, TextField } from '@/components/forms';
 import { StatusChip } from '@/components/status';
 import {
   errorMessage,
   vendorRegistrationApi,
   type PenaltyReceiptDto,
+  type PenaltyTreasuryDto,
   type SubmitPenaltyReceiptBody,
 } from '@/core/api';
 import { EvidencePreview } from '@/features/business-registrations/components/EvidencePreview';
@@ -26,15 +27,100 @@ const RECEIPT_STATE = {
   REJECTED: { label: 'Chưa được chấp nhận', tone: 'danger' },
 } as const;
 
+const vnd = (amount: number) => `${amount.toLocaleString('vi-VN')} đ`;
+
+/**
+ * "Thông tin nộp": what the household writes on the Treasury's form or its bank transfer: the
+ * account the decision names, the amount (with the late-payment amount once past the due date)
+ * and the transfer description that tells the Treasury which decision the money is for.
+ */
+export function TreasuryPaymentFacts({ fine }: { fine: PenaltyTreasuryDto }) {
+  const account = fine.treasuryAccount;
+  const late = (fine.daysLate ?? 0) > 0;
+  const total = fine.amount + (fine.lateAmount ?? 0);
+  return (
+    <section aria-label="Thông tin nộp tiền phạt" className="rounded-[20px] bg-card p-md shadow-card ring-1 ring-border/80">
+      <h2 className="mb-sm flex items-center gap-xs text-[16px] font-bold leading-6 text-text">
+        <span className="text-tertiary">
+          <Icon name="bank" size={20} color="currentColor" />
+        </span>
+        Thông tin nộp vào Kho bạc
+      </h2>
+      <dl className="flex flex-col divide-y divide-border text-body-md">
+        <div className="flex items-center justify-between gap-sm py-1.5">
+          <dt className="text-muted">Tài khoản thu</dt>
+          <dd className="flex min-w-0 items-center gap-1 text-right font-semibold text-text">
+            {account?.accountNumber ? (
+              <>
+                <span className="break-all tabular-nums">{account.accountNumber}</span>
+                <CopyButton value={account.accountNumber} what="số tài khoản Kho bạc" size="sm" />
+              </>
+            ) : (
+              <span className="font-normal text-text/80">Ghi trong quyết định xử phạt</span>
+            )}
+          </dd>
+        </div>
+        {account?.accountName || account?.bankName ? (
+          <div className="flex justify-between gap-sm py-1.5">
+            <dt className="text-muted">Đơn vị</dt>
+            <dd className="text-right text-text">
+              {[account.accountName, account.bankName].filter(Boolean).join(' · ')}
+            </dd>
+          </div>
+        ) : null}
+        <div className="flex items-center justify-between gap-sm py-1.5">
+          <dt className="text-muted">Nội dung chuyển khoản</dt>
+          <dd className="flex min-w-0 items-center gap-1 text-right font-semibold text-text">
+            <span className="break-all">{fine.transferContent}</span>
+            {fine.transferContent ? (
+              <CopyButton value={fine.transferContent} what="nội dung chuyển khoản" size="sm" />
+            ) : null}
+          </dd>
+        </div>
+        {fine.dueDate ? (
+          <div className="flex justify-between gap-sm py-1.5">
+            <dt className="text-muted">Hạn nộp</dt>
+            <dd className={`text-right font-semibold tabular-nums ${late ? 'text-error' : 'text-text'}`}>
+              {dateOnly(fine.dueDate)}
+              {late ? ` · trễ ${fine.daysLate} ngày` : ''}
+            </dd>
+          </div>
+        ) : null}
+        <div className="flex justify-between gap-sm py-1.5">
+          <dt className="text-muted">Tiền phạt</dt>
+          <dd className="text-right font-semibold tabular-nums text-text">{vnd(fine.amount)}</dd>
+        </div>
+        {late ? (
+          <>
+            <div className="flex justify-between gap-sm py-1.5">
+              <dt className="text-muted">Tiền chậm nộp (0,05%/ngày)</dt>
+              <dd className="text-right font-semibold tabular-nums text-error">{vnd(fine.lateAmount ?? 0)}</dd>
+            </div>
+            <div className="flex justify-between gap-sm py-1.5">
+              <dt className="font-semibold text-text">Tổng nếu nộp hôm nay</dt>
+              <dd className="text-right font-sign text-[18px] font-bold tabular-nums text-text">{vnd(total)}</dd>
+            </div>
+          </>
+        ) : null}
+      </dl>
+      {fine.amountBeforeRelief ? (
+        <p className="mt-xs rounded-[12px] bg-sunken px-sm py-xs text-body-sm text-text">
+          Đã được giảm từ {vnd(fine.amountBeforeRelief)} theo quyết định số {fine.reliefDecisionNumber}.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** "Cách nộp": the Treasury instructions from the server, in order. */
 export function TreasuryGuide({ instructions }: { instructions: string[] }) {
   return (
     <section aria-label="Cách nộp phạt" className="rounded-[20px] bg-card p-md ring-1 ring-border/80">
       <h2 className="mb-sm flex items-center gap-xs text-[16px] font-bold leading-6 text-text">
         <span className="text-tertiary">
-          <Icon name="bank" size={20} color="currentColor" />
+          <Icon name="format-list-bulleted" size={20} color="currentColor" />
         </span>
-        Nộp tiền phạt vào Kho bạc
+        Các bước nộp phạt
       </h2>
       <ol className="flex flex-col gap-sm">
         {instructions.map((text, index) => (
@@ -49,6 +135,33 @@ export function TreasuryGuide({ instructions }: { instructions: string[] }) {
           </li>
         ))}
       </ol>
+      <details className="mt-sm rounded-[14px] bg-sunken/70 px-sm py-xs text-body-sm text-text">
+        <summary className="cursor-pointer font-semibold">Nộp ở đâu? (quầy, ngân hàng, trực tuyến)</summary>
+        <ul className="mt-xs flex list-disc flex-col gap-1 pl-md">
+          <li>Tại quầy Kho bạc Nhà nước hoặc ngân hàng nơi Kho bạc mở tài khoản: mang theo quyết định xử phạt.</li>
+          <li>Chuyển khoản từ tài khoản của bạn vào đúng tài khoản Kho bạc ở trên, ghi đúng nội dung chuyển khoản.</li>
+          <li>Trực tuyến trên Cổng Dịch vụ công quốc gia (dichvucong.gov.vn), mục thanh toán trực tuyến, nộp phạt vi phạm hành chính, nếu quyết định của phường đã có trên Cổng.</li>
+        </ul>
+      </details>
+    </section>
+  );
+}
+
+/** What the household may ask for under Luật Xử lý vi phạm hành chính, in plain words. */
+export function PenaltyRights() {
+  return (
+    <section aria-label="Quyền của bạn" className="rounded-[20px] bg-card p-md ring-1 ring-border/80">
+      <h2 className="mb-xs flex items-center gap-xs text-[16px] font-bold leading-6 text-text">
+        <span className="text-primary">
+          <Icon name="shield-check-outline" size={20} color="currentColor" />
+        </span>
+        Quyền của bạn
+      </h2>
+      <ul className="flex list-disc flex-col gap-1 pl-md text-body-sm text-text">
+        <li>Hoàn cảnh khó khăn: làm đơn đề nghị hoãn thi hành, giảm hoặc miễn tiền phạt, hoặc nộp nhiều lần (Điều 76, 77, 79) gửi người đã ra quyết định.</li>
+        <li>Không đồng ý với quyết định: khiếu nại hoặc khởi kiện theo quy định. Vẫn nộp phạt trong thời gian chờ giải quyết, trừ khi được hoãn.</li>
+        <li>Quyết định bị huỷ sau khi đã nộp: Kho bạc Nhà nước hoàn lại tiền, phường ghi nhận trên StreetBiz.</li>
+      </ul>
     </section>
   );
 }
@@ -87,10 +200,23 @@ export function ReceiptStatus({ receipt }: { receipt: PenaltyReceiptDto }) {
           </div>
         </dl>
       </div>
-      {receipt.status === 'SUBMITTED' ? (
+      {receipt.status === "SUBMITTED" ? (
         <p role="status" className="text-body-md text-text/80">
-          Phường sẽ đối chiếu biên lai với Kho bạc rồi ghi nhận khoản phạt là đã nộp. Bạn sẽ nhận
-          thông báo khi có kết quả.
+          Phường sẽ đối chiếu biên lai với bảng kê của Kho bạc rồi ghi nhận khoản phạt là đã nộp. Bạn
+          sẽ nhận thông báo khi có kết quả.
+        </p>
+      ) : null}
+      {receipt.status === "ACCEPTED" ? (
+        <p role="status" className="flex items-center gap-xs text-body-md text-text/80">
+          <Icon
+            name={receipt.treasuryCheckedAt ? "shield-check-outline" : "check-circle-outline"}
+            size={18}
+            color="currentColor"
+            className="shrink-0 text-tertiary"
+          />
+          {receipt.treasuryCheckedAt
+            ? "Đã khớp với bảng kê của Kho bạc."
+            : "Phường đã ghi nhận theo biên lai; sẽ đối chiếu với bảng kê của Kho bạc."}
         </p>
       ) : null}
       {receipt.status === 'REJECTED' ? (
@@ -131,13 +257,16 @@ export function ReceiptForm({ penaltyId, issuedAt }: { penaltyId: number; issued
       ? 'Ngày nộp phải từ ngày lập biên bản đến hôm nay.'
       : undefined;
   const fileError = problem ?? undefined;
+  const [triedSend, setTriedSend] = useState(false);
+  const referenceError = triedSend && !reference.trim() ? "Nhập số chứng từ trên biên lai." : undefined;
 
   const send = async () => {
+    setTriedSend(true);
     if (!file) {
-      setProblem('Chọn ảnh hoặc PDF biên lai nộp Kho bạc.');
+      setProblem("Chọn ảnh hoặc PDF biên lai nộp Kho bạc.");
       return;
     }
-    if (dateError || sending) return;
+    if (!reference.trim() || dateError || sending) return;
     setSending(true);
     setProblem(null);
     try {
@@ -147,7 +276,7 @@ export function ReceiptForm({ penaltyId, issuedAt }: { penaltyId: number; issued
       }
       const body: SubmitPenaltyReceiptBody = {
         receiptUrl: uploaded.current.url,
-        reference: reference.trim() || null,
+        reference: reference.trim(),
         paidOn,
         note: note.trim() || null,
       };
@@ -209,9 +338,11 @@ export function ReceiptForm({ penaltyId, issuedAt }: { penaltyId: number; issued
         {dateError ? <span className="text-body-sm text-error">{dateError}</span> : null}
       </label>
       <TextField
-        label="Số chứng từ (nếu có)"
+        label="Số chứng từ / mã giao dịch (in trên biên lai Kho bạc)"
         value={reference}
         onChangeText={setReference}
+        error={referenceError}
+        helperText="Phường đối chiếu số này với bảng kê của Kho bạc. Mỗi lần nộp có một số riêng."
         maxLength={100}
         disabled={sending}
       />

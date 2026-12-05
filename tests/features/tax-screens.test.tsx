@@ -9,6 +9,7 @@ import { useToastStore } from '@/components/feedback';
 import type {
   RevenueLedgerDto,
   TaxDeclarationsDto,
+  TaxFilingSheetDto,
   TaxOverviewDto,
   TaxPolicyDto,
   TaxProfileDto,
@@ -43,6 +44,7 @@ const {
   TaxHomeScreen,
   RevenueLedgerScreen,
   TaxFilingsScreen,
+  TaxFilingGuideScreen,
   TaxEstimateScreen,
   TaxSettingsScreen,
   WardTaxScreen,
@@ -183,6 +185,45 @@ const declarations: TaxDeclarationsDto = {
     },
   ],
 };
+
+const filingSheet = (extra: Partial<TaxFilingSheetDto> = {}): TaxFilingSheetDto => ({
+  taxYear: 2026,
+  periodType: 'QUARTER',
+  periodNo: 3,
+  label: 'Quý 3/2026',
+  start: '2026-07-01',
+  end: '2026-09-30',
+  dueDate: '2026-10-31',
+  status: 'OPEN',
+  required: true,
+  formCode: '01/CNKD',
+  formName: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+  formsNote: 'Mẫu theo Thông tư 18/2026/TT-BTC.',
+  vendorName: 'Phạm Thị Lan',
+  businessName: 'Bánh mì Cô Lan',
+  taxCode: '0123456789',
+  industryCode: 'FOOD_SERVICE',
+  industryName: 'Dịch vụ ăn uống',
+  vatRate: 0.03,
+  pitRate: 0.015,
+  online: 200_000_000,
+  recorded: 120_000_000,
+  total: 320_000_000,
+  cumulativeThroughEnd: 1_100_000_000,
+  threshold: 1_000_000_000,
+  taxable: true,
+  vatEstimate: 9_600_000,
+  pitEstimate: 4_800_000,
+  pitNote: 'Đã trừ ngưỡng 1 tỷ',
+  months: [],
+  steps: ['Mở eTax Mobile và chọn Kê khai.', 'Điền doanh thu của kỳ rồi nộp tờ khai.'],
+  channels: [
+    { name: 'eTax Mobile', description: 'Ứng dụng của Tổng cục Thuế', url: null },
+    { name: 'Cổng thuế điện tử', description: 'Khai và nộp trên máy tính', url: 'https://thuedientu.gdt.gov.vn' },
+  ],
+  disclaimer: 'Bản nháp số liệu, không phải tờ khai.',
+  ...extra,
+});
 
 const dashboard: WardTaxDashboardDto = {
   taxYear: 2026, today: '2026-10-18', policy, householdCount: 12, activeCount: 9, suspendedCount: 1, endedCount: 2,
@@ -525,6 +566,20 @@ describe('TaxFilingsScreen', () => {
     expect(screen.getByRole('button', { name: 'Gỡ xác nhận' })).toBeInTheDocument();
   });
 
+  it('warns when the declared revenue is below what StreetBiz records for the period', async () => {
+    const [year, quarter3, quarter4] = declarations.periods;
+    serve({
+      '/vendor/tax/declarations': {
+        ...declarations,
+        periods: [year, { ...quarter3, underDeclared: true, systemRevenue: 340_000_000 }, quarter4],
+      },
+    });
+    mount('/vendor/tax/filings', '/vendor/tax/filings', <TaxFilingsScreen />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('thấp hơn doanh thu StreetBiz đang ghi nhận');
+    expect(screen.getByRole('alert')).toHaveTextContent('340.000.000 đ');
+  });
+
   it('confirms a filing prefilled with the revenue StreetBiz recorded', async () => {
     serve({ '/vendor/tax/declarations': declarations });
     client.apiPut.mockResolvedValue({});
@@ -581,6 +636,30 @@ describe('TaxEstimateScreen', () => {
     expect(screen.getByText('39.000.000 đ')).toBeInTheDocument();
   });
 
+  it('says income is the only method once revenue passes the group-2 ceiling', async () => {
+    serve({
+      '/vendor/tax/estimate': {
+        ...estimate,
+        revenue: 4_000_000_000,
+        group: 'G3',
+        groupDescription: 'Doanh thu trên 3 tỷ đến 50 tỷ',
+        revenueMethodAllowed: false,
+      },
+    });
+    mount('/vendor/tax/estimate', '/vendor/tax/estimate', <TaxEstimateScreen />);
+
+    expect(await screen.findByRole('note')).toHaveTextContent('bắt buộc tính theo thu nhập');
+    expect(screen.queryByText('Tính theo tỷ lệ trên doanh thu')).not.toBeInTheDocument();
+  });
+
+  it('offers both methods while revenue is within the group-2 ceiling', async () => {
+    serve({ '/vendor/tax/estimate': { ...estimate, revenueMethodAllowed: true } });
+    mount('/vendor/tax/estimate', '/vendor/tax/estimate', <TaxEstimateScreen />);
+
+    expect(await screen.findByText('Tính theo tỷ lệ trên doanh thu')).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('says there is nothing to pay below the threshold', async () => {
     serve({ '/vendor/tax/estimate': { ...estimate, taxable: false, group: 'G1', revenue: 500_000_000 } });
     mount('/vendor/tax/estimate', '/vendor/tax/estimate', <TaxEstimateScreen />);
@@ -612,6 +691,108 @@ describe('TaxEstimateScreen', () => {
   });
 });
 
+describe('TaxFilingGuideScreen', () => {
+  const open = (sheet: TaxFilingSheetDto = filingSheet(), search = '?period=QUARTER-3') => {
+    serve({ '/vendor/tax/declarations': declarations, '/vendor/tax/filing-sheet': sheet });
+    return mount(`/vendor/tax/guide${search}`, '/vendor/tax/guide', <TaxFilingGuideScreen />);
+  };
+
+  it('says StreetBiz files nothing, then gives the form, the recorded figures and a reference tax', async () => {
+    open();
+
+    expect(await screen.findByText('Mẫu 01/CNKD')).toBeInTheDocument();
+    expect(screen.getByText(/không khai, không nộp thuế thay/)).toBeInTheDocument();
+    expect(screen.getByText('Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh')).toBeInTheDocument();
+    expect(screen.getByText('320.000.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('Thuế GTGT tham khảo')).toBeInTheDocument();
+    expect(screen.getByText('9.600.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('Thuế TNCN tham khảo')).toBeInTheDocument();
+    expect(screen.getByText('Đã trừ ngưỡng 1 tỷ')).toBeInTheDocument();
+  });
+
+  it('lists the steps in order and links the official channels', async () => {
+    open();
+
+    const first = await screen.findByText('Mở eTax Mobile và chọn Kê khai.');
+    const second = screen.getByText('Điền doanh thu của kỳ rồi nộp tờ khai.');
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cổng thuế điện tử' })).toHaveAttribute(
+      'href',
+      'https://thuedientu.gdt.gov.vn',
+    );
+    // A channel with no address is described, not linked.
+    expect(screen.getByText('Ứng dụng của Tổng cục Thuế')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'eTax Mobile' })).not.toBeInTheDocument();
+  });
+
+  it('shows only a notice of revenue, with no tax due, for the yearly period', async () => {
+    open(
+      filingSheet({
+        periodType: 'YEAR',
+        periodNo: 0,
+        label: 'Thông báo doanh thu năm 2026',
+        formCode: '01/TKN-CNKD',
+        vatEstimate: null,
+        pitEstimate: null,
+        pitNote: null,
+      }),
+      '?period=YEAR-0',
+    );
+
+    expect(await screen.findByText('Mẫu 01/TKN-CNKD')).toBeInTheDocument();
+    expect(screen.getByText('Không (chỉ thông báo doanh thu)')).toBeInTheDocument();
+    expect(screen.queryByText('Thuế GTGT tham khảo')).not.toBeInTheDocument();
+  });
+
+  it('opens the next period still to file when the link names none', async () => {
+    open(filingSheet({ periodType: 'YEAR', periodNo: 0, label: 'Thông báo doanh thu năm 2026' }), '');
+
+    await screen.findByText('Mẫu 01/CNKD');
+    await waitFor(() =>
+      expect(client.apiGet).toHaveBeenCalledWith(expect.stringContaining('periodType=YEAR')),
+    );
+  });
+
+  it('switches period from the strip of periods', async () => {
+    open();
+    await screen.findByText('Mẫu 01/CNKD');
+
+    await userEvent.click(screen.getByRole('button', { name: /Thông báo doanh thu năm 2026/ }));
+
+    await waitFor(() =>
+      expect(client.apiGet).toHaveBeenCalledWith(expect.stringContaining('periodType=YEAR')),
+    );
+  });
+
+  it('downloads the figures as a draft PDF', async () => {
+    client.apiGetBlob.mockResolvedValue(new Blob(['pdf']));
+    open();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Tải bản nháp số liệu (PDF)' }));
+
+    await waitFor(() =>
+      expect(client.apiGetBlob).toHaveBeenCalledWith(expect.stringContaining('/vendor/tax/filing-sheet/export')),
+    );
+    expect(saveFile).toHaveBeenCalledWith(expect.any(Blob), 'so-lieu-khai-thue-2026-quarter-3.pdf');
+  });
+
+  it('points to where a filing already made is confirmed', async () => {
+    open();
+
+    expect(await screen.findByRole('link', { name: /Xác nhận ở Thông báo & kê khai/ })).toHaveAttribute(
+      'href',
+      '/vendor/tax/filings',
+    );
+  });
+
+  it('shows an error with a retry when the figures cannot be loaded', async () => {
+    client.apiGet.mockRejectedValue(new Error('boom'));
+    mount('/vendor/tax/guide', '/vendor/tax/guide', <TaxFilingGuideScreen />);
+
+    expect(await screen.findByRole('button', { name: /thử lại/i })).toBeInTheDocument();
+  });
+});
+
 describe('TaxSettingsScreen', () => {
   it('keeps the ward blind to revenue until the household opts in, then saves the choice', async () => {
     serve({ '/vendor/tax/profile': profile, '/vendor/tax/overview': overview() });
@@ -633,7 +814,26 @@ describe('TaxSettingsScreen', () => {
         industryCode: 'FOOD_SERVICE',
         eInvoiceRegistered: false,
         shareRevenueWithWard: true,
+        bankAccountsNotified: false,
       }),
+    );
+  });
+
+  it('records that the bank accounts were told to the tax office (mẫu 01/BK-STK)', async () => {
+    serve({ '/vendor/tax/profile': profile, '/vendor/tax/overview': overview() });
+    client.apiPut.mockResolvedValue({});
+    mount('/vendor/tax/settings', '/vendor/tax/settings', <TaxSettingsScreen />);
+
+    const toggle = await screen.findByRole('switch', { name: /Đã thông báo tài khoản ngân hàng/ });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() =>
+      expect(client.apiPut).toHaveBeenCalledWith(
+        '/vendor/tax/profile',
+        expect.objectContaining({ bankAccountsNotified: true }),
+      ),
     );
   });
 

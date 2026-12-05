@@ -61,6 +61,7 @@ export function CollectionReportScreen() {
   const debtors = useWardDebtors();
   const subtitle = `${displayDay(period.from)} – ${displayDay(period.to)}`;
   const [exporting, setExporting] = useState(false);
+  const [exportingRemittance, setExportingRemittance] = useState(false);
 
   const exportXlsx = async () => {
     if (!isLiveApi) {
@@ -75,6 +76,27 @@ export function CollectionReportScreen() {
       showToast(errorMessage(err));
     } finally {
       setExporting(false);
+    }
+  };
+
+  // The remittance statement is monthly (TT 74/2022): the month of the period's end.
+  const exportRemittance = async () => {
+    if (!isLiveApi) {
+      showToast('Bảng kê nộp ngân sách chỉ có khi kết nối máy chủ (đang ở chế độ demo).');
+      return;
+    }
+    const year = Number(period.to.slice(0, 4));
+    const month = Number(period.to.slice(5, 7));
+    setExportingRemittance(true);
+    try {
+      saveFile(
+        await wardReportApi.feeRemittanceXlsx(year, month),
+        `bang-ke-nop-ngan-sach_${year}-${String(month).padStart(2, '0')}.xlsx`,
+      );
+    } catch (err) {
+      showToast(errorMessage(err));
+    } finally {
+      setExportingRemittance(false);
     }
   };
 
@@ -113,6 +135,15 @@ export function CollectionReportScreen() {
             loading={exporting}
             disabled={exporting}
             onPress={() => void exportXlsx()}
+          />
+          <Button
+            label="Bảng kê nộp ngân sách"
+            size="sm"
+            variant="outline"
+            fullWidth={false}
+            loading={exportingRemittance}
+            disabled={exportingRemittance}
+            onPress={() => void exportRemittance()}
           />
         </div>
       </div>

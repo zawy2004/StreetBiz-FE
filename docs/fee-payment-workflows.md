@@ -134,6 +134,17 @@ API, since the demo database keeps no payment dates, and say so instead of showi
 `tests/e2e/finance-live.cjs` is an opt-in browser check of the ward report, debtors and reminder,
 the vendor schedule, a sandbox payment to its receipt and invoice, and the "Tôi đang đến" notice.
 
+## Fines, payee changes and test wallets
+
+- A fine is paid to the State Treasury, never taken as cash by the ward: the ward finance screen offers no "Thu tại chỗ" for a
+  fine, shows the due date and the late days (0,05 % a day), and only an officer with sanction authority sees "Giảm phạt" and
+  "Miễn phạt" (each needs the number of the deciding document). `TreasuryPanel` declares the Treasury account the decisions name
+  and imports the Treasury's statement (.xlsx) to settle receipts.
+- The ward's receiving account changes with four eyes: an officer proposes keys, the Chairman / Vice-Chairman approves or rejects
+  (`PayoutAccountPanel` shows the pending proposal).
+- MoMo and ZaloPay run against the providers' test environments: `ProviderTiles` and `WalletPicker` label them "Thử nghiệm" from
+  `testProviders` of the payment options.
+
 ## Quality checks
 
 ```powershell

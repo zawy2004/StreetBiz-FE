@@ -324,13 +324,13 @@ describe('RecordViolationScreen (live, WARD-12)', { timeout: 20_000 }, () => {
       name: 'Tôi xác nhận vẫn ra quyết định xử phạt ngay dù còn thời hạn giải trình.',
     });
     expect(screen.getByRole('alert')).toHaveTextContent('quyền giải trình');
-    expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, false);
+    expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, false, undefined, 10);
 
     await user.click(box);
     await user.click(screen.getByRole('button', { name: ISSUE }));
 
     await waitFor(() =>
-      expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, true),
+      expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, true, undefined, 10),
     );
     expect(await screen.findByText('patrol home')).toBeInTheDocument();
   });

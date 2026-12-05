@@ -286,6 +286,7 @@ function LiveCheckoutScreen() {
       disabled={place.isPending}
       providers={offered}
       payee={options.data?.payee}
+      testProviders={options.data?.testProviders}
     />
   );
   const pickup = (

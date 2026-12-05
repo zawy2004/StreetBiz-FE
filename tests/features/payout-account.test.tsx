@@ -227,3 +227,97 @@ describe('ward receiving account', () => {
     expect(client.apiGet).toHaveBeenCalledWith('/ward/payout-account');
   });
 });
+
+describe('ward receiving account: a change needs a second person', () => {
+  const signInAsOfficer = () => {
+    useAuthStore.setState({
+      user: {
+        id: '1', fullName: 'Ward', phone: '0983000001', password: '', role_code: 'WARD_AUTHORITY',
+        wardUnitId: 1, account_status: 'ACTIVE',
+      },
+      sessionExpired: false,
+    });
+    vi.spyOn(wardApi, 'me').mockResolvedValue({
+      userId: '1',
+      wardId: 1,
+      name: 'Ward',
+      sanctionAuthorityTitle: null,
+    });
+  };
+  const proposal = (canDecide: boolean): PayoutAccountDto => ({
+    ...active,
+    pendingChange: {
+      requestId: 9,
+      bankName: 'BIDV',
+      accountNumberMasked: '••••••8888',
+      accountName: 'UBND PHUONG HAI CHAU',
+      requestedByName: 'Nguyễn Văn An',
+      requestedAt: '2026-12-01T03:00:00Z',
+      canDecide,
+    },
+  });
+
+  it('shows the proposed account and who proposed it, and keeps using the current one', async () => {
+    signInAsOfficer();
+    client.apiGet.mockResolvedValue(proposal(false));
+    mount('ward');
+
+    const card = await screen.findByRole('region', { name: 'Đề nghị đổi tài khoản nhận phí' });
+    expect(within(card).getByText(/Nguyễn Văn An đề nghị đổi sang tài khoản dưới đây/)).toBeInTheDocument();
+    expect(within(card).getByText('BIDV')).toBeInTheDocument();
+    expect(within(card).getByText('••••••8888')).toBeInTheDocument();
+    expect(within(card).getByText('UBND PHUONG HAI CHAU')).toBeInTheDocument();
+    expect(within(card).getByText(/Tài khoản hiện tại vẫn dùng/)).toBeInTheDocument();
+  });
+
+  it('leaves the decision to the approver: the proposer only waits', async () => {
+    signInAsOfficer();
+    client.apiGet.mockResolvedValue(proposal(false));
+    mount('ward');
+
+    const card = await screen.findByRole('region', { name: 'Đề nghị đổi tài khoản nhận phí' });
+    expect(within(card).getByText(/Người đề nghị không tự duyệt/)).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Duyệt tài khoản này' })).not.toBeInTheDocument();
+  });
+
+  it('lets the Chairman approve it', async () => {
+    signInAsOfficer();
+    client.apiGet.mockResolvedValue(proposal(true));
+    client.apiPost.mockResolvedValue(active);
+    mount('ward');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Duyệt tài khoản này' }));
+
+    await waitFor(() =>
+      expect(client.apiPost).toHaveBeenCalledWith('/ward/payout-account/requests/9/approve'),
+    );
+  });
+
+  it('needs a reason to reject it', async () => {
+    signInAsOfficer();
+    client.apiGet.mockResolvedValue(proposal(true));
+    client.apiPost.mockResolvedValue(active);
+    mount('ward');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Từ chối' }));
+    const reject = screen.getByRole('button', { name: 'Từ chối đề nghị' });
+    expect(reject).toBeDisabled();
+
+    await userEvent.type(screen.getByLabelText(/Lý do từ chối/), 'Chủ tài khoản không phải UBND phường');
+    await userEvent.click(reject);
+
+    await waitFor(() =>
+      expect(client.apiPost).toHaveBeenCalledWith('/ward/payout-account/requests/9/reject', {
+        reason: 'Chủ tài khoản không phải UBND phường',
+      }),
+    );
+  });
+
+  it('is not part of the household account, which changes at once', async () => {
+    client.apiGet.mockResolvedValue(proposal(true));
+    mount('vendor');
+
+    await screen.findByText('PHAM THI LAN');
+    expect(screen.queryByRole('region', { name: 'Đề nghị đổi tài khoản nhận phí' })).not.toBeInTheDocument();
+  });
+});

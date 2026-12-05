@@ -230,6 +230,8 @@ export function RecordViolationScreen({
     undefined,
   );
   const [sanctionNotes, setSanctionNotes] = useState('');
+  // Điều 73 Luật XLVPHC: the decision is carried out within 10 days, or the longer time it gives.
+  const [paymentDays, setPaymentDays] = useState('10');
   // The officer may move the fine inside the legal bracket of the chosen rate (Điều 23 khoản 4
   // Luật XLVPHC) -- the amount is the configured rate unless they do, and then with a reason.
   const [fineOverride, setFineOverride] = useState<number | null>(null);
@@ -468,6 +470,12 @@ export function RecordViolationScreen({
       return;
     }
 
+    const dueDays = Number(paymentDays);
+    if (!Number.isInteger(dueDays) || dueDays < 10 || dueDays > 180) {
+      showToast('Thời hạn nộp phạt từ 10 đến 180 ngày (Điều 73 Luật XLVPHC: tối thiểu 10 ngày).');
+      return;
+    }
+
     const moved =
       fineOverride != null && fineOverride !== chosenSanction?.penaltyAmount ? fineOverride : null;
     if (moved != null) {
@@ -486,17 +494,16 @@ export function RecordViolationScreen({
     setSanctioning(true);
     try {
       if (isLiveApi) {
-        const args = [
+        // The amount override exists only when the officer moved the fine off the configured rate.
+        await complianceApi.sanctionViolation(
           createdViolation.violationId,
           schedId!,
           decisionNumber.trim(),
           sanctionNotes.trim() || undefined,
           acknowledgeEarlySanction,
-        ] as const;
-        // The sixth argument exists only when the officer moved the fine off the configured rate.
-        await (moved != null
-          ? complianceApi.sanctionViolation(...args, { amount: moved, reason: fineReason.trim() })
-          : complianceApi.sanctionViolation(...args));
+          moved != null ? { amount: moved, reason: fineReason.trim() } : undefined,
+          dueDays,
+        );
         setExplanationBlockedMessage(null);
       } else {
         // Mock demo
@@ -1379,6 +1386,15 @@ export function RecordViolationScreen({
                   </p>
 
                   <SignerBlock title={sanctionAuthorityTitle} />
+
+                  <TextField
+                    label="Thời hạn nộp tiền phạt (ngày) *"
+                    value={paymentDays}
+                    onChangeText={(value) => setPaymentDays(value.replace(/[^0-9]/g, ''))}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    helperText="Tối thiểu 10 ngày kể từ ngày nhận quyết định (Điều 73). Nộp chậm bị tính 0,05% mỗi ngày. Tài khoản Kho bạc của phường tự ghi trên quyết định."
+                  />
 
                   <TextField
                     label="Ghi chú thi hành quyết định"
