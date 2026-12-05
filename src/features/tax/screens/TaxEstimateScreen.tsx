@@ -104,9 +104,19 @@ function Result({ estimate, asked }: { estimate: TaxEstimateDto; asked: Basis })
           </p>
         ) : null}
       </Card>
+      {estimate.taxable && estimate.revenueMethodAllowed === false ? (
+        <p
+          role="note"
+          className="rounded-[14px] bg-secondary-bg px-md py-sm text-body-sm text-on-secondary"
+        >
+          Ở mức doanh thu này ({estimate.groupDescription}), thuế TNCN{' '}
+          <strong>bắt buộc tính theo thu nhập</strong> (doanh thu trừ chi phí thực tế), không được chọn cách tính theo tỷ lệ
+          trên doanh thu. Nhập chi phí ước tính ở trên để xem số tham khảo. Cần sổ sách và chứng từ chi phí.
+        </p>
+      ) : null}
       {estimate.taxable ? (
         <div className="grid gap-md md:grid-cols-2">
-          <RevenueMethod estimate={estimate} />
+          {estimate.revenueMethodAllowed === false ? null : <RevenueMethod estimate={estimate} />}
           <ProfitMethod estimate={estimate} />
         </div>
       ) : null}

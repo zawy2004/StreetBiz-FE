@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OVERVIEW_REFRESH_MS } from '@/core/config/refresh';
 
@@ -347,6 +348,12 @@ function AccountDetailDialog({
           ))}
         </ul>
       )}
+      <Link
+        to={`/platform/audit-logs?entityType=UserAccount&entityId=${current.userId}`}
+        className="mt-sm inline-block text-body-sm text-primary underline-offset-2 hover:underline"
+      >
+        Xem toàn bộ nhật ký của tài khoản này
+      </Link>
     </ConfirmDialog>
   );
 }

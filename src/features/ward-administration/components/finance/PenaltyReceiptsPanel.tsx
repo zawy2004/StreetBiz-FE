@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { Button } from '@/components/common';
+import { Button, Icon, formatVnd } from '@/components/common';
 import { ErrorState, showToast } from '@/components/feedback';
 import { SegmentedControl, TextField } from '@/components/forms';
 import { Section } from '@/components/layout';
@@ -137,7 +137,7 @@ export function PenaltyReceiptsPanel() {
   return (
     <Section
       title="Biên lai nộp phạt"
-      description="Hộ nộp tiền phạt vào Kho bạc rồi gửi biên lai. Đối chiếu với Kho bạc trước khi ghi nhận."
+      description="Hộ nộp tiền phạt vào Kho bạc rồi gửi biên lai. Cách chắc nhất: nhập bảng kê của Kho bạc ở khối bên dưới để hệ thống tự đối chiếu số chứng từ."
       action={
         <SegmentedControl
           value={view}
@@ -179,7 +179,21 @@ export function PenaltyReceiptsPanel() {
                       {row.decisionNumber ? <p>QĐ số {row.decisionNumber}</p> : null}
                       {row.slotCode ? <p>Ô {row.slotCode}</p> : null}
                       <p>Nộp ngày {formatDateVn(row.receipt.paidOn)}</p>
+                      {row.dueDate ? <p>Hạn nộp {formatDateVn(row.dueDate)}</p> : null}
+                      {(row.daysLate ?? 0) > 0 ? (
+                        <p className="font-semibold text-error">
+                          Nộp trễ {row.daysLate} ngày: tiền chậm nộp {formatVnd(row.lateAmount ?? 0)} (0,05%/ngày)
+                        </p>
+                      ) : null}
                       {row.receipt.reference ? <p>Số chứng từ: {row.receipt.reference}</p> : null}
+                      {row.receipt.treasuryCheckedAt ? (
+                        <p className="inline-flex items-center gap-1 font-semibold text-tertiary">
+                          <Icon name="shield-check-outline" size={14} color="currentColor" />
+                          Đã khớp bảng kê Kho bạc
+                        </p>
+                      ) : row.receipt.status === 'ACCEPTED' ? (
+                        <p>Chưa đối chiếu bảng kê Kho bạc</p>
+                      ) : null}
                       {row.receipt.note ? <p>Hộ ghi: {row.receipt.note}</p> : null}
                       {row.receipt.reviewNote ? <p>Phường ghi: {row.receipt.reviewNote}</p> : null}
                       {row.reviewedByName ? <p>Xử lý bởi {row.reviewedByName}</p> : null}
