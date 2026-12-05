@@ -288,10 +288,16 @@ describe('RecordViolationScreen step 2 (live)', { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText('Lý do tăng/giảm mức phạt *'), 'Tái phạm');
     await user.click(screen.getByRole('button', { name: 'Ban hành Quyết định (Bước 2)' }));
     expect(await screen.findByText('patrol home')).toBeInTheDocument();
-    expect(api.sanction).toHaveBeenCalledWith(77, 1, '12/QĐ-XPHC', undefined, false, {
-      amount: 3_000_000,
-      reason: 'Tái phạm',
-    });
+    // The seventh argument is the days the decision gives to pay (Điều 73: at least 10).
+    expect(api.sanction).toHaveBeenCalledWith(
+      77,
+      1,
+      '12/QĐ-XPHC',
+      undefined,
+      false,
+      { amount: 3_000_000, reason: 'Tái phạm' },
+      10,
+    );
   });
 
   it('shows a failed decision as a message', async () => {

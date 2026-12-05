@@ -43,12 +43,15 @@ export function ProviderTiles({
   disabled,
   providers,
   payee,
+  testProviders,
 }: {
   value: PaymentProvider | undefined;
   onChange: (provider: PaymentProvider) => void;
   disabled?: boolean;
   providers?: readonly PaymentProvider[];
   payee?: PayeeDto | null;
+  /** Wallets that run against a test environment: labelled so nobody takes them for real money. */
+  testProviders?: readonly PaymentProvider[];
 }) {
   const offered = providers
     ? PROVIDERS.filter((provider) => providers.includes(provider.value))
@@ -90,13 +93,20 @@ export function ProviderTiles({
                 <Icon name={provider.icon} size={24} color="currentColor" weight="duotone" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-sign text-[20px] font-bold leading-6 text-text">
+                <span className="flex flex-wrap items-center gap-xs font-sign text-[20px] font-bold leading-6 text-text">
                   {provider.label}
+                  {testProviders?.includes(provider.value) ? (
+                    <span className="rounded-full bg-[#FFF4DB] px-2 py-0.5 font-body text-[11px] font-bold uppercase tracking-[0.06em] text-[#8A5A00] dark:bg-[#3A2A0A] dark:text-[#FFD27A]">
+                      Thử nghiệm
+                    </span>
+                  ) : null}
                 </span>
                 <span className="mt-0.5 block text-body-sm text-muted">
                   {provider.value === 'PAYOS' && payee
                     ? `Trả thẳng cho ${payee.name}`
-                    : provider.description}
+                    : testProviders?.includes(provider.value)
+                      ? 'Môi trường thử nghiệm, không trừ tiền thật'
+                      : provider.description}
                 </span>
               </span>
               {selected ? (
@@ -117,26 +127,35 @@ export function ProviderTiles({
  * online order can be taken. The tiles stay out; the customer is told what to do instead.
  */
 export function StoreNotOnline({ message }: { message?: string }) {
+  // The server names the reason: a stall that owes a customer a refund past its deadline is
+  // paused for online orders until it pays it back (OrderRefundPolicy on the server).
+  const refundPaused = Boolean(message && message.includes('hoàn tiền'));
   return (
     <section
-      aria-label="Quán chưa nhận thanh toán online"
+      aria-label={refundPaused ? 'Quán tạm ngừng nhận đơn online' : 'Quán chưa nhận thanh toán online'}
       className="flex items-start gap-sm rounded-[18px] border-2 border-dashed border-border bg-sunken/50 p-md"
     >
       <span
         aria-hidden="true"
         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-sunken text-muted"
       >
-        <Icon name="lock-outline" size={24} color="currentColor" />
+        <Icon name={refundPaused ? 'clock-outline' : 'lock-outline'} size={24} color="currentColor" />
       </span>
       <div className="min-w-0">
         <p className="font-sign text-[18px] font-bold leading-6 text-text">
-          Quán chưa nhận thanh toán online
+          {refundPaused ? 'Quán tạm ngừng nhận đơn online' : 'Quán chưa nhận thanh toán online'}
         </p>
-        <p className="mt-0.5 text-body-md text-muted">
-          Quán chưa kết nối tài khoản nhận tiền nên chưa nhận được đơn trả trước. Bạn có thể mua
-          trực tiếp tại quầy.
-        </p>
-        {message ? <p className="mt-xs text-body-sm text-muted">{message}</p> : null}
+        {refundPaused ? (
+          <p className="mt-0.5 text-body-md text-muted">{message}</p>
+        ) : (
+          <>
+            <p className="mt-0.5 text-body-md text-muted">
+              Quán chưa kết nối tài khoản nhận tiền nên chưa nhận được đơn trả trước. Bạn có thể
+              mua trực tiếp tại quầy.
+            </p>
+            {message ? <p className="mt-xs text-body-sm text-muted">{message}</p> : null}
+          </>
+        )}
       </div>
     </section>
   );

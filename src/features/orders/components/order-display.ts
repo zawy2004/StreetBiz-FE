@@ -139,6 +139,6 @@ export function refundPresentation(status: string) {
   return {
     label: 'Đang hoàn tiền',
     tone: 'pending' as const,
-    message: 'Yêu cầu hoàn tiền đang chờ cổng thanh toán xử lý.',
+    message: 'Tiền sẽ được hoàn về tài khoản bạn đã thanh toán. Bạn sẽ nhận thông báo khi đã chuyển.',
   };
 }

@@ -19,6 +19,7 @@ import {
   layoutOnAxis,
   nearestBay,
   planRow,
+  shareOut,
 } from '@/features/ward-administration/components/ops/grid/street-plan-model';
 import {
   DesignerDnd,
@@ -26,6 +27,9 @@ import {
   StreetDesigner,
 } from '@/features/ward-administration/components/ops/grid/StreetDesigner';
 import { SlotPlanView } from '@/features/ward-administration/components/ops/grid/SlotPlanView';
+import { PlacePicker } from '@/features/ward-administration/components/ops/grid/PlacePicker';
+import { snapToSegment } from '@/features/ward-administration/components/ops/grid/placement';
+import { SegmentCard } from '@/features/ward-administration/components/ops/grid/SegmentCard';
 
 vi.mock('@/core/config/env', () => ({
   env: { apiBaseUrl: 'https://api.example.test/api', useMockApi: false, appEnv: 'test' },
@@ -86,6 +90,25 @@ const feature = (id: number, latitude: number, longitude: number) =>
     clearanceMeters: null,
     versionToken: `f${id}`,
   }) as WardStreetFeature;
+
+describe('slot plan: sharing items out between stretches', () => {
+  it('puts each item on the nearest stretch within 30 m, and counts the rest', () => {
+    const east = axisFrame(EAST);
+    const north = axisFrame({ ...EAST, startLatitude: 16.0718, endLatitude: 16.0718 });
+    const near = slot(1, ...pt(east.toPoint(50, 6)));
+    const pastTheEnd = slot(2, ...pt(east.toPoint(120, 6))); // 20 m past EAST's end
+    const up = slot(3, ...pt(north.toPoint(10, -6)));
+    const far = slot(4, 16.075, 108.2205);
+    const tree = feature(9, ...pt(north.toPoint(40, 5)));
+
+    const share = shareOut([east, north], [near, pastTheEnd, up, far], [tree]);
+
+    expect(share.slots[0]!.map((s) => s.slotId)).toEqual([1, 2]);
+    expect(share.slots[1]!.map((s) => s.slotId)).toEqual([3]);
+    expect(share.features[1]!.map((f) => f.featureId)).toEqual([9]);
+    expect(share.offStreet).toBe(1);
+  });
+});
 
 describe('slot plan: street axis math', () => {
   it('turns along/across metres into a coordinate and back', () => {
@@ -259,7 +282,7 @@ describe('slot plan: layout read from coordinates', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Ô S-3/ }));
     expect(onSelectSlot).toHaveBeenCalledWith(slots[2]);
-    expect(screen.getByText(/1 mục nằm xa trục tuyến/)).toBeInTheDocument();
+    expect(screen.getByText(/1 mục nằm xa mọi đoạn đường/)).toBeInTheDocument();
   });
 
   it('offers a delete × on the selected slot only', () => {
@@ -296,12 +319,28 @@ describe('slot plan view', () => {
     priceDisplayUnit: 'DAY',
     pricePerMonth: null,
     versionToken: 'z1',
-    streetAxis: null,
+    streetSegments: [],
   } as unknown as WardZone;
   const frame = axisFrame(EAST);
+  // The zone with one stretch, EAST, and its positions per side.
+  const onStretch = (a: number | null = null, b: number | null = null) =>
+    ({
+      ...zone,
+      streetSegments: [{ segmentId: 1, axis: EAST, plannedSlotsA: a, plannedSlotsB: b }],
+    }) as WardZone;
+  // A zone that had no stretch comes back from the server with the one just added.
+  const withNewStretch = (axis: typeof EAST) =>
+    ({
+      ...zone,
+      versionToken: 'z2',
+      streetSegments: [{ segmentId: 7, axis, plannedSlotsA: null, plannedSlotsB: null }],
+    }) as WardZone;
   let savePlanned: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
-    savePlanned = vi.spyOn(wardConfigApi, 'setPlannedSlots').mockResolvedValue(zone);
+    savePlanned = vi.spyOn(wardConfigApi, 'updateStreetSegment').mockResolvedValue(zone);
+    vi.spyOn(wardConfigApi, 'addStreetSegment').mockImplementation(async (_zoneId, axis) =>
+      withNewStretch(axis),
+    );
   });
 
   const renderView = (z: WardZone, slots: WardSlot[]) =>
@@ -312,11 +351,11 @@ describe('slot plan view', () => {
     );
 
   it('draws a zone without a saved axis from its slots, and saves that axis', async () => {
-    const save = vi.spyOn(wardConfigApi, 'setStreetAxis').mockResolvedValue(zone);
+    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(zone);
     renderView(zone, [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(60, 5)))]);
 
     expect(screen.getByLabelText('Sơ đồ vẽ ô tuyến Bạch Đằng')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu trục này' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn này' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0]![0]).toBe(1);
     expect(save.mock.calls[0]![2]).toBe('z1');
@@ -324,8 +363,8 @@ describe('slot plan view', () => {
 
   it('asks for the two ends of the street when there is nothing to read it from', () => {
     renderView(zone, []);
-    expect(screen.getByText(/Khu này chưa có trục tuyến/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lưu trục' })).toBeDisabled();
+    expect(screen.getByText(/Khu này chưa có đoạn đường nào/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeDisabled();
   });
 
   it('saves a slot at once from a "+" cell when its spot is clear', async () => {
@@ -337,7 +376,7 @@ describe('slot plan view', () => {
     const create = vi
       .spyOn(wardConfigApi, 'createSlot')
       .mockResolvedValue({ slot: created, check: { boundaryVerified: true, issues: [] } });
-    renderView({ ...zone, streetAxis: EAST } as WardZone, []);
+    renderView(onStretch(), []);
     fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
 
@@ -364,7 +403,7 @@ describe('slot plan view', () => {
       ],
     });
     const create = vi.spyOn(wardConfigApi, 'createSlot');
-    renderView({ ...zone, streetAxis: EAST } as WardZone, []);
+    renderView(onStretch(), []);
     fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy A/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: '3 × 3 m' }));
 
@@ -374,9 +413,9 @@ describe('slot plan view', () => {
 
   it('pins the axis read from the slots before the first change, so no slot changes side', async () => {
     const order: string[] = [];
-    vi.spyOn(wardConfigApi, 'setStreetAxis').mockImplementation(async () => {
+    vi.spyOn(wardConfigApi, 'addStreetSegment').mockImplementation(async (_zoneId, axis) => {
       order.push('axis');
-      return zone;
+      return withNewStretch(axis);
     });
     vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
       boundaryVerified: true,
@@ -408,15 +447,19 @@ describe('slot plan view', () => {
       return { slot: slot(50, 16.07, 108.2201), check: { boundaryVerified: true, issues: [] } };
     });
     // Nothing planned: row A shows its 2 slots and one free position, row B one free position.
-    renderView(
-      { ...zone, streetAxis: EAST, plannedSlotsA: null, plannedSlotsB: null } as WardZone,
-      [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(60, 5)))],
-    );
+    renderView(onStretch(), [
+      slot(1, ...pt(frame.toPoint(10, 5))),
+      slot(2, ...pt(frame.toPoint(60, 5))),
+    ]);
     fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy A/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
 
     await waitFor(() => expect(order).toEqual(['planned', 'slot']));
-    expect(savePlanned).toHaveBeenCalledWith(1, 3, 1, 'z1');
+    expect(savePlanned).toHaveBeenCalledWith(
+      1,
+      { segmentId: 1, axis: EAST, plannedSlotsA: 3, plannedSlotsB: 1 },
+      'z1',
+    );
   });
 
   it('leaves planned positions alone once they are set', async () => {
@@ -428,9 +471,7 @@ describe('slot plan view', () => {
       slot: slot(50, 16.07, 108.2201),
       check: { boundaryVerified: true, issues: [] },
     });
-    renderView({ ...zone, streetAxis: EAST, plannedSlotsA: 4, plannedSlotsB: 2 } as WardZone, [
-      slot(1, ...pt(frame.toPoint(10, 5))),
-    ]);
+    renderView(onStretch(4, 2), [slot(1, ...pt(frame.toPoint(10, 5)))]);
     fireEvent.click(screen.getAllByRole('button', { name: /^Thêm vào dãy A/ })[0]!);
     fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
 
@@ -438,11 +479,103 @@ describe('slot plan view', () => {
     expect(savePlanned).not.toHaveBeenCalled();
   });
 
+  it('opens on the slot just added on the map, selected and scrolled into view', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const far = slot(7, ...pt(frame.toPoint(90, 5)));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[onStretch()]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, 5))), far]}
+          features={[]}
+          initialSlotId={7}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: /^Ô S-7/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ inline: 'center' }));
+  });
+
+  // A second stretch about 200 m north of EAST.
+  const NORTH = { ...EAST, startLatitude: 16.0718, endLatitude: 16.0718 };
+  const twoStretches = {
+    ...zone,
+    streetSegments: [
+      { segmentId: 1, axis: EAST, plannedSlotsA: null, plannedSlotsB: null },
+      { segmentId: 2, axis: NORTH, plannedSlotsA: null, plannedSlotsB: null },
+    ],
+  } as WardZone;
+
+  it('shows one plan per stretch, each with the items nearest to it', () => {
+    const south = slot(1, ...pt(frame.toPoint(20, 5)));
+    const north = slot(2, ...pt(axisFrame(NORTH).toPoint(30, 5)));
+    const nowhere = slot(3, 16.08, 108.22);
+    renderView(twoStretches, [south, north, nowhere]);
+
+    expect(screen.getByRole('tab', { name: 'Đoạn 1 · 1 ô' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /^Ô S-1/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Ô S-2/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/1 mục nằm xa mọi đoạn đường/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Đoạn 2 · 1 ô' }));
+    expect(screen.getByRole('button', { name: /^Ô S-2/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Ô S-1/ })).not.toBeInTheDocument();
+  });
+
+  it('opens on the stretch holding the slot just added on the map', () => {
+    const north = slot(2, ...pt(axisFrame(NORTH).toPoint(30, 5)));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[twoStretches]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(20, 5))), north]}
+          features={[]}
+          initialSlotId={2}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('tab', { name: 'Đoạn 2 · 1 ô' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /^Ô S-2/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('starts a new stretch from "Thêm đoạn", drawn with two taps on the map', () => {
+    renderView(twoStretches, []);
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
+
+    expect(screen.getByRole('tab', { name: 'Đoạn 3 (đang vẽ)' })).toBeInTheDocument();
+    expect(screen.getByText(/Chạm đầu và cuối đoạn mới/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeDisabled();
+  });
+
+  it('deletes the stretch shown after confirming, keeping its items', async () => {
+    const remove = vi.spyOn(wardConfigApi, 'deleteStreetSegment').mockResolvedValue(zone);
+    const removeSlot = vi.spyOn(wardConfigApi, 'deleteSlot');
+    renderView(twoStretches, [slot(1, ...pt(frame.toPoint(20, 5)))]);
+    fireEvent.click(screen.getByRole('tab', { name: /^Đoạn 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá đoạn' }));
+    expect(await screen.findByText('Xoá đoạn 2 của Bạch Đằng?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá' }));
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(1, 2, 'z1'));
+    expect(removeSlot).not.toHaveBeenCalled();
+  });
+
   it('deletes the selected slot after confirming', async () => {
     const s = { ...slot(1, ...pt(frame.toPoint(10, 5))), canHardDelete: true } as WardSlot;
     const remove = vi.spyOn(wardConfigApi, 'deleteSlot').mockResolvedValue(undefined);
     vi.spyOn(wardConfigApi, 'slotHistory').mockResolvedValue([]);
-    renderView({ ...zone, streetAxis: EAST } as WardZone, [s]);
+    renderView(onStretch(), [s]);
     fireEvent.click(screen.getByRole('button', { name: /^Ô S-1/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Xoá ô S-1' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Xoá' }));
@@ -459,7 +592,7 @@ describe('slot plan view', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SlotPlanView
-          zones={[{ ...zone, streetAxis: EAST } as WardZone]}
+          zones={[onStretch()]}
           zoneId={1}
           slots={[free, rented]}
           features={[tree]}
@@ -481,3 +614,158 @@ describe('slot plan view', () => {
 function pt(p: { latitude: number; longitude: number }): [number, number] {
   return [p.latitude, p.longitude];
 }
+
+describe('empty spot on the map', () => {
+  const zone = {
+    zoneId: 1,
+    zoneName: 'Bạch Đằng',
+    pricePerDay: 30000,
+    availableFrom: '05:00:00',
+    availableTo: '22:00:00',
+    isOvernight: false,
+    priceDisplayUnit: 'DAY',
+    pricePerMonth: null,
+    versionToken: 'z1',
+  } as unknown as WardZone;
+  const point = { latitude: 16.07, longitude: 108.2245 };
+  const renderPicker = (over: Partial<Parameters<typeof PlacePicker>[0]> = {}) => {
+    const props = {
+      point,
+      zones: [zone],
+      defaultZoneId: 1,
+      onPlaced: vi.fn(),
+      onDetails: vi.fn(),
+      onCancel: vi.fn(),
+      ...over,
+    };
+    render(<PlacePicker {...props} />);
+    return props;
+  };
+  const clear = { boundaryVerified: true, issues: [] };
+
+  it('saves a slot of the picked size at once when its spot is clear', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue(clear);
+    const created = slot(50, point.latitude, point.longitude);
+    const create = vi
+      .spyOn(wardConfigApi, 'createSlot')
+      .mockResolvedValue({ slot: created, check: clear });
+    const props = renderPicker();
+
+    expect(screen.getByRole('heading', { name: 'Ô trống' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '3 × 2 m' }));
+
+    await waitFor(() => expect(props.onPlaced).toHaveBeenCalledWith(created));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        zoneId: 1,
+        ...point,
+        widthMeters: 2,
+        lengthMeters: 3,
+        slotCode: null,
+      }),
+    );
+    expect(props.onDetails).not.toHaveBeenCalled();
+  });
+
+  it('opens the full form, with the picked size, when the spot has a warning', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [
+        {
+          severity: 'WARN',
+          code: 'slot_overlap',
+          message: 'Có thể chồng lấn',
+          featureId: null,
+          slotId: 5,
+          distanceMeters: 0.5,
+        },
+      ],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot');
+    const props = renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: '3 × 3 m' }));
+
+    await waitFor(() =>
+      expect(props.onDetails).toHaveBeenCalledWith(1, { widthMeters: 3, lengthMeters: 3 }),
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('saves a street feature at once', async () => {
+    const add = vi.spyOn(wardConfigApi, 'createFeature').mockResolvedValue({
+      feature: feature(9, point.latitude, point.longitude),
+      affectedSlots: [],
+    });
+    const props = renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: 'Cây xanh' }));
+
+    await waitFor(() => expect(props.onPlaced).toHaveBeenCalledWith(null));
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ zoneId: 1, featureType: 'TREE', label: 'Cây xanh', ...point }),
+    );
+  });
+
+  it('opens the full form for another size, or drops the empty spot', () => {
+    const props = renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: 'Ô sạp cỡ khác…' }));
+    expect(props.onDetails).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ ô trống' }));
+    expect(props.onCancel).toHaveBeenCalled();
+  });
+});
+
+describe('a spot on a picked stretch of sidewalk', () => {
+  const a = { latitude: 16.07, longitude: 108.224 };
+  const b = { latitude: 16.0705, longitude: 108.224 };
+
+  it('lands on the stretch, level with the tap', () => {
+    const p = snapToSegment({ latitude: 16.0702, longitude: 108.2242 }, a, b);
+    expect(p).toEqual({ latitude: 16.0702, longitude: 108.224 });
+  });
+
+  it('stops at the ends of the stretch', () => {
+    expect(snapToSegment({ latitude: 16.06, longitude: 108.23 }, a, b)).toEqual(a);
+    expect(snapToSegment({ latitude: 16.08, longitude: 108.2 }, a, b)).toEqual(b);
+  });
+});
+
+describe('what to do on a picked stretch', () => {
+  it('offers spreading slots, placing them one by one, or a new zone for it', () => {
+    const onChoose = vi.fn();
+    const onNewZone = vi.fn();
+    render(
+      <SegmentCard
+        meters={52.4}
+        action={null}
+        onChoose={onChoose}
+        onReset={vi.fn()}
+        onNewZone={onNewZone}
+      />,
+    );
+    expect(screen.getByText('Dài khoảng 52 m')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Rải hàng loạt/ }));
+    expect(onChoose).toHaveBeenCalledWith('batch');
+    fireEvent.click(screen.getByRole('button', { name: /^Đặt từng ô/ }));
+    expect(onChoose).toHaveBeenCalledWith('single');
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
+    expect(onNewZone).toHaveBeenCalled();
+  });
+
+  it('folds to one line once a way is chosen, with the other way one press away', () => {
+    const onChoose = vi.fn();
+    const onReset = vi.fn();
+    render(
+      <SegmentCard
+        meters={52.4}
+        action="single"
+        onChoose={onChoose}
+        onReset={onReset}
+        onNewZone={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi sang rải hàng loạt' }));
+    expect(onChoose).toHaveBeenCalledWith('batch');
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn đoạn khác' }));
+    expect(onReset).toHaveBeenCalled();
+  });
+});

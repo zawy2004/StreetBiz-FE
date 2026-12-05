@@ -393,6 +393,14 @@ describe('WARD-01 slot grid', () => {
     expect(await screen.findByText(/Chưa cấu hình ranh giới phường chính thức/)).toBeInTheDocument();
   });
 
+  // The stretch from map-click to map-click-far, worked one slot at a time, a tap on map-click.
+  async function placeOnStretch() {
+    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Đặt từng ô/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
+  }
+
   it('blocks a slot the server says sits on a no-business feature', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
     vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
@@ -403,7 +411,8 @@ describe('WARD-01 slot grid', () => {
     vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue(blocked);
     mount(<SlotGridEditorScreen />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    await placeOnStretch();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ô sạp cỡ khác…' }));
     expect(await screen.findByText(/Ô đè lên Trạm biến áp/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thêm ô' })).toBeDisabled();
   });
@@ -425,7 +434,8 @@ describe('WARD-01 slot grid', () => {
     });
     mount(<SlotGridEditorScreen />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    await placeOnStretch();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ô sạp cỡ khác…' }));
     await screen.findByText(/Có thể chồng lấn ô A-01/);
     const add = screen.getByRole('button', { name: 'Thêm ô' });
     expect(add).toBeDisabled();
@@ -447,36 +457,41 @@ describe('WARD-01 slot grid', () => {
     ...over,
   });
 
-  async function openBatch() {
+  async function mountGrid() {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
     vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
     mount(<SlotGridEditorScreen />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Rải hàng loạt' }));
+    await screen.findByRole('button', { name: 'map-click' });
+  }
+  // The stretch first (two taps), then "Rải hàng loạt" on it.
+  async function openBatch(end: 'map-click-far' | 'map-click-near' = 'map-click-far') {
+    await mountGrid();
+    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
+    fireEvent.click(screen.getByRole('button', { name: end }));
+    fireEvent.click(screen.getByRole('button', { name: /^Rải hàng loạt/ }));
   }
 
   it('counts one physical tap once even though the map library fires onClick twice', async () => {
-    await openBatch();
+    await mountGrid();
     fireEvent.click(screen.getByRole('button', { name: 'map-click-double' }));
-    expect(screen.getByText(/Đã chọn 1\/2 điểm/)).toBeInTheDocument();
+    expect(screen.getByText(/Đã có điểm đầu/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
-    // Two distinct pins: the start survived the duplicate call, so a real segment is measured.
+    // Two distinct pins: the start survived the duplicate call, so a real stretch is measured.
+    expect(screen.getByText(/Dài khoảng 33 m/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Rải hàng loạt/ }));
     expect(screen.getByText(/Đoạn dài khoảng/)).toBeInTheDocument();
   });
 
   it('shows the segment length and how many slots it fits before any server call', async () => {
-    await openBatch();
     const preview = vi.spyOn(wardConfigApi, 'previewBatch');
-    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
-    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
+    await openBatch();
     // 33.4 m, 2 m slots, 1 m gap: floor((33.4 - 2) / 3) + 1 = 11, same formula as SlotLine.Positions.
     expect(screen.getByText(/rải được khoảng 11 ô/)).toBeInTheDocument();
     expect(preview).not.toHaveBeenCalled();
   });
 
   it('blocks the preview when the segment is shorter than one slot', async () => {
-    await openBatch();
-    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
-    fireEvent.click(screen.getByRole('button', { name: 'map-click-near' }));
+    await openBatch('map-click-near');
     expect(screen.getByText(/ngắn hơn chiều dài một ô/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xem trước' })).toBeDisabled();
   });

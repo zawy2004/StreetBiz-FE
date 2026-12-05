@@ -239,6 +239,13 @@ export function SlotApplyForm({ slot }: Props) {
                 >
                   {quoteLineLabel(line, quote.data.termDays)}
                   {line.kind === 'FEE' && quote.data.isReferenceOnly ? ' (tham khảo)' : ''}
+                  {line.kind === 'RENT' || line.kind === 'FEE' || line.kind === 'DEPOSIT' ? (
+                    <span className="block text-body-xs font-normal text-muted">
+                      {line.legalBasis?.trim()
+                        ? `Căn cứ: ${line.legalBasis}`
+                        : 'Chưa ghi căn cứ: hỏi phường nếu cần'}
+                    </span>
+                  ) : null}
                 </span>
                 <Money
                   amountVnd={line.amount}

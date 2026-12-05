@@ -64,6 +64,8 @@ export type FeeComponent = {
   componentName: string;
   calcBasis: FeeCalcBasis;
   unitAmount: number;
+  /** The document that allows charging this line; null until the ward gives it. */
+  legalBasis?: string | null;
 };
 
 export type StreetFeatureType =
@@ -107,6 +109,8 @@ export type SidewalkZone = {
   /** Rent of one month of a STANDARD zone. */
   monthlyPrice: number;
   quarterDiscountPercent: number | null;
+  /** The HĐND resolution behind the zone's fee rate; null until the ward gives it. */
+  feeLegalBasis?: string | null;
 };
 
 export type FeeQuoteLine = {
@@ -118,6 +122,8 @@ export type FeeQuoteLine = {
   unitAmount: number;
   quantity: number;
   amount: number;
+  /** The document that allows charging this line (rent: the zone's fee resolution); null until the ward gives it. */
+  legalBasis?: string | null;
 };
 
 export type FeeQuote = {
@@ -258,7 +264,9 @@ type SlotSearchFilters = {
 export type SearchSlotsParams =
   | ({ lat: number; lng: number; radiusMeters: number } & SlotSearchFilters)
   | ({ minLat: number; maxLat: number; minLng: number; maxLng: number } & SlotSearchFilters)
-  | ({ zoneId: number } & SlotSearchFilters);
+  | ({ zoneId: number } & SlotSearchFilters)
+  /** Every slot of a ward: a vendor's list of the ward's streets. */
+  | ({ wardUnitId: number } & SlotSearchFilters);
 
 export class SideApiError extends Error {
   constructor(

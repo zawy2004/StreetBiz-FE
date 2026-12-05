@@ -15,6 +15,11 @@ type NativeProps = {
   error?: string;
   helperText?: string;
   min?: string;
+  /**
+   * Latest day allowed: the picker greys out later days and a later typed day is not taken.
+   * (No such block for `min`: typing a year goes through 0002, 0020... on its way.)
+   */
+  max?: string;
   disabled?: boolean;
 };
 
@@ -25,6 +30,7 @@ export function DateInput({
   error,
   helperText,
   min,
+  max,
   disabled,
 }: NativeProps) {
   const id = useId();
@@ -36,8 +42,12 @@ export function DateInput({
         className={inputClass(error)}
         value={value}
         min={min}
+        max={max}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          if (max && e.target.value && e.target.value > max) return;
+          onChange(e.target.value);
+        }}
       />
     </Field>
   );
@@ -67,9 +77,12 @@ export function PercentInput({
   error,
   helperText,
   disabled,
-}: Omit<NativeProps, 'value' | 'onChange' | 'min'> & {
+  max,
+}: Omit<NativeProps, 'value' | 'onChange' | 'min' | 'max'> & {
   value: number | null;
   onChange: (value: number | null) => void;
+  /** Highest percentage: a keystroke that would go past it is not taken. */
+  max?: number;
 }) {
   const id = useId();
   return (
@@ -83,6 +96,7 @@ export function PercentInput({
           disabled={disabled}
           onChange={(e) => {
             const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+            if (max != null && Number(digits) > max) return;
             onChange(digits && Number(digits) > 0 ? Number(digits) : null);
           }}
         />
@@ -102,9 +116,12 @@ export function MoneyInput({
   error,
   helperText,
   disabled,
-}: Omit<NativeProps, 'value' | 'onChange' | 'min'> & {
+  max,
+}: Omit<NativeProps, 'value' | 'onChange' | 'min' | 'max'> & {
   value: number | null;
   onChange: (value: number | null) => void;
+  /** Highest amount: a keystroke that would go past it is not taken. */
+  max?: number;
 }) {
   const id = useId();
   return (
@@ -118,6 +135,7 @@ export function MoneyInput({
           disabled={disabled}
           onChange={(e) => {
             const digits = e.target.value.replace(/\D/g, '');
+            if (max != null && Number(digits) > max) return;
             onChange(digits ? Number(digits) : null);
           }}
         />

@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import type { GridMode } from './placement';
 
 /** Pin with a plus: drop one slot. */
-function PinPlusGlyph() {
+export function PinPlusGlyph() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
       <path
@@ -23,7 +23,7 @@ function PinPlusGlyph() {
 }
 
 /** Three slots in a row along a kerb: lay a run of slots. */
-function StripGlyph() {
+export function StripGlyph() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
       <rect x="1.8" y="6" width="5.6" height="9" rx="1.2" stroke="currentColor" strokeWidth="1.8" />
@@ -59,8 +59,7 @@ function TriangleGlyph() {
 }
 
 const MODES: { value: GridMode; label: string; glyph: () => ReactElement }[] = [
-  { value: 'slot', label: 'Đặt ô', glyph: PinPlusGlyph },
-  { value: 'batch', label: 'Rải hàng loạt', glyph: StripGlyph },
+  { value: 'segment', label: 'Đặt ô theo đoạn', glyph: StripGlyph },
   { value: 'feature', label: 'Chướng ngại vật', glyph: TriangleGlyph },
 ];
 
@@ -84,7 +83,7 @@ export function ModePalette({
   return (
     <div
       role="tablist"
-      className="grid grid-cols-3 gap-1 rounded-[16px] bg-card p-1 shadow-card ring-1 ring-border"
+      className="grid grid-cols-2 gap-1 rounded-[16px] bg-card p-1 shadow-card ring-1 ring-border"
     >
       {MODES.map(({ value: mode, label, glyph: Glyph }) => {
         const active = mode === value;

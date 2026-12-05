@@ -128,8 +128,8 @@ export function IdleInspector() {
           Chưa chọn ô nào
         </p>
         <p className="text-body-sm text-muted">
-          Chạm chỗ trống trên bản đồ để thêm ô mới, hoặc chạm một ô (trên bản đồ hay trong danh sách
-          bên dưới) để sửa.
+          Chạm hai đầu một đoạn vỉa hè để đặt ô trên đoạn đó, hoặc chạm một ô (trên bản đồ hay trong
+          danh sách bên dưới) để sửa.
         </p>
       </div>
     </div>

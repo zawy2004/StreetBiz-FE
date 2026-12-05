@@ -321,7 +321,140 @@ export const platformApi = {
       method: 'POST',
       body: JSON.stringify({ note: note || null, expectedStatus: 'SUSPENDED' }),
     }),
+  officers: (params: OfficerListParams = {}) =>
+    platformRequest<PlatformPage<PlatformOfficer>>(`/platform/officers${query(params)}`),
+  /** The temporary password is in this answer only: show it once, never store it. */
+  createOfficer: (request: CreateOfficerRequest) =>
+    platformRequest<OfficerCredential>('/platform/officers', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    }),
+  suspendOfficer: (userId: number, reason: string) =>
+    platformRequest<PlatformOfficer>(`/platform/officers/${userId}/suspend`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, expectedStatus: 'ACTIVE' }),
+    }),
+  reactivateOfficer: (userId: number, note?: string) =>
+    platformRequest<PlatformOfficer>(`/platform/officers/${userId}/reactivate`, {
+      method: 'POST',
+      body: JSON.stringify({ note: note || null, expectedStatus: 'SUSPENDED' }),
+    }),
+  /** `null` withdraws the authority to sign sanction decisions. */
+  setSanctionAuthority: (userId: number, title: string | null) =>
+    platformRequest<PlatformOfficer>(`/platform/officers/${userId}/sanction-authority`, {
+      method: 'PUT',
+      body: JSON.stringify({ title }),
+    }),
+  resetOfficerPassword: (userId: number) =>
+    platformRequest<OfficerCredential>(`/platform/officers/${userId}/reset-password`, {
+      method: 'POST',
+    }),
+  auditLogs: (params: AuditLogParams = {}) =>
+    platformRequest<PlatformPage<AuditLogEntry>>(`/platform/audit-logs${query(params)}`),
+  auditLogFacets: (includeSignIns = false) =>
+    platformRequest<AuditLogFacets>(
+      `/platform/audit-logs/facets${query({ includeSignIns: includeSignIns ? 'true' : undefined })}`,
+    ),
+  refunds: (params: RefundListParams = {}) =>
+    platformRequest<PlatformPage<PlatformRefund>>(`/platform/refunds${query(params)}`),
+  markRefunded: (refundId: number, reference: string) =>
+    platformRequest<PlatformRefund>(`/platform/refunds/${refundId}/mark-refunded`, {
+      method: 'POST',
+      body: JSON.stringify({ reference, expectedStatus: 'PENDING' }),
+    }),
 };
+
+export type PlatformOfficer = {
+  userId: number;
+  fullName: string | null;
+  /** In full: the officer's work sign-in, provisioned by the administrator. */
+  phoneNumber: string;
+  wardUnitId: number | null;
+  wardName: string | null;
+  accountStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  sanctionAuthorityTitle: string | null;
+  createdAt: string;
+  lastLoginAt: string | null;
+  activeSessions: number;
+};
+
+export type OfficerCredential = { officer: PlatformOfficer; temporaryPassword: string };
+
+export type CreateOfficerRequest = {
+  phoneNumber: string;
+  fullName: string;
+  wardUnitId: number;
+  sanctionAuthorityTitle: string | null;
+};
+
+export type OfficerListParams = {
+  wardUnitId?: number;
+  status?: 'ACTIVE' | 'SUSPENDED';
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type RefundStatus = 'PENDING' | 'SUCCESS' | 'FAILED';
+
+export type PlatformRefund = {
+  refundId: number;
+  orderId: number;
+  orderCode: string;
+  customerName: string | null;
+  storefrontName: string;
+  amount: number;
+  refundReason: 'ORDER_REJECTED' | 'ORDER_CANCELLED' | 'COMPLAINT_RESOLVED';
+  complaintId: number | null;
+  provider: string;
+  status: RefundStatus;
+  reference: string | null;
+  requestedAt: string;
+  completedAt: string | null;
+  /** payOS: paid into the household's own account, so the household refunds it and the admin only follows. */
+  refundedByHousehold: boolean;
+  /** payOS, still owed: the household's deadline (a customer's "not received" restarts it). */
+  dueAt: string | null;
+  overdue: boolean;
+  customerConfirmedAt: string | null;
+  disputedAt: string | null;
+  disputeNote: string | null;
+};
+
+export type AuditLogEntry = {
+  auditId: number;
+  createdAt: string;
+  actorUserId: number;
+  actorName: string | null;
+  actorMaskedPhone: string;
+  actorRole: 'CUSTOMER' | 'VENDOR' | 'WARD_AUTHORITY' | 'PLATFORM_ADMIN';
+  actorWardName: string | null;
+  action: string;
+  entityType: string;
+  entityId: number;
+  /** The JSON the module wrote, trimmed by the server when very long. */
+  details: string | null;
+};
+
+export type AuditFacet = { value: string; count: number };
+export type AuditLogFacets = { actions: AuditFacet[]; entityTypes: AuditFacet[] };
+
+export type AuditLogParams = {
+  actorUserId?: number;
+  actorRole?: AuditLogEntry['actorRole'];
+  actor?: string;
+  action?: string;
+  entityType?: string;
+  entityId?: number;
+  /** yyyy-mm-dd, Vietnam days. */
+  from?: string;
+  to?: string;
+  includeSignIns?: 'true';
+  page?: number;
+  pageSize?: number;
+};
+
+export type RefundListParams = { status?: RefundStatus; page?: number; pageSize?: number };
 
 export type PlatformAccount = {
   userId: number;

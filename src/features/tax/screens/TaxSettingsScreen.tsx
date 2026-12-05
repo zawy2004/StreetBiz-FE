@@ -17,6 +17,7 @@ function ProfileForm({ profile, rates }: { profile: TaxProfileDto; rates: TaxInd
   const [industry, setIndustry] = useState(profile.industryCode);
   const [eInvoice, setEInvoice] = useState(profile.eInvoiceRegistered);
   const [share, setShare] = useState(profile.shareRevenueWithWard);
+  const [bankNotified, setBankNotified] = useState(Boolean(profile.bankAccountsNotifiedAt));
 
   const codeError = validTaxCode(taxCode)
     ? undefined
@@ -25,7 +26,8 @@ function ProfileForm({ profile, rates }: { profile: TaxProfileDto; rates: TaxInd
     taxCode.trim() !== (profile.taxCode ?? '') ||
     industry !== profile.industryCode ||
     eInvoice !== profile.eInvoiceRegistered ||
-    share !== profile.shareRevenueWithWard;
+    share !== profile.shareRevenueWithWard ||
+    bankNotified !== Boolean(profile.bankAccountsNotifiedAt);
 
   const options = rates.map((rate) => ({
     value: rate.code,
@@ -40,6 +42,7 @@ function ProfileForm({ profile, rates }: { profile: TaxProfileDto; rates: TaxInd
         industryCode: industry,
         eInvoiceRegistered: eInvoice,
         shareRevenueWithWard: share,
+        bankAccountsNotified: bankNotified,
       },
       {
         onSuccess: () => showToast('Đã lưu thông tin thuế'),
@@ -67,6 +70,12 @@ function ProfileForm({ profile, rates }: { profile: TaxProfileDto; rates: TaxInd
               description="Chỉ để StreetBiz nhắc đúng việc. Bạn đăng ký với cơ quan thuế, không phải ở đây."
               checked={eInvoice}
               onChange={setEInvoice}
+            />
+            <Toggle
+              label="Đã thông báo tài khoản ngân hàng, ví điện tử cho cơ quan thuế"
+              description="Hộ kinh doanh thông báo các tài khoản dùng để nhận tiền bán hàng (mẫu 01/BK-STK), gồm cả tài khoản payOS đã kết nối trên StreetBiz. Khi đổi tài khoản thì thông báo lại. Bạn gửi cho cơ quan thuế, không phải ở đây; ô này chỉ để StreetBiz thôi nhắc."
+              checked={bankNotified}
+              onChange={setBankNotified}
             />
           </div>
         </Card>
@@ -101,7 +110,7 @@ export function TaxSettingsScreen() {
 
   return (
     <Screen width="narrow">
-      <AppHeader title="Mã số thuế & quyền riêng tư" back />
+      <AppHeader title="Hồ sơ thuế" subtitle="Mã số thuế, ngành nghề, thông báo tài khoản và quyền riêng tư" back />
       {!isLiveApi ? (
         <TaxNeedsServer />
       ) : profile.isLoading || overview.isLoading ? (
@@ -116,7 +125,7 @@ export function TaxSettingsScreen() {
         />
       ) : (
         <ProfileForm
-          key={[profile.data.taxCode, profile.data.industryCode, profile.data.eInvoiceRegistered, profile.data.shareRevenueWithWard].join('|')}
+          key={[profile.data.taxCode, profile.data.industryCode, profile.data.eInvoiceRegistered, profile.data.shareRevenueWithWard, profile.data.bankAccountsNotifiedAt ?? ''].join('|')}
           profile={profile.data}
           rates={overview.data.policy.rates}
         />

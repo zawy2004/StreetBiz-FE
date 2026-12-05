@@ -38,12 +38,26 @@ import {
   hhmm,
   isConflict,
   toApiTime,
+  todayVn,
   wardConfigApi,
   type UpsertZoneRequest,
   type WardZone,
   type ZoneFeeComponentInput,
   type ZoneImpactPreview,
 } from '../ward-config-api';
+import {
+  dayPriceError,
+  deadlineError,
+  discountError,
+  eventLengthError,
+  feeAmountError,
+  feeAmountMax,
+  lastEventDay,
+  hoursTooShortError,
+  issuedOnError,
+  monthPriceError,
+  ZONE_LIMITS,
+} from '../components/ops/schedule/zone-limits';
 
 const INTRO =
   'Giá thuê tính theo khu vực. Muốn định giá khác nhau theo vị trí (ví dụ đoạn gần ngã tư và đoạn trong hẻm), hãy chia thành nhiều khu vực nhỏ theo đoạn đường. Mỗi khu vực chỉ được mở khi có văn bản cho phép.';
@@ -285,6 +299,7 @@ type Draft = {
   segmentFrom: string;
   segmentTo: string;
   applicationDeadline: string;
+  feeLegalBasis: string;
   feeComponents: ZoneFeeComponentInput[];
 };
 
@@ -307,16 +322,18 @@ function draftOf(zone: WardZone | null): Draft {
     segmentFrom: zone?.segmentFrom ?? '',
     segmentTo: zone?.segmentTo ?? '',
     applicationDeadline: zone?.applicationDeadline ?? '',
+    feeLegalBasis: zone?.feeLegalBasis ?? '',
     feeComponents:
-      zone?.feeComponents.map(({ componentName, calcBasis, unitAmount }) => ({
+      zone?.feeComponents.map(({ componentName, calcBasis, unitAmount, legalBasis }) => ({
         componentName,
         calcBasis,
         unitAmount,
+        legalBasis: legalBasis ?? '',
       })) ?? [],
   };
 }
 
-function ZoneEditor({
+export function ZoneEditor({
   zone,
   headingId,
   conflictNotice,
@@ -328,7 +345,7 @@ function ZoneEditor({
   headingId: string;
   conflictNotice?: boolean;
   onClose: () => void;
-  onSaved: (zoneId: number) => void;
+  onSaved: (zoneId: number, zone: WardZone) => void;
   onConflict: () => void;
 }) {
   const isNew = zone === null;
@@ -348,7 +365,22 @@ function ZoneEditor({
       ? 'Nhập đủ giờ bắt đầu và kết thúc, hoặc để trống cả hai.'
       : draft.from && draft.from === draft.to
         ? 'Giờ bắt đầu và kết thúc không được trùng nhau.'
-        : undefined;
+        : hoursTooShortError(draft.from, draft.to);
+  // The same bounds the server holds a zone to (zone-limits.ts), shown under each field.
+  const today = todayVn();
+  const priceError =
+    draft.priceDisplayUnit === 'MONTH'
+      ? monthPriceError(draft.pricePerMonth)
+      : dayPriceError(draft.pricePerDay);
+  const discountProblem =
+    draft.rentalMode === 'STANDARD' ? discountError(draft.quarterDiscountPercent) : undefined;
+  const eventError =
+    draft.rentalMode === 'EVENT'
+      ? eventLengthError(draft.eventStartDate, draft.eventEndDate)
+      : undefined;
+  const issuedError = changeDocument ? issuedOnError(draft.regulationIssuedOn, today) : undefined;
+  const deadlineProblem = isNew ? deadlineError(draft.applicationDeadline, today) : undefined;
+  const feesWithinLimits = draft.feeComponents.every((c) => !feeAmountError(c));
   const overnight = !!draft.from && !!draft.to && draft.from > draft.to;
   const documentReady =
     !changeDocument ||
@@ -366,10 +398,20 @@ function ZoneEditor({
     priceReady &&
     eventReady &&
     !hoursError &&
+    !priceError &&
+    !discountProblem &&
+    !eventError &&
+    !issuedError &&
+    !deadlineProblem &&
+    feesWithinLimits &&
     documentReady &&
     draft.feeComponents.every((c) => c.componentName.trim());
   const feeComponentsKey = JSON.stringify(
-    draft.feeComponents.map((c) => ({ ...c, componentName: c.componentName.trim() })),
+    draft.feeComponents.map((c) => ({
+      componentName: c.componentName.trim(),
+      calcBasis: c.calcBasis,
+      unitAmount: c.unitAmount,
+    })),
   );
   const discount = draft.rentalMode === 'STANDARD' ? draft.quarterDiscountPercent : null;
   const monthPrice = draft.priceDisplayUnit === 'MONTH' ? (draft.pricePerMonth ?? 0) : null;
@@ -419,7 +461,9 @@ function ZoneEditor({
     feeComponents: draft.feeComponents.map((c) => ({
       ...c,
       componentName: c.componentName.trim(),
+      legalBasis: c.legalBasis?.trim() || null,
     })),
+    feeLegalBasis: draft.feeLegalBasis.trim(),
     changeReason: reason.trim() || null,
     versionToken: zone?.versionToken ?? null,
   });
@@ -450,7 +494,7 @@ function ZoneEditor({
     onSuccess: (saved) => {
       showToast(isNew ? 'Đã tạo khu vực' : 'Đã lưu thay đổi khu vực');
       void client.invalidateQueries({ queryKey: ['ward', userId] });
-      onSaved(saved.zoneId);
+      onSaved(saved.zoneId, saved);
     },
     onError: (error) => {
       showToast(errorMessage(error));
@@ -573,6 +617,8 @@ function ZoneEditor({
                   label="Ngày kết thúc sự kiện"
                   value={draft.eventEndDate}
                   onChange={(v) => set('eventEndDate', v)}
+                  max={lastEventDay(draft.eventStartDate)}
+                  error={eventError}
                 />
               </div>
             )}
@@ -592,6 +638,8 @@ function ZoneEditor({
                 label="Giá thuê mỗi tháng"
                 value={draft.pricePerMonth}
                 onChange={(v) => set('pricePerMonth', v)}
+                max={ZONE_LIMITS.maxPricePerMonth}
+                error={priceError}
                 helperText={
                   draft.pricePerMonth
                     ? `≈ ${Math.round(draft.pricePerMonth / 30).toLocaleString('vi-VN')}đ/ngày`
@@ -603,6 +651,9 @@ function ZoneEditor({
                 label="Giá thuê mỗi ngày"
                 value={draft.pricePerDay}
                 onChange={(v) => set('pricePerDay', v)}
+                max={ZONE_LIMITS.maxPricePerDay}
+                error={priceError}
+                helperText="Từ 1.000 đ đến 200.000 đ, số tròn nghìn."
               />
             )}
             {!isNew && env.enableAiCompliance && (
@@ -619,6 +670,8 @@ function ZoneEditor({
                 label="Giảm giá khi thuê theo quý (không bắt buộc)"
                 value={draft.quarterDiscountPercent}
                 onChange={(v) => set('quarterDiscountPercent', v)}
+                max={ZONE_LIMITS.maxQuarterDiscountPercent}
+                error={discountProblem}
                 helperText="Trừ vào tiền thuê ô (không trừ phụ phí) khi thuê 3, 6 hoặc 12 tháng. Để trống nếu không giảm."
               />
             )}
@@ -655,6 +708,8 @@ function ZoneEditor({
               label="Hạn nhận đơn (không bắt buộc)"
               value={draft.applicationDeadline}
               onChange={(v) => set('applicationDeadline', v)}
+              min={isNew ? today : undefined}
+              error={deadlineProblem}
             />
           </EditorGroup>
 
@@ -692,6 +747,8 @@ function ZoneEditor({
                   label="Ngày ban hành"
                   value={draft.regulationIssuedOn}
                   onChange={(v) => set('regulationIssuedOn', v)}
+                  max={today}
+                  error={issuedError}
                 />
                 <TextField
                   label="Cơ quan ban hành"
@@ -707,6 +764,8 @@ function ZoneEditor({
           <FeeComponentsEditor
             value={draft.feeComponents}
             onChange={(v) => set('feeComponents', v)}
+            feeLegalBasis={draft.feeLegalBasis}
+            onFeeLegalBasis={(v) => set('feeLegalBasis', v)}
           />
         </div>
 
@@ -874,9 +933,13 @@ function PriceSuggestionBox({
 function FeeComponentsEditor({
   value,
   onChange,
+  feeLegalBasis,
+  onFeeLegalBasis,
 }: {
   value: ZoneFeeComponentInput[];
   onChange: (v: ZoneFeeComponentInput[]) => void;
+  feeLegalBasis: string;
+  onFeeLegalBasis: (v: string) => void;
 }) {
   const update = (i: number, patch: Partial<ZoneFeeComponentInput>) =>
     onChange(value.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
@@ -886,6 +949,14 @@ function FeeComponentsEditor({
       icon="receipt-text-outline"
       description="Các khoản này được cộng thẳng vào hoá đơn chính thức của hộ kinh doanh khi hợp đồng được duyệt — không phải chỉ để tham khảo. Khoản “một lần” và tiền cọc chỉ thu ở hợp đồng đầu, không thu lại khi gia hạn; tiền cọc được hoàn lại khi kết thúc."
     >
+      <TextField
+        label="Căn cứ mức thu phí thuê ô (nghị quyết của HĐND)"
+        value={feeLegalBasis}
+        maxLength={500}
+        onChangeText={onFeeLegalBasis}
+        placeholder="Ví dụ: Nghị quyết số …/NQ-HĐND ngày …/…/… của HĐND thành phố"
+        helperText="Mức phí sử dụng tạm thời lòng đường, hè phố do HĐND cấp tỉnh quyết định; phường chỉ áp dụng, không tự đặt thêm khoản thu. Hộ thấy căn cứ này ở báo giá."
+      />
       {value.map((c, i) => (
         <div
           key={i}
@@ -913,6 +984,22 @@ function FeeComponentsEditor({
             label="Số tiền"
             value={c.unitAmount}
             onChange={(v) => update(i, { unitAmount: v ?? 0 })}
+            max={feeAmountMax(c.calcBasis)}
+            error={feeAmountError(c)}
+          />
+          <TextField
+            label="Căn cứ của khoản này"
+            value={c.legalBasis ?? ''}
+            maxLength={300}
+            onChangeText={(v) => update(i, { legalBasis: v })}
+            placeholder={
+              c.calcBasis === 'DEPOSIT'
+                ? 'Quyết định của UBND phường về tiền đặt cọc'
+                : 'Nghị quyết, quyết định cho phép thu khoản này'
+            }
+            helperText={
+              c.legalBasis?.trim() ? undefined : 'Chưa có căn cứ: hộ sẽ thấy khoản này được đánh dấu "chưa ghi căn cứ".'
+            }
           />
           <div className="flex justify-end">
             <Button

@@ -55,7 +55,7 @@ export const SLOT_COMMITMENTS = [
   'Tôi giữ vệ sinh, tuân thủ phòng cháy chữa cháy và quy định của phường.',
 ] as const;
 
-const UPDATED = '18/11/2026';
+const UPDATED = '05/12/2026';
 
 // ---------------------------------------------------------------------------------------------
 // Điều khoản sử dụng
@@ -774,6 +774,7 @@ export const LEGAL_BASIS: LegalDocument = {
     'Việc cho phép dùng hè phố kinh doanh thuộc thẩm quyền của chính quyền địa phương; StreetBiz chỉ hỗ trợ thực hiện thủ tục.',
     'Thủ tục trên StreetBiz không thay thế đăng ký hộ kinh doanh khi pháp luật yêu cầu.',
     'Tiền phạt nộp Kho bạc Nhà nước; phí thuê ô nộp theo quy định về phí, lệ phí.',
+    'Thuế: StreetBiz không khai, không nộp, không thu thuế thay hộ kinh doanh; số liệu chỉ để tham khảo và tự đối chiếu.',
     'Văn bản pháp luật có thể thay đổi: luôn đối chiếu văn bản đang có hiệu lực.',
   ],
   sections: [
@@ -886,8 +887,12 @@ export const LEGAL_BASIS: LegalDocument = {
           head: ['Văn bản', 'Nội dung liên quan'],
           rows: [
             [
-              'Luật Xử lý vi phạm hành chính 2012 (sửa đổi, bổ sung 2020), Điều 61 và Điều 78',
-              'Giải trình khi bị xử phạt (Điều 61) và nộp tiền phạt vào Kho bạc Nhà nước (Điều 78).',
+              'Luật Xử lý vi phạm hành chính 2012 (sửa đổi, bổ sung 2020 và 2025), Điều 61, 73, 76 đến 79',
+              'Giải trình khi bị xử phạt (Điều 61); thi hành quyết định trong 10 ngày (Điều 73); hoãn, giảm, miễn và nộp nhiều lần (Điều 76, 77, 79); nộp tiền phạt vào Kho bạc Nhà nước và tiền chậm nộp 0,05% mỗi ngày (Điều 78).',
+            ],
+            [
+              'Luật số 88/2025/QH15 sửa đổi Luật Xử lý vi phạm hành chính (hiệu lực 01/07/2025)',
+              'Theo mô hình chính quyền hai cấp, Chủ tịch UBND cấp xã có thẩm quyền xử phạt như Chủ tịch UBND cấp huyện trước đây (quy định chuyển tiếp, cho đến khi Chính phủ có quy định thay thế). Điều 78 cho phép nộp phạt qua tài khoản Kho bạc và nộp trực tuyến.',
             ],
             [
               'Nghị định 118/2021/NĐ-CP',
@@ -903,9 +908,97 @@ export const LEGAL_BASIS: LegalDocument = {
           kind: 'list',
           items: [
             'Mức phạt cụ thể và căn cứ của từng hành vi do phường công bố trong biểu mức phạt; bạn xem được trong mục Lịch sử vi phạm.',
-            'Tiền phạt là khoản thu ngân sách nhà nước: bạn nộp vào Kho bạc Nhà nước, StreetBiz không thu hộ.',
+            'Tiền phạt là khoản thu ngân sách nhà nước: bạn nộp vào Kho bạc Nhà nước, StreetBiz không thu hộ. Số tài khoản Kho bạc và hạn nộp ghi trong quyết định xử phạt và hiện trên màn nộp phạt.',
+            'Hạn nộp tối thiểu 10 ngày kể từ ngày nhận quyết định. Nộp chậm phải nộp thêm 0,05% số tiền phạt chưa nộp cho mỗi ngày chậm.',
+            'Hoàn cảnh khó khăn: bạn làm đơn đề nghị hoãn, giảm, miễn hoặc nộp nhiều lần gửi người đã ra quyết định. Việc giảm, miễn do chính người có thẩm quyền quyết định bằng văn bản; trên StreetBiz chỉ tài khoản được giao thẩm quyền mới ghi nhận được.',
+            'Phường đối chiếu biên lai của bạn với bảng kê các khoản Kho bạc đã thu (khớp theo số chứng từ), nên hãy ghi đúng số chứng từ in trên biên lai.',
             'Ngưỡng 1,5 m phần hè còn lại cho người đi bộ mà hệ thống dùng để cảnh báo là ngưỡng vận hành mặc định của StreetBiz, không phải con số trích từ một điều luật cụ thể.',
           ],
+        },
+      ],
+    },
+    {
+      id: 'phi-thue-o',
+      title: 'Phí thuê ô và các khoản kèm theo',
+      blocks: [
+        {
+          kind: 'table',
+          head: ['Văn bản', 'Nội dung liên quan'],
+          rows: [
+            [
+              'Luật Phí và lệ phí 2015 (Luật số 97/2015/QH13)',
+              'Chỉ được thu phí, lệ phí có trong Danh mục; mức thu phí sử dụng tạm thời lòng đường, hè phố do Hội đồng nhân dân cấp tỉnh quyết định. Phường áp dụng mức đã được thông qua, không tự đặt thêm khoản thu.',
+            ],
+            [
+              'Thông tư 74/2022/TT-BTC',
+              'Tổ chức thu phí nộp toàn bộ tiền phí thu được vào tài khoản phí chờ nộp ngân sách tại Kho bạc Nhà nước, kê khai và nộp theo tháng. Phường xuất "Bảng kê nộp ngân sách" từ StreetBiz để làm việc này.',
+            ],
+          ],
+        },
+        {
+          kind: 'list',
+          items: [
+            'Mỗi khoản trên báo giá ghi căn cứ (số nghị quyết hoặc quyết định). Khoản chưa ghi căn cứ được đánh dấu để bạn hỏi phường.',
+            'Tiền đặt cọc không phải khoản thu ngân sách: hoàn lại khi bạn trả ô, trừ phần khấu trừ có lý do.',
+            'Giá dịch vụ thu gom rác, nếu có, là giá dịch vụ thu hộ đơn vị thu gom, không phải phí.',
+          ],
+        },
+        {
+          kind: 'note',
+          tone: 'info',
+          title: 'Phí thuê ô đi đâu?',
+          text: 'Bản demo dùng kênh payOS để hộ trả phí vào tài khoản của phường. Khi vận hành thật, phường dùng tài khoản chuyên thu phí và nộp vào ngân sách theo Thông tư 74/2022; StreetBiz không giữ tiền ở bất kỳ bước nào.',
+        },
+      ],
+    },
+    {
+      id: 'thue',
+      title: 'Thuế đối với hộ kinh doanh',
+      blocks: [
+        {
+          kind: 'table',
+          head: ['Văn bản', 'Nội dung liên quan'],
+          rows: [
+            [
+              'Nghị định 68/2026/NĐ-CP ngày 05/3/2026',
+              'Chính sách thuế và quản lý thuế đối với hộ, cá nhân kinh doanh: tự khai, tự tính, tự nộp, thay cho thuế khoán.',
+            ],
+            [
+              'Nghị định 141/2026/NĐ-CP',
+              'Sửa đổi Nghị định 68/2026: ngưỡng doanh thu không chịu thuế là 1 tỷ đồng/năm; hộ trên 1 tỷ dùng hoá đơn điện tử.',
+            ],
+            [
+              'Thông tư 18/2026/TT-BTC ngày 05/3/2026',
+              'Hồ sơ, thủ tục: thông báo doanh thu (mẫu 01/TKN-CNKD), tờ khai (mẫu 01/CNKD), thông báo tài khoản ngân hàng, ví điện tử (mẫu 01/BK-STK). Bộ Tài chính có thể đã sửa đổi một số mẫu.',
+            ],
+            [
+              'Luật Thuế thu nhập cá nhân số 109/2025/QH15',
+              'Doanh thu trên ngưỡng đến 3 tỷ: chọn (doanh thu trừ ngưỡng) nhân tỷ lệ theo ngành, hoặc (doanh thu trừ chi phí) nhân 15%. Trên 3 tỷ đến 50 tỷ: 17%; trên 50 tỷ: 20%, tính theo thu nhập.',
+            ],
+            [
+              'Luật Quản lý thuế số 108/2025/QH15',
+              'Nguyên tắc tự khai, tự tính, tự nộp; hoá đơn điện tử của hộ kinh doanh.',
+            ],
+            [
+              'Nghị định 117/2025/NĐ-CP',
+              'Sàn thương mại điện tử có chức năng thanh toán khấu trừ và nộp thay thuế cho người bán.',
+            ],
+          ],
+        },
+        {
+          kind: 'list',
+          items: [
+            'StreetBiz không khai, không nộp và không thu thuế thay hộ. Hệ thống ghi sổ doanh thu, nhắc hạn, lập bản nháp số liệu và hướng dẫn các bước; bạn tự khai trên eTax Mobile, Cổng thuế điện tử hoặc tại cơ quan thuế.',
+            'Năm 2026 thông báo doanh thu hai lần (6 tháng đầu năm trước 31/7/2026; 6 tháng cuối năm trước 31/01/2027). Từ các năm sau, thông báo một lần trước 31/01 của năm sau.',
+            'Ngưỡng, tỷ lệ theo ngành và các hạn do quản trị viên công bố theo phiên bản, và đổi khi pháp luật đổi mà không phải sửa phần mềm.',
+            'Tiền bán hàng đi thẳng vào tài khoản của bạn (VietQR qua payOS), nên StreetBiz không khấu trừ thuế hộ. Đơn online tự vào sổ doanh thu để bạn khai đủ.',
+          ],
+        },
+        {
+          kind: 'note',
+          tone: 'warn',
+          title: 'Cần đối chiếu văn bản gốc',
+          text: 'Thông tin thuế tổng hợp từ cơ quan thuế và các báo chính thống, chưa đối chiếu toàn văn; hạn quyết toán thuế thu nhập cá nhân và nhóm ngành của dịch vụ ăn uống còn cần xác nhận. Luôn đối chiếu văn bản đang có hiệu lực hoặc hỏi cơ quan thuế quản lý.',
         },
       ],
     },

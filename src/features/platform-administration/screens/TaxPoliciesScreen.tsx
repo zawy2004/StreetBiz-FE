@@ -29,6 +29,12 @@ type Form = {
   pitG4: string;
   noticeMonth: string;
   noticeDay: string;
+  /** Optional first-half notice of the same year (2026: 31/7). Both blank = one yearly notice. */
+  midMonth: string;
+  midDay: string;
+  /** Optional yearly PIT finalisation, due this day of the next year (blank = none). */
+  finalMonth: string;
+  finalDay: string;
   warnPercent: string;
   note: string;
   rates: RateForm[];
@@ -56,6 +62,10 @@ function formFrom(policy: TaxPolicyDto): Form {
     pitG4: toPercentText(policy.pitProfitRateG4),
     noticeMonth: String(policy.annualNoticeMonth),
     noticeDay: String(policy.annualNoticeDay),
+    midMonth: policy.midyearNoticeMonth == null ? '' : String(policy.midyearNoticeMonth),
+    midDay: policy.midyearNoticeDay == null ? '' : String(policy.midyearNoticeDay),
+    finalMonth: policy.pitFinalizationMonth == null ? '' : String(policy.pitFinalizationMonth),
+    finalDay: policy.pitFinalizationDay == null ? '' : String(policy.pitFinalizationDay),
     warnPercent: toPercentText(policy.warnRatio),
     note: policy.note ?? '',
     rates: policy.rates.map((rate) => ({
@@ -82,6 +92,19 @@ function problems(form: Form): string[] {
   const [month, day] = [Number(form.noticeMonth), Number(form.noticeDay)];
   if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31)
     list.push('Ngày hạn thông báo không hợp lệ.');
+  const blank = (text: string) => text.trim() === '';
+  if (blank(form.midMonth) !== blank(form.midDay)) list.push('Nhập đủ ngày và tháng của kỳ thông báo 6 tháng đầu năm, hoặc để trống cả hai.');
+  else if (!blank(form.midMonth)) {
+    const [m, d] = [Number(form.midMonth), Number(form.midDay)];
+    if (!Number.isInteger(m) || m < 7 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31)
+      list.push('Hạn thông báo 6 tháng đầu năm phải từ tháng 7 trở đi.');
+  }
+  if (blank(form.finalMonth) !== blank(form.finalDay)) list.push('Nhập đủ ngày và tháng của hạn quyết toán TNCN, hoặc để trống cả hai.');
+  else if (!blank(form.finalMonth)) {
+    const [m, d] = [Number(form.finalMonth), Number(form.finalDay)];
+    if (!Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31)
+      list.push('Hạn quyết toán TNCN không hợp lệ.');
+  }
   const codes = form.rates.map((rate) => rate.code.trim());
   if (!codes.includes('FOOD_SERVICE') || !codes.includes('OTHER')) list.push('Cần có ngành ăn uống (mã FOOD_SERVICE) và ngành khác (mã OTHER).');
   if (new Set(codes).size !== codes.length) list.push('Mã ngành không được trùng.');
@@ -104,6 +127,10 @@ function toRequest(form: Form) {
     pitProfitRateG4: toRatio(form.pitG4),
     annualNoticeMonth: Number(form.noticeMonth),
     annualNoticeDay: Number(form.noticeDay),
+    midyearNoticeMonth: form.midMonth.trim() === '' ? null : Number(form.midMonth),
+    midyearNoticeDay: form.midDay.trim() === '' ? null : Number(form.midDay),
+    pitFinalizationMonth: form.finalMonth.trim() === '' ? null : Number(form.finalMonth),
+    pitFinalizationDay: form.finalDay.trim() === '' ? null : Number(form.finalDay),
     warnRatio: toRatio(form.warnPercent),
     note: form.note.trim() || null,
     rates: form.rates.map<TaxIndustryRateDto>((rate) => ({
@@ -140,10 +167,26 @@ function PolicyCard({ policy, inForce }: { policy: TaxPolicyDto; inForce: boolea
         </dd>
         <dt className="text-muted">TNCN trừ ngưỡng</dt>
         <dd className="text-right text-text">{policy.pitDeductsThreshold ? 'Có' : 'Không'}</dd>
-        <dt className="text-muted">Hạn thông báo năm</dt>
+        {policy.midyearNoticeMonth != null && policy.midyearNoticeDay != null ? (
+          <>
+            <dt className="text-muted">Thông báo 6 tháng đầu năm</dt>
+            <dd className="text-right text-text">
+              {String(policy.midyearNoticeDay).padStart(2, '0')}/{String(policy.midyearNoticeMonth).padStart(2, '0')} cùng năm
+            </dd>
+          </>
+        ) : null}
+        <dt className="text-muted">{policy.midyearNoticeMonth != null ? 'Thông báo 6 tháng cuối năm' : 'Hạn thông báo năm'}</dt>
         <dd className="text-right text-text">
           {String(policy.annualNoticeDay).padStart(2, '0')}/{String(policy.annualNoticeMonth).padStart(2, '0')} năm sau
         </dd>
+        {policy.pitFinalizationMonth != null && policy.pitFinalizationDay != null ? (
+          <>
+            <dt className="text-muted">Quyết toán TNCN năm</dt>
+            <dd className="text-right text-text">
+              {String(policy.pitFinalizationDay).padStart(2, '0')}/{String(policy.pitFinalizationMonth).padStart(2, '0')} năm sau
+            </dd>
+          </>
+        ) : null}
         <dt className="text-muted">Cảnh báo từ</dt>
         <dd className="text-right text-text">{formatPercent(policy.warnRatio, 0)} ngưỡng</dd>
       </dl>
@@ -248,6 +291,12 @@ function PolicyForm({ base, onDone }: { base: TaxPolicyDto; onDone: () => void }
           <div className="md:col-span-2">
             <TextField label="Ghi chú (không bắt buộc)" value={form.note} onChangeText={(v) => set('note', v)} maxLength={1000} />
           </div>
+        </div>
+        <div className="grid gap-md md:grid-cols-4">
+          <TextField label="Thông báo 6 tháng đầu năm: ngày" helperText="Chỉ năm có hai kỳ (2026: 31/7). Bỏ trống nếu một kỳ." keyboardType="numeric" value={form.midDay} onChangeText={(v) => set('midDay', v)} maxLength={2} />
+          <TextField label="tháng (cùng năm)" keyboardType="numeric" value={form.midMonth} onChangeText={(v) => set('midMonth', v)} maxLength={2} />
+          <TextField label="Quyết toán TNCN: ngày" helperText="Hạn của năm sau. Bỏ trống nếu không có." keyboardType="numeric" value={form.finalDay} onChangeText={(v) => set('finalDay', v)} maxLength={2} />
+          <TextField label="tháng (của năm sau)" keyboardType="numeric" value={form.finalMonth} onChangeText={(v) => set('finalMonth', v)} maxLength={2} />
         </div>
 
         <div className="flex flex-col gap-sm">
