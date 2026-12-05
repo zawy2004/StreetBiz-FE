@@ -60,6 +60,19 @@ function valid(extra: Partial<PermitVerification> = {}): PermitVerification {
   };
 }
 
+const ATTP = {
+  commitmentAt: '2026-03-02T01:30:00Z',
+  certificates: [
+    {
+      certificateNumber: 'ATTP-2026-014',
+      issuedBy: 'Ban Quản lý ATTP Đà Nẵng',
+      issuedOn: '2026-04-01',
+      expiresOn: '2027-03-31',
+      dishes: ['Bánh mì thịt', 'Cà phê sữa'],
+    },
+  ],
+};
+
 function Where() {
   const location = useLocation();
   return <p data-testid="where">{location.pathname + location.search}</p>;
@@ -235,6 +248,51 @@ describe('printable price board /q/:token/print', () => {
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'In bảng giá (khổ A5)' })).not.toBeInTheDocument();
   });
+
+  it('shows the food safety commitment and the certificates in force with their dishes', async () => {
+    community.verifyPermit.mockResolvedValue(valid({ foodSafety: ATTP }));
+    renderAt(`/q/${TOKEN}`);
+
+    const card = await screen.findByRole('region', { name: /An toàn thực phẩm/ });
+    expect(
+      within(card).getByText(/Đã ký cam kết an toàn thực phẩm ngày 02\/03\/2026/),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('Food safety')).toBeInTheDocument();
+    const certificates = within(card).getByRole('list', { name: 'Giấy chứng nhận còn hiệu lực' });
+    expect(within(certificates).getByText('Giấy chứng nhận số ATTP-2026-014')).toBeInTheDocument();
+    expect(within(certificates).getByText(/Ban Quản lý ATTP Đà Nẵng/)).toBeInTheDocument();
+    expect(within(certificates).getByText('31/03/2027')).toBeInTheDocument();
+    expect(within(certificates).getByText('Bánh mì thịt')).toBeInTheDocument();
+    expect(within(certificates).getByText('Cà phê sữa')).toBeInTheDocument();
+  });
+
+  it('says plainly when a valid stall has no commitment or certificate on file', async () => {
+    community.verifyPermit.mockResolvedValue(
+      valid({ foodSafety: { commitmentAt: null, certificates: [] } }),
+    );
+    renderAt(`/q/${TOKEN}`);
+
+    const card = await screen.findByRole('region', { name: /An toàn thực phẩm/ });
+    expect(within(card).getByText(/Chưa có cam kết an toàn thực phẩm/)).toBeInTheDocument();
+    expect(
+      within(card).getByText(/chưa có giấy chứng nhận an toàn thực phẩm còn hiệu lực/),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no food safety for a permit that is not valid, nor when the server sends none', async () => {
+    community.verifyPermit.mockResolvedValue(
+      valid({ isValid: false, status: 'SUSPENDED', priceBoard: null, foodSafety: ATTP }),
+    );
+    renderAt(`/q/${TOKEN}`);
+    expect(await screen.findByRole('heading', { name: /Tạm ngưng/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /An toàn thực phẩm/ })).not.toBeInTheDocument();
+    cleanup();
+
+    community.verifyPermit.mockResolvedValue(valid());
+    renderAt(`/q/${TOKEN}`);
+    expect(await screen.findByRole('heading', { name: /Hợp lệ/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /An toàn thực phẩm/ })).not.toBeInTheDocument();
+  });
 });
 
 describe('buyer scan screen /customer/scan', () => {
@@ -275,6 +333,21 @@ describe('buyer scan screen /customer/scan', () => {
 
     expect(await screen.findByRole('heading', { name: 'Hết hạn' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Các món và giá' })).not.toBeInTheDocument();
+  });
+
+  it('shows the food safety card after a valid check', async () => {
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
+    community.verifyPermit.mockResolvedValue(valid({ foodSafety: ATTP }));
+    const user = userEvent.setup();
+    renderAt('/customer/scan');
+
+    fireEvent.change(screen.getByLabelText('Nội dung QR giấy phép'), { target: { value: TOKEN } });
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+
+    const card = await screen.findByRole('region', { name: /An toàn thực phẩm/ });
+    expect(within(card).getByText('Giấy chứng nhận số ATTP-2026-014')).toBeInTheDocument();
+    // The buyer screen is Vietnamese only.
+    expect(within(card).queryByText('Food safety')).not.toBeInTheDocument();
   });
 });
 
