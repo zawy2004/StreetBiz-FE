@@ -38,12 +38,26 @@ import {
   hhmm,
   isConflict,
   toApiTime,
+  todayVn,
   wardConfigApi,
   type UpsertZoneRequest,
   type WardZone,
   type ZoneFeeComponentInput,
   type ZoneImpactPreview,
 } from '../ward-config-api';
+import {
+  dayPriceError,
+  deadlineError,
+  discountError,
+  eventLengthError,
+  feeAmountError,
+  feeAmountMax,
+  lastEventDay,
+  hoursTooShortError,
+  issuedOnError,
+  monthPriceError,
+  ZONE_LIMITS,
+} from '../components/ops/schedule/zone-limits';
 
 const INTRO =
   'Giá thuê tính theo khu vực. Muốn định giá khác nhau theo vị trí (ví dụ đoạn gần ngã tư và đoạn trong hẻm), hãy chia thành nhiều khu vực nhỏ theo đoạn đường. Mỗi khu vực chỉ được mở khi có văn bản cho phép.';
@@ -351,7 +365,22 @@ export function ZoneEditor({
       ? 'Nhập đủ giờ bắt đầu và kết thúc, hoặc để trống cả hai.'
       : draft.from && draft.from === draft.to
         ? 'Giờ bắt đầu và kết thúc không được trùng nhau.'
-        : undefined;
+        : hoursTooShortError(draft.from, draft.to);
+  // The same bounds the server holds a zone to (zone-limits.ts), shown under each field.
+  const today = todayVn();
+  const priceError =
+    draft.priceDisplayUnit === 'MONTH'
+      ? monthPriceError(draft.pricePerMonth)
+      : dayPriceError(draft.pricePerDay);
+  const discountProblem =
+    draft.rentalMode === 'STANDARD' ? discountError(draft.quarterDiscountPercent) : undefined;
+  const eventError =
+    draft.rentalMode === 'EVENT'
+      ? eventLengthError(draft.eventStartDate, draft.eventEndDate)
+      : undefined;
+  const issuedError = changeDocument ? issuedOnError(draft.regulationIssuedOn, today) : undefined;
+  const deadlineProblem = isNew ? deadlineError(draft.applicationDeadline, today) : undefined;
+  const feesWithinLimits = draft.feeComponents.every((c) => !feeAmountError(c));
   const overnight = !!draft.from && !!draft.to && draft.from > draft.to;
   const documentReady =
     !changeDocument ||
@@ -369,6 +398,12 @@ export function ZoneEditor({
     priceReady &&
     eventReady &&
     !hoursError &&
+    !priceError &&
+    !discountProblem &&
+    !eventError &&
+    !issuedError &&
+    !deadlineProblem &&
+    feesWithinLimits &&
     documentReady &&
     draft.feeComponents.every((c) => c.componentName.trim());
   const feeComponentsKey = JSON.stringify(
@@ -582,6 +617,8 @@ export function ZoneEditor({
                   label="Ngày kết thúc sự kiện"
                   value={draft.eventEndDate}
                   onChange={(v) => set('eventEndDate', v)}
+                  max={lastEventDay(draft.eventStartDate)}
+                  error={eventError}
                 />
               </div>
             )}
@@ -601,6 +638,8 @@ export function ZoneEditor({
                 label="Giá thuê mỗi tháng"
                 value={draft.pricePerMonth}
                 onChange={(v) => set('pricePerMonth', v)}
+                max={ZONE_LIMITS.maxPricePerMonth}
+                error={priceError}
                 helperText={
                   draft.pricePerMonth
                     ? `≈ ${Math.round(draft.pricePerMonth / 30).toLocaleString('vi-VN')}đ/ngày`
@@ -612,6 +651,9 @@ export function ZoneEditor({
                 label="Giá thuê mỗi ngày"
                 value={draft.pricePerDay}
                 onChange={(v) => set('pricePerDay', v)}
+                max={ZONE_LIMITS.maxPricePerDay}
+                error={priceError}
+                helperText="Từ 1.000 đ đến 200.000 đ, số tròn nghìn."
               />
             )}
             {!isNew && env.enableAiCompliance && (
@@ -628,6 +670,8 @@ export function ZoneEditor({
                 label="Giảm giá khi thuê theo quý (không bắt buộc)"
                 value={draft.quarterDiscountPercent}
                 onChange={(v) => set('quarterDiscountPercent', v)}
+                max={ZONE_LIMITS.maxQuarterDiscountPercent}
+                error={discountProblem}
                 helperText="Trừ vào tiền thuê ô (không trừ phụ phí) khi thuê 3, 6 hoặc 12 tháng. Để trống nếu không giảm."
               />
             )}
@@ -664,6 +708,8 @@ export function ZoneEditor({
               label="Hạn nhận đơn (không bắt buộc)"
               value={draft.applicationDeadline}
               onChange={(v) => set('applicationDeadline', v)}
+              min={isNew ? today : undefined}
+              error={deadlineProblem}
             />
           </EditorGroup>
 
@@ -701,6 +747,8 @@ export function ZoneEditor({
                   label="Ngày ban hành"
                   value={draft.regulationIssuedOn}
                   onChange={(v) => set('regulationIssuedOn', v)}
+                  max={today}
+                  error={issuedError}
                 />
                 <TextField
                   label="Cơ quan ban hành"
@@ -936,6 +984,8 @@ function FeeComponentsEditor({
             label="Số tiền"
             value={c.unitAmount}
             onChange={(v) => update(i, { unitAmount: v ?? 0 })}
+            max={feeAmountMax(c.calcBasis)}
+            error={feeAmountError(c)}
           />
           <TextField
             label="Căn cứ của khoản này"
