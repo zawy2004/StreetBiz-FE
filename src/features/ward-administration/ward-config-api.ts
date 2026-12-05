@@ -109,6 +109,8 @@ export type ZoneFeeComponentInput = {
   componentName: string;
   calcBasis: FeeCalcBasis;
   unitAmount: number;
+  /** The document that allows charging this line (a HĐND resolution for a fee, the ward's decision for a deposit). */
+  legalBasis?: string | null;
 };
 export type ZoneFeeComponent = ZoneFeeComponentInput & { componentId: number; sortOrder: number };
 
@@ -128,6 +130,8 @@ export type WardZone = {
   activeSlotCount: number;
   featureCount: number;
   feeComponents: ZoneFeeComponent[];
+  /** The HĐND resolution behind the zone's fee rate; null until the ward gives it. */
+  feeLegalBasis?: string | null;
   versionToken: string;
   /** MONTH: the officer entered pricePerMonth, which whole-month STANDARD terms are billed at;
    * pricePerDay is then derived from it for EVENT and part-month terms. */
@@ -175,6 +179,8 @@ export type UpsertZoneRequest = {
   segmentTo: string | null;
   applicationDeadline: string | null;
   feeComponents: ZoneFeeComponentInput[];
+  /** Null keeps what is stored. */
+  feeLegalBasis?: string | null;
   changeReason: string | null;
   versionToken: string | null;
   priceDisplayUnit: 'DAY' | 'MONTH';

@@ -194,11 +194,19 @@ function DashboardBody({ data }: { data: PlatformDashboard }) {
             icon: 'chat-alert-outline',
             title: 'Khiếu nại đơn hàng đang mở',
             count: moderation.openComplaints,
+            hint: moderation.openComplaints > 0 ? 'Xem và quyết định' : 'Không có khiếu nại mới',
+            onPress: () => navigate('/platform/moderation'),
+          },
+          {
+            key: 'refunds',
+            icon: 'cash-multiple',
+            title: 'Khoản hoàn tiền chờ chuyển',
+            count: moderation.pendingRefunds,
             hint:
               moderation.pendingRefunds > 0
-                ? `${moderation.pendingRefunds} khoản hoàn tiền chờ cổng thanh toán (${money(moderation.pendingRefundAmount)})`
+                ? `Tổng ${money(moderation.pendingRefundAmount)} cần trả lại người mua`
                 : 'Không có khoản hoàn tiền đang chờ',
-            onPress: () => navigate('/platform/moderation'),
+            onPress: () => navigate('/platform/refunds'),
           },
           {
             key: 'suspended',

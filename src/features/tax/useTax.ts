@@ -79,6 +79,15 @@ export function useTaxDeclarations(year?: number) {
   });
 }
 
+/** The figures and steps for filing one period (StreetBiz files nothing itself). */
+export function useTaxFilingSheet(year: number, periodType: TaxPeriodType | undefined, periodNo: number | undefined) {
+  return useQuery({
+    queryKey: ['tax', 'filing-sheet', year, periodType, periodNo] as const,
+    queryFn: () => taxApi.filingSheet(year, periodType!, periodNo!),
+    enabled: isLiveApi && periodType !== undefined && periodNo !== undefined,
+  });
+}
+
 /** Anything that changes the book, the profile or a filing changes every figure on the tax screens. */
 function useRefreshTax() {
   const queryClient = useQueryClient();
