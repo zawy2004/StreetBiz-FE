@@ -628,6 +628,19 @@ function DeleteBadge({ label, onPress }: { label: string; onPress: () => void })
  * Street furniture on its position: a card the size of a slot's, so the row reads as one line
  * of positions. Red edge: no trading on it; amber: only kept clear of.
  */
+/**
+ * The plan is wider than its frame and scrolls sideways, so a card that becomes selected (a slot
+ * just added, perhaps at the far end of the street) brings itself into view.
+ */
+function useScrollIntoViewWhen(selected: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (selected)
+      ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, [selected]);
+  return ref;
+}
+
 function FeatureCard({
   placed,
   bay,
@@ -654,8 +667,10 @@ function FeatureCard({
     data: payload,
   });
   const edge = feature.blocksBusiness ? FEATURE_BLOCK_COLOR : FEATURE_OTHER_COLOR;
+  const boxRef = useScrollIntoViewWhen(selected);
   return (
     <div
+      ref={boxRef}
       style={{ left, width, height: CARD_HEIGHT_PX }}
       className={`absolute ${lane} ${selected ? 'z-10' : ''}`}
     >
@@ -758,8 +773,10 @@ function BayCard({
     disabled: !slot.canEditGeometry,
   });
   const measured = slot.widthMeters != null && slot.lengthMeters != null;
+  const boxRef = useScrollIntoViewWhen(selected);
   return (
     <div
+      ref={boxRef}
       style={{ left, width, height: CARD_HEIGHT_PX }}
       className={`absolute ${lane} ${selected ? 'z-10' : ''}`}
     >

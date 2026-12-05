@@ -316,7 +316,7 @@ function draftOf(zone: WardZone | null): Draft {
   };
 }
 
-function ZoneEditor({
+export function ZoneEditor({
   zone,
   headingId,
   conflictNotice,
@@ -328,7 +328,7 @@ function ZoneEditor({
   headingId: string;
   conflictNotice?: boolean;
   onClose: () => void;
-  onSaved: (zoneId: number) => void;
+  onSaved: (zoneId: number, zone: WardZone) => void;
   onConflict: () => void;
 }) {
   const isNew = zone === null;
@@ -450,7 +450,7 @@ function ZoneEditor({
     onSuccess: (saved) => {
       showToast(isNew ? 'Đã tạo khu vực' : 'Đã lưu thay đổi khu vực');
       void client.invalidateQueries({ queryKey: ['ward', userId] });
-      onSaved(saved.zoneId);
+      onSaved(saved.zoneId, saved);
     },
     onError: (error) => {
       showToast(errorMessage(error));

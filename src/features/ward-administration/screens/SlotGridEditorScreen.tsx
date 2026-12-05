@@ -1,8 +1,8 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
-import { LoadingState } from '@/components/feedback';
+import { LoadingState, showToast } from '@/components/feedback';
 import { SegmentedControl, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { AddressSearch } from '@/features/sidewalk-slots/components/AddressSearch';
@@ -32,7 +32,15 @@ import {
 import { MapLegend } from '../components/ops/grid/MapLegend';
 import { ModePalette } from '../components/ops/grid/ModePalette';
 import { NewSlotForm } from '../components/ops/grid/NewSlotForm';
-import type { GpsFix, GridMode, RulerInfo } from '../components/ops/grid/placement';
+import { PlacePicker } from '../components/ops/grid/PlacePicker';
+import { SegmentCard, type SegmentAction } from '../components/ops/grid/SegmentCard';
+import { axisFromPins } from '../components/ops/grid/street-axis';
+import {
+  snapToSegment,
+  type GpsFix,
+  type GridMode,
+  type RulerInfo,
+} from '../components/ops/grid/placement';
 import { SlotPanel } from '../components/ops/grid/SlotPanel';
 import { SlotPlanView } from '../components/ops/grid/SlotPlanView';
 import {
@@ -41,7 +49,15 @@ import {
   SlotRow,
   StatusFilterChips,
 } from '../components/ops/grid/SlotRegister';
-import { errorMessage, wardConfigApi, type BatchPreview, type WardSlot } from '../ward-config-api';
+import {
+  distanceMeters,
+  errorMessage,
+  wardConfigApi,
+  type BatchPreview,
+  type WardSlot,
+  type WardZone,
+} from '../ward-config-api';
+import { ZoneEditor } from './PricingScheduleScreen';
 
 // The Goong/mapbox bundle (~885 kB) loads with this screen only, not with every
 // ward screen (the dashboard is the ward's home page).
@@ -73,8 +89,24 @@ function SlotGridContent() {
     queryFn: () => wardConfigApi.slotGrid(zoneFilter ?? undefined),
   });
   const [view, setView] = useState<'MAP' | 'PLAN'>('MAP');
-  const [mode, setMode] = useState<Mode>('slot');
+  const [mode, setMode] = useState<Mode>('segment');
+  // First the stretch of sidewalk (two taps), then what to do on it.
+  const [segment, setSegment] = useState<MapPoint[]>([]);
+  const [segmentAction, setSegmentAction] = useState<SegmentAction | null>(null);
+  // The zone form open for a new zone, with the stretch it is made from (its street axis), if any.
+  const [newZone, setNewZone] = useState<{ stretch: readonly [MapPoint, MapPoint] | null } | null>(
+    null,
+  );
+  const zoneHeadingId = useId();
+  // One point: the spot being placed on the stretch, a feature's spot, or a selected slot's move.
   const [pins, setPins] = useState<MapPoint[]>([]);
+  // The slot last added on the map: the plan opens on it, since it may sit off the visible part.
+  const [addedSlotId, setAddedSlotId] = useState<number | null>(null);
+  // A tapped spot first asks what goes in it; "cỡ khác" or a placement warning opens the full form.
+  const [slotDetails, setSlotDetails] = useState<{
+    zoneId: number;
+    size?: { widthMeters: number; lengthMeters: number };
+  } | null>(null);
   const [selected, setSelected] = useState<WardSlot | null>(null);
   const [preview, setPreview] = useState<BatchPreview | null>(null);
   const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -116,9 +148,28 @@ function SlotGridContent() {
 
   /** A map tap and a GPS fix both land here, so "đứng tại chỗ bấm GPS" behaves exactly like a tap. */
   const placePin = (point: MapPoint) => {
+    setSlotDetails(null);
+    // A selected slot, or a street feature: the tap is that one point.
+    if (mode === 'feature' || selected) {
+      setPins([point]);
+      return;
+    }
+    if (segment.length === 2 && segmentAction === 'single') {
+      setPins([snapToSegment(point, segment[0]!, segment[1]!)]);
+      return;
+    }
+    // Picking the stretch: a third tap starts it over.
     setPreview(null);
-    if (mode === 'batch') setPins((p) => (p.length >= 2 ? [point] : [...p, point]));
-    else setPins([point]);
+    setPins([]);
+    setSegmentAction(null);
+    setSegment((s) => (s.length >= 2 ? [point] : [...s, point]));
+  };
+  const resetSegment = () => {
+    setSegment([]);
+    setSegmentAction(null);
+    setPins([]);
+    setPreview(null);
+    setSlotDetails(null);
   };
   // Drop a second call for (near enough) the same point within a short window.
   const onMapClick = (point: MapPoint) => {
@@ -138,8 +189,7 @@ function SlotGridContent() {
   };
   const switchMode = (next: Mode) => {
     setMode(next);
-    setPins([]);
-    setPreview(null);
+    resetSegment();
     setSelected(null);
   };
   const toggleBulk = (slotId: number) =>
@@ -154,6 +204,37 @@ function SlotGridContent() {
     setBulkIds(new Set());
   };
   const focusOn = (point: MapPoint) => setFocus((f) => ({ point, key: (f?.key ?? 0) + 1 }));
+  const openNewZone = (stretch: readonly [MapPoint, MapPoint] | null) => {
+    setView('MAP');
+    exitBulk();
+    setSelected(null);
+    setNewZone({ stretch });
+  };
+  /** A zone just made: show it, with the stretch it came from as its street, ready to place on. */
+  const onZoneCreated = async (zone: WardZone) => {
+    const stretch = newZone?.stretch ?? null;
+    setNewZone(null);
+    setZoneFilter(zone.zoneId);
+    setSlotPage(1);
+    if (stretch) {
+      try {
+        await wardConfigApi.setStreetAxis(
+          zone.zoneId,
+          axisFromPins(stretch[0], stretch[1]),
+          zone.versionToken,
+        );
+      } catch (error) {
+        showToast(`Đã tạo khu vực, nhưng chưa lưu được trục tuyến: ${errorMessage(error)}`);
+      }
+    }
+    await refresh();
+    // The new zone has no slots for the map to frame: bring the stretch back into view.
+    if (stretch)
+      focusOn({
+        latitude: (stretch[0].latitude + stretch[1].latitude) / 2,
+        longitude: (stretch[0].longitude + stretch[1].longitude) / 2,
+      });
+  };
 
   const query = slotQuery.trim().toLowerCase();
   const filteredSlots = data.slots.filter(
@@ -168,17 +249,24 @@ function SlotGridContent() {
 
   const guidance = bulkMode
     ? 'Chạm các ô trên bản đồ hoặc trong danh sách để chọn/bỏ chọn.'
-    : mode === 'batch'
-      ? pins.length === 0
-        ? 'Chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM ĐẦU của đoạn vỉa hè.'
-        : pins.length === 1
-          ? 'Đã có điểm đầu. Chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM CUỐI.'
-          : 'Đã chọn đoạn vỉa hè. Chạm lần nữa để chọn lại từ đầu.'
-      : 'Chạm lên bản đồ để đặt vị trí.';
+    : mode === 'feature'
+      ? 'Chạm lên bản đồ để đặt vị trí.'
+      : segment.length === 0
+        ? 'Chọn đoạn vỉa hè: chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM ĐẦU.'
+        : segment.length === 1
+          ? 'Đã có điểm đầu. Chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM CUỐI của đoạn.'
+          : segmentAction === 'single'
+            ? 'Chạm vào chỗ cần đặt trên đoạn, rồi chọn đặt gì vào: ô sạp hay chướng ngại vật.'
+            : segmentAction === 'batch'
+              ? 'Đã chọn đoạn vỉa hè. Chạm lần nữa để chọn lại từ đầu.'
+              : 'Đã chọn đoạn vỉa hè. Chọn cách đặt ô ở khung bên phải.';
+  const segmentLine = segment.length === 2 ? ([segment[0]!, segment[1]!] as const) : null;
+  const placing = !bulkMode && mode === 'segment' && segmentAction === 'single' && !selected;
   const emptyGrid =
-    data.slots.length === 0 && data.features.length === 0 && pins.length === 0 && !bulkMode;
-  const showNewSlot = !bulkMode && mode === 'slot' && !selected && !!pins[0];
-  const editingSlot = !bulkMode && mode === 'slot' && selected?.canEditGeometry ? selected : null;
+    data.slots.length === 0 && data.features.length === 0 && segment.length === 0 && !bulkMode;
+  const showNewSlot = placing && !!pins[0];
+  const editingSlot =
+    !bulkMode && mode === 'segment' && selected?.canEditGeometry ? selected : null;
   const draftBearing = turn && turn.slotId === selected?.slotId ? turn.bearing : null;
   const draft: SlotDraft | null = editingSlot
     ? { slotId: editingSlot.slotId, position: pins[0] ?? null, bearing: draftBearing }
@@ -201,20 +289,29 @@ function SlotGridContent() {
       />
       {!data.boundaryConfigured && <BoundaryStrip />}
 
-      <div className="my-sm w-full max-w-[260px]">
-        <SegmentedControl
-          value={view}
-          onChange={(next) => {
-            setView(next);
-            switchMode('slot');
-            exitBulk();
-            // The plan is one street: open it on a zone rather than on "Tất cả".
-            if (next === 'PLAN' && zoneFilter == null) setZoneFilter(zones.data[0]!.zoneId);
-          }}
-          options={[
-            { value: 'MAP', label: 'Bản đồ' },
-            { value: 'PLAN', label: 'Sơ đồ' },
-          ]}
+      <div className="my-sm flex flex-wrap items-center justify-between gap-sm">
+        <div className="w-full max-w-[260px]">
+          <SegmentedControl
+            value={view}
+            onChange={(next) => {
+              setView(next);
+              switchMode('segment');
+              exitBulk();
+              // The plan is one street: open it on a zone rather than on "Tất cả".
+              if (next === 'PLAN' && zoneFilter == null) setZoneFilter(zones.data[0]!.zoneId);
+            }}
+            options={[
+              { value: 'MAP', label: 'Bản đồ' },
+              { value: 'PLAN', label: 'Sơ đồ' },
+            ]}
+          />
+        </div>
+        <Button
+          label="Thêm khu vực"
+          variant="outline"
+          icon={<Icon name="plus" size={18} color="currentColor" />}
+          fullWidth={false}
+          onPress={() => openNewZone(mode === 'segment' ? segmentLine : null)}
         />
       </div>
 
@@ -224,6 +321,7 @@ function SlotGridContent() {
           zoneId={zoneFilter}
           slots={data.slots}
           features={data.features}
+          initialSlotId={addedSlotId}
           onRefresh={() => void refresh()}
         />
       ) : (
@@ -261,7 +359,7 @@ function SlotGridContent() {
                     placePin({ latitude: fix.latitude, longitude: fix.longitude });
                   }}
                 />
-                {emptyGrid && <EmptyMapHint text="Chạm lên bản đồ để đặt vị trí." />}
+                {emptyGrid && <EmptyMapHint text="Chạm điểm đầu của đoạn vỉa hè cần đặt ô." />}
                 <Suspense
                   fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}
                 >
@@ -270,11 +368,12 @@ function SlotGridContent() {
                     features={data.features}
                     selectedSlotId={selected?.slotId ?? null}
                     highlightedSlotIds={bulkMode ? bulkIds : undefined}
-                    pins={pins}
+                    pins={mode === 'segment' ? [...segment, ...pins] : pins}
+                    segment={mode === 'segment' ? segmentLine : undefined}
                     candidates={preview?.candidates ?? []}
                     focus={focus}
                     myLocation={myLocation}
-                    ruler={!bulkMode && mode === 'batch' ? ruler : null}
+                    ruler={!bulkMode && segmentAction === 'batch' ? ruler : null}
                     streetBearings={streetBearings}
                     draft={draft}
                     onMoveSlot={editingSlot ? (_slot, point) => setPins([point]) : undefined}
@@ -289,10 +388,14 @@ function SlotGridContent() {
                         toggleBulk(slot.slotId);
                         return;
                       }
-                      if (mode === 'slot') {
-                        setSelected(slot);
-                        setPins([]);
+                      if (mode !== 'segment') return;
+                      // Picking the stretch's end: a dot there is the end, not a slot to edit.
+                      if (!selected && segment.length === 1) {
+                        placePin({ latitude: slot.latitude, longitude: slot.longitude });
+                        return;
                       }
+                      setSelected(slot);
+                      setPins([]);
                     }}
                   />
                 </Suspense>
@@ -305,85 +408,125 @@ function SlotGridContent() {
             </>
           }
           inspector={
-            <>
-              <GuidanceCard mode={mode} bulk={bulkMode} text={guidance} />
-              <SurveyTips />
-              {bulkMode && (
-                <BulkStatusPanel
-                  slots={bulkSlots}
-                  onDone={() => {
-                    exitBulk();
-                    void refresh();
-                  }}
-                  onCancel={exitBulk}
-                />
-              )}
-              {!bulkMode && mode === 'slot' && selected && (
-                <SlotPanel
-                  key={selected.versionToken}
-                  slot={selected}
-                  zones={zones.data}
-                  newPosition={selected.canEditGeometry ? (pins[0] ?? null) : null}
-                  streetBearing={streetBearings.get(selected.zoneId) ?? null}
-                  draftBearing={draftBearing}
-                  onDraftBearing={(bearing) =>
-                    setTurn(bearing == null ? null : { slotId: selected.slotId, bearing })
-                  }
-                  onClose={() => setSelected(null)}
-                  onChanged={(slot) => {
-                    setSelected(slot);
-                    setPins([]);
-                    setTurn(null);
-                    void refresh();
-                  }}
-                />
-              )}
-              {!bulkMode && mode === 'slot' && !selected && pins[0] && (
-                <NewSlotForm
-                  point={pins[0]}
-                  zones={zones.data}
-                  defaultZoneId={defaultZone}
-                  onCreated={() => {
-                    setPins([]);
-                    void refresh();
-                  }}
-                />
-              )}
-              {!bulkMode && mode === 'slot' && !selected && !pins[0] && <IdleInspector />}
-              {!bulkMode && mode === 'batch' && (
-                <BatchPanel
-                  pins={pins}
-                  onResetPins={() => {
-                    setPins([]);
-                    setPreview(null);
-                  }}
-                  zones={zones.data}
-                  defaultZoneId={defaultZone}
-                  preview={preview}
-                  onPreview={setPreview}
-                  onRuler={setRuler}
-                  onCreated={() => {
-                    setPins([]);
-                    setPreview(null);
-                    void refresh();
-                  }}
-                />
-              )}
-              {!bulkMode && mode === 'feature' && (
-                <FeaturePanel
-                  point={pins[0] ?? null}
-                  zones={zones.data}
-                  defaultZoneId={defaultZone}
-                  features={data.features}
-                  onFocus={focusOn}
-                  onClearPoint={() => setPins([])}
-                  onChanged={() => {
-                    setPins([]);
-                    void refresh();
-                  }}
-                />
-              )}
-            </>
+            newZone ? (
+              <ZoneEditor
+                key="new-zone"
+                zone={null}
+                headingId={zoneHeadingId}
+                onClose={() => setNewZone(null)}
+                onSaved={(_id, zone) => void onZoneCreated(zone)}
+                onConflict={() => undefined}
+              />
+            ) : (
+              <>
+                <GuidanceCard mode={mode} bulk={bulkMode} text={guidance} />
+                <SurveyTips />
+                {bulkMode && (
+                  <BulkStatusPanel
+                    slots={bulkSlots}
+                    onDone={() => {
+                      exitBulk();
+                      void refresh();
+                    }}
+                    onCancel={exitBulk}
+                  />
+                )}
+                {!bulkMode && mode === 'segment' && selected && (
+                  <SlotPanel
+                    key={selected.versionToken}
+                    slot={selected}
+                    zones={zones.data}
+                    newPosition={selected.canEditGeometry ? (pins[0] ?? null) : null}
+                    streetBearing={streetBearings.get(selected.zoneId) ?? null}
+                    draftBearing={draftBearing}
+                    onDraftBearing={(bearing) =>
+                      setTurn(bearing == null ? null : { slotId: selected.slotId, bearing })
+                    }
+                    onClose={() => setSelected(null)}
+                    onChanged={(slot) => {
+                      setSelected(slot);
+                      setPins([]);
+                      setTurn(null);
+                      void refresh();
+                    }}
+                  />
+                )}
+                {!bulkMode && mode === 'segment' && !selected && segmentLine && (
+                  <SegmentCard
+                    meters={distanceMeters(segmentLine[0], segmentLine[1])}
+                    action={segmentAction}
+                    onChoose={(next) => {
+                      setSegmentAction(next);
+                      setPins([]);
+                      setPreview(null);
+                      setSlotDetails(null);
+                    }}
+                    onReset={resetSegment}
+                    onNewZone={() => openNewZone(segmentLine)}
+                  />
+                )}
+                {placing && pins[0] && slotDetails && (
+                  <NewSlotForm
+                    key={`${pins[0].latitude},${pins[0].longitude}`}
+                    point={pins[0]}
+                    zones={zones.data}
+                    defaultZoneId={slotDetails.zoneId}
+                    defaultSize={slotDetails.size}
+                    onCreated={(slot) => {
+                      setPins([]);
+                      setSlotDetails(null);
+                      setAddedSlotId(slot.slotId);
+                      void refresh();
+                    }}
+                  />
+                )}
+                {placing && pins[0] && !slotDetails && (
+                  <PlacePicker
+                    key={`${pins[0].latitude},${pins[0].longitude}`}
+                    point={pins[0]}
+                    zones={zones.data}
+                    defaultZoneId={defaultZone}
+                    onPlaced={(slot) => {
+                      setPins([]);
+                      if (slot) setAddedSlotId(slot.slotId);
+                      void refresh();
+                    }}
+                    onDetails={(zoneId, size) => setSlotDetails({ zoneId, size })}
+                    onCancel={() => setPins([])}
+                  />
+                )}
+                {!bulkMode && mode === 'segment' && !selected && !segmentLine && <IdleInspector />}
+                {!bulkMode && mode === 'segment' && !selected && segmentAction === 'batch' && (
+                  <BatchPanel
+                    pins={segment}
+                    onResetPins={resetSegment}
+                    zones={zones.data}
+                    defaultZoneId={defaultZone}
+                    preview={preview}
+                    onPreview={setPreview}
+                    onRuler={setRuler}
+                    onCreated={() => {
+                      resetSegment();
+                      void refresh();
+                    }}
+                  />
+                )}
+                {!bulkMode && mode === 'feature' && (
+                  <FeaturePanel
+                    point={pins[0] ?? null}
+                    zones={zones.data}
+                    defaultZoneId={defaultZone}
+                    features={data.features}
+                    onFocus={focusOn}
+                    onClearPoint={() => setPins([])}
+                    onChanged={() => {
+                      setPins([]);
+                      void refresh();
+                    }}
+                  />
+                )}
+              </>
+            )
           }
         />
       )}
@@ -475,7 +618,7 @@ function SlotGridContent() {
                       toggleBulk(slot.slotId);
                       return;
                     }
-                    switchMode('slot');
+                    switchMode('segment');
                     setSelected(slot);
                   }}
                 />

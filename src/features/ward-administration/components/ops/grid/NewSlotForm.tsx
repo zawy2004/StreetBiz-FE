@@ -9,6 +9,7 @@ import {
   errorMessage,
   wardConfigApi,
   type SlotFacilities,
+  type WardSlot,
   type WardZone,
 } from '../../../ward-config-api';
 import {
@@ -24,7 +25,7 @@ import { hasBlock, sizeValue, usePlacementCheck } from './placement';
 import { SlotPhotosField } from './SlotPhotosField';
 
 /** A dashed, unpainted slot outline: a slot that does not exist yet. */
-function DraftPlate() {
+export function DraftPlate() {
   return (
     <span
       aria-hidden="true"
@@ -47,7 +48,7 @@ export function NewSlotForm({
   defaultZoneId: number;
   /** Starting size, e.g. the template dragged onto the slot plan. */
   defaultSize?: { widthMeters: number; lengthMeters: number };
-  onCreated: () => void;
+  onCreated: (slot: WardSlot) => void;
 }) {
   const [zoneId, setZoneId] = useState(defaultZoneId);
   const [width, setWidth] = useState(String(defaultSize?.widthMeters ?? 2));
@@ -90,7 +91,7 @@ export function NewSlotForm({
       }),
     onSuccess: (result) => {
       showToast(`Đã thêm ô ${result.slot.slotCode}`);
-      onCreated();
+      onCreated(result.slot);
     },
     onError: (error) => showToast(errorMessage(error)),
   });
