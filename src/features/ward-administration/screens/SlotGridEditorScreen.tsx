@@ -1,5 +1,6 @@
-import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 
 import { Button, Icon } from '@/components/common';
 import { LoadingState, showToast } from '@/components/feedback';
@@ -133,6 +134,33 @@ function SlotGridContent() {
   const gridSlots = grid.data?.slots;
   const streetBearings = useMemo(() => zoneStreetBearings(gridSlots ?? []), [gridSlots]);
   const refresh = () => client.invalidateQueries({ queryKey: ['ward', userId] });
+
+  // "Cấu hình lại" on a slot's page opens it here (?slot=<id>): on the map, picked, its sheet
+  // open. Once only: the link is dropped, so a later pick or a reload is not pulled back to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedSlotId = searchParams.get('slot');
+  useEffect(() => {
+    if (!linkedSlotId || !gridSlots) return;
+    setSearchParams(
+      (params) => {
+        params.delete('slot');
+        return params;
+      },
+      { replace: true },
+    );
+    const linked = gridSlots.find((s) => String(s.slotId) === linkedSlotId);
+    if (!linked) {
+      showToast('Không tìm thấy ô này trên lưới ô, có thể ô đã bị xoá.');
+      return;
+    }
+    setView('MAP');
+    setMode('segment');
+    setSelected(linked);
+    setFocus((f) => ({
+      point: { latitude: linked.latitude, longitude: linked.longitude },
+      key: (f?.key ?? 0) + 1,
+    }));
+  }, [linkedSlotId, gridSlots, setSearchParams]);
 
   if (zones.isPending || grid.isPending) return <GridLoading />;
   if (zones.error || grid.error)
