@@ -140,7 +140,7 @@ export function RentalApplicationDetailScreen() {
   const canWithdraw = WITHDRAWABLE_STATUSES.includes(app.applicationStatus);
   const size = slot.data
     ? [
-        formatSize(slot.data.widthMeters, slot.data.lengthMeters),
+        formatSize(slot.data.lengthMeters, slot.data.widthMeters),
         formatAreaSqm(slot.data.widthMeters, slot.data.lengthMeters),
       ]
         .filter(Boolean)

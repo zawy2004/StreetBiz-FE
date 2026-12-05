@@ -25,7 +25,7 @@ export function bayLabel(
 ): string {
   const measured = slot.widthMeters != null && slot.lengthMeters != null;
   const size = measured
-    ? `mặt tiền ${metres(slot.widthMeters!)}, sâu ${metres(slot.lengthMeters!)}, ${(slot.widthMeters! * slot.lengthMeters!).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} m²`
+    ? `mặt tiền ${metres(slot.lengthMeters!)}, sâu ${metres(slot.widthMeters!)}, ${(slot.widthMeters! * slot.lengthMeters!).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} m²`
     : 'chưa đo kích thước';
   const amenities = [
     slot.hasPower ? 'có điện' : 'không có điện',

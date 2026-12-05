@@ -73,7 +73,7 @@ describe('SlotBayDrawing', () => {
 
     expect(
       screen.getByRole('img', {
-        name: 'Ô NVL-14, mặt tiền 1,8 m, sâu 2,5 m, 4,5 m², có điện, không có nước, không có thùng rác',
+        name: 'Ô NVL-14, mặt tiền 2,5 m, sâu 1,8 m, 4,5 m², có điện, không có nước, không có thùng rác',
       }),
     ).toBeInTheDocument();
   });
