@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Button, Card, Icon, formatVnd } from '@/components/common';
 import { ConfirmDialog, ErrorState, LoadingState, showToast } from '@/components/feedback';
@@ -205,6 +206,12 @@ function PeriodCard({
           </p>
           {filing.authorityReference ? <p className="text-muted">Biên nhận: {filing.authorityReference}</p> : null}
           {filing.note ? <p className="text-muted">{filing.note}</p> : null}
+          {period.underDeclared ? (
+            <p role="alert" className="mt-2xs font-semibold text-error">
+              Số đã khai thấp hơn doanh thu StreetBiz đang ghi nhận cho kỳ này (
+              {formatVnd(period.systemRevenue)}). Kiểm tra lại; nếu khai thiếu, nộp tờ khai bổ sung.
+            </p>
+          ) : null}
           {filing.receiptUrl ? (
             <button type="button" className="mt-2xs text-label font-semibold text-primary" onClick={() => void openReceipt()}>
               Tải biên nhận đã đính kèm
@@ -213,24 +220,32 @@ function PeriodCard({
         </div>
       ) : null}
 
-      {period.canFile || filing ? (
-        <div className="mt-sm flex flex-wrap gap-xs">
-          {filing ? (
-            <>
-              <Button label="Sửa" variant="outline" size="sm" fullWidth={false} onPress={() => onFile(period)} />
-              <Button label="Gỡ xác nhận" variant="ghost" size="sm" fullWidth={false} onPress={() => onRetract(period)} />
-            </>
-          ) : (
-            <Button label="Xác nhận đã nộp" size="sm" fullWidth={false} onPress={() => onFile(period)} />
-          )}
-        </div>
-      ) : null}
+      <div className="mt-sm flex flex-wrap gap-xs">
+        {period.status !== 'NOT_REQUIRED' ? (
+          <Link
+            to={`/vendor/tax/guide?period=${period.periodType}-${period.periodNo}`}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-sm text-label font-semibold text-primary ring-1 ring-primary/40 hover:bg-tint-primary"
+          >
+            <Icon name="file-document-outline" size={16} color="currentColor" />
+            Số liệu & cách khai
+          </Link>
+        ) : null}
+        {filing ? (
+          <>
+            <Button label="Sửa" variant="outline" size="sm" fullWidth={false} onPress={() => onFile(period)} />
+            <Button label="Gỡ xác nhận" variant="ghost" size="sm" fullWidth={false} onPress={() => onRetract(period)} />
+          </>
+        ) : period.canFile ? (
+          <Button label="Xác nhận đã nộp" size="sm" fullWidth={false} onPress={() => onFile(period)} />
+        ) : null}
+      </div>
     </Card>
   );
 }
 
 /**
- * The yearly revenue notice and the four quarters. A household files with the tax office itself;
+ * The revenue notices (two in 2026: the first and the last six months) and the four quarters. A
+ * household files with the tax office itself;
  * here it only confirms that it did (and may keep the receipt), which stops the reminders and
  * tells its ward the notice is done.
  */

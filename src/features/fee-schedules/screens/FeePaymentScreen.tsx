@@ -238,6 +238,7 @@ function LiveFeePaymentScreen() {
                 disabled={checkout.isPending}
                 providers={offered}
                 payee={options.data?.payee}
+                testProviders={options.data?.testProviders}
               />
             )}
             {checkout.isError ? <CheckoutError message={errorMessage(checkout.error)} /> : null}

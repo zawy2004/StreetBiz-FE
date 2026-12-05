@@ -664,6 +664,8 @@ export const complianceApi = {
     acknowledgeEarlySanction?: boolean,
     /** Only inside the legal bracket of the chosen rate, with a reason (checked server-side). */
     amountOverride?: { amount: number; reason: string },
+    /** Điều 73 Luật XLVPHC: days the decision gives to pay (10 to 180); omitted = 10. */
+    paymentDueDays?: number,
   ) =>
     apiPost<WardViolationDetail>(`/ward/violations/${id}/sanction`, {
       penaltyScheduleId,
@@ -672,6 +674,7 @@ export const complianceApi = {
       acknowledgeEarlySanction,
       amountOverride: amountOverride?.amount,
       amountReason: amountOverride?.reason,
+      paymentDueDays,
     }),
 
   riskQueue: () => apiGet<WardRiskQueueItem[]>('/ward/insights/risk-queue'),
