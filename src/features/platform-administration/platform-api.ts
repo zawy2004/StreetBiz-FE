@@ -411,6 +411,14 @@ export type PlatformRefund = {
   reference: string | null;
   requestedAt: string;
   completedAt: string | null;
+  /** payOS: paid into the household's own account, so the household refunds it and the admin only follows. */
+  refundedByHousehold: boolean;
+  /** payOS, still owed: the household's deadline (a customer's "not received" restarts it). */
+  dueAt: string | null;
+  overdue: boolean;
+  customerConfirmedAt: string | null;
+  disputedAt: string | null;
+  disputeNote: string | null;
 };
 
 export type AuditLogEntry = {

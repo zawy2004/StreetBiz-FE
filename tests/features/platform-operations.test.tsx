@@ -68,11 +68,17 @@ const refund = (extra: Partial<PlatformRefund> = {}): PlatformRefund => ({
   amount: 45_000,
   refundReason: 'ORDER_REJECTED',
   complaintId: null,
-  provider: 'PAYOS',
+  provider: 'MOMO',
   status: 'PENDING',
   reference: null,
   requestedAt: '2026-12-04T03:00:00Z',
   completedAt: null,
+  refundedByHousehold: false,
+  dueAt: null,
+  overdue: false,
+  customerConfirmedAt: null,
+  disputedAt: null,
+  disputeNote: null,
   ...extra,
 });
 
@@ -245,6 +251,28 @@ describe('order refunds', () => {
     await waitFor(() =>
       expect(useToastStore.getState().message).toBe('Đã ghi nhận hoàn tiền đơn SB-0070'),
     );
+  });
+
+  it('only follows a payOS refund: the household deadline, overdue flag and customer answer, with no button', async () => {
+    vi.spyOn(platformApi, 'refunds').mockResolvedValue(
+      page([
+        refund({
+          provider: 'PAYOS',
+          refundedByHousehold: true,
+          dueAt: '2026-12-07T03:00:00Z',
+          overdue: true,
+          disputedAt: '2026-12-04T05:00:00Z',
+          disputeNote: 'Chưa thấy tiền về',
+        }),
+      ]),
+    );
+    mount('/platform/refunds', <RefundsScreen />);
+
+    const rows = await screen.findByRole('list', { name: 'Danh sách hoàn tiền' });
+    expect(within(rows).getByText('QUÁ HẠN')).toBeInTheDocument();
+    expect(within(rows).getByText(/Hộ kinh doanh quá hạn hoàn tiền/)).toBeInTheDocument();
+    expect(within(rows).getByText(/Chưa thấy tiền về/)).toBeInTheDocument();
+    expect(within(rows).queryByRole('button', { name: 'Đã hoàn tiền' })).not.toBeInTheDocument();
   });
 
   it('keeps the dialog and reloads on a 409', async () => {

@@ -64,7 +64,7 @@ function RefundsContent() {
     <Screen width="wide">
       <AppHeader
         title="Hoàn tiền đơn hàng"
-        subtitle="Các khoản phải trả lại người mua khi đơn bị từ chối, bị huỷ sau khi thanh toán hoặc khiếu nại được chấp thuận. Chuyển tiền xong thì ghi nhận kèm mã giao dịch."
+        subtitle="Các khoản phải trả lại người mua khi đơn bị từ chối, bị huỷ sau khi thanh toán hoặc khiếu nại được chấp thuận. Đơn payOS do hộ kinh doanh tự chuyển trả (quản trị viên theo dõi hạn và xác nhận của người mua); khoản qua ví MoMo/ZaloPay thì quản trị viên ghi nhận kèm mã giao dịch."
       />
 
       <div className="overflow-hidden rounded-[20px] bg-card shadow-card ring-1 ring-border/80">
@@ -148,13 +148,16 @@ function RefundsContent() {
 function RefundRow({ refund, onMark }: { refund: PlatformRefund; onMark: () => void }) {
   const pending = refund.status === 'PENDING';
   return (
-    <li className="flex flex-col gap-sm px-md py-sm lg:flex-row lg:items-center">
+    <li
+      className={`flex flex-col gap-sm px-md py-sm lg:flex-row lg:items-center ${refund.overdue ? 'bg-[#FDEBEA]/50 dark:bg-[#3A1414]/50' : ''}`}
+    >
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-xs text-[15px] font-semibold text-text">
           <span className="font-tabular">{formatVnd(refund.amount)}</span>
           <span className="text-muted">·</span>
           <span>Đơn {refund.orderCode}</span>
           <StatusBadge status={refund.status} />
+          {refund.overdue ? <OverdueBadge /> : null}
         </p>
         <p className="mt-0.5 text-body-sm text-muted">
           {refund.customerName ?? 'Người mua'} · {refund.storefrontName} ·{' '}
@@ -184,13 +187,57 @@ function RefundRow({ refund, onMark }: { refund: PlatformRefund; onMark: () => v
             </>
           ) : null}
         </p>
+        <FollowUp refund={refund} />
       </div>
-      {pending ? (
+      {pending && !refund.refundedByHousehold ? (
         <div className="flex lg:justify-end">
           <PanelButton size="sm" variant="approve" label="Đã hoàn tiền" onPress={onMark} />
         </div>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * payOS orders are paid into the household's own account, so the household refunds them and the
+ * customer confirms; the administrator follows the deadline and the customer's answer here.
+ */
+function FollowUp({ refund }: { refund: PlatformRefund }) {
+  if (!refund.refundedByHousehold) return null;
+  const lines: string[] = [];
+  if (refund.status === 'PENDING') {
+    lines.push(
+      refund.overdue
+        ? `Hộ kinh doanh quá hạn hoàn tiền (hạn ${formatDateTime(refund.dueAt)}): điểm bán đang tạm ngừng nhận đơn online.`
+        : `Hộ kinh doanh tự chuyển trả, hạn ${formatDateTime(refund.dueAt) ?? '—'}.`,
+    );
+  }
+  if (refund.disputedAt) {
+    lines.push(
+      `Người mua báo chưa nhận được tiền lúc ${formatDateTime(refund.disputedAt)}${refund.disputeNote ? `: “${refund.disputeNote}”` : ''}.`,
+    );
+  }
+  if (refund.status === 'SUCCESS') {
+    lines.push(
+      refund.customerConfirmedAt
+        ? `Người mua đã xác nhận nhận lại tiền lúc ${formatDateTime(refund.customerConfirmedAt)}.`
+        : 'Hộ kinh doanh đã ghi nhận chuyển trả, chờ người mua xác nhận.',
+    );
+  }
+  return (
+    <ul className="mt-0.5 text-body-sm text-text">
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+function OverdueBadge() {
+  return (
+    <span className="inline-flex h-6 items-center rounded-[6px] border border-[#8F1717]/30 bg-[#FDEBEA] px-2 text-badge text-[#8F1717] dark:border-[#FF9A90]/30 dark:bg-[#3A1414] dark:text-[#FF9A90]">
+      QUÁ HẠN
+    </span>
   );
 }
 
