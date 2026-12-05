@@ -173,12 +173,19 @@ describe('SlotApplyForm', () => {
     );
   });
 
+  // A quote line reads "name · how it is worked out", then its amount.
+  const quoteLine = (text: string) =>
+    screen.findByText((_, el) => el?.tagName === 'LI' && !!el.textContent?.startsWith(text));
+
   it('shows the fee lines and the estimated total from the quote', async () => {
     renderWithProviders(<SlotApplyForm slot={slot} />);
 
     // A whole-month term reads per month, even for a per-day fee.
-    expect(await screen.findByText(/Phí vệ sinh \(90k\/tháng × 3 tháng\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Tiền đặt cọc \(một lần\)/)).toBeInTheDocument();
+    expect(await quoteLine('Phí vệ sinh · 90k × 3 tháng')).toBeInTheDocument();
+    expect(await quoteLine('Tiền đặt cọc · mỗi kỳ thuê')).toBeInTheDocument();
+    // The documents behind the lines are folded away under one heading.
+    expect(screen.getByText('Căn cứ thu')).toBeInTheDocument();
+    expect(screen.queryByText(/^Căn cứ:/)).not.toBeInTheDocument();
     expect(screen.getByText('3.620.000 đ')).toBeInTheDocument();
     expect(api.getSlotQuote).toHaveBeenCalledWith(10, 90);
   });
@@ -213,9 +220,9 @@ describe('SlotApplyForm', () => {
     });
     renderWithProviders(<SlotApplyForm slot={slot} />);
 
-    expect(await screen.findByText('Tiền thuê ô (900k/tháng × 3 tháng)')).toBeInTheDocument();
+    expect(await quoteLine('Tiền thuê ô · 900k × 3 tháng')).toBeInTheDocument();
     expect(screen.getByText('Khuyến mãi thuê theo quý (-10%)')).toBeInTheDocument();
-    expect(screen.getByText('Tiền đặt cọc (hoàn lại khi kết thúc)')).toBeInTheDocument();
+    expect(await quoteLine('Tiền đặt cọc · hoàn lại')).toBeInTheDocument();
     expect(screen.getByText('3.350.000 đ')).toBeInTheDocument();
     // Rent and deposit are not repeated below the quote lines.
     expect(screen.queryByText('Tiền thuê tính vào hợp đồng')).not.toBeInTheDocument();

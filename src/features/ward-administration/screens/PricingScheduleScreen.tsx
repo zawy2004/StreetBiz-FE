@@ -58,6 +58,7 @@ import {
   monthPriceError,
   ZONE_LIMITS,
 } from '../components/ops/schedule/zone-limits';
+import { formatPercent } from '@/features/sidewalk-slots/slot-format';
 
 const INTRO =
   'Giá thuê tính theo khu vực. Muốn định giá khác nhau theo vị trí (ví dụ đoạn gần ngã tư và đoạn trong hẻm), hãy chia thành nhiều khu vực nhỏ theo đoạn đường. Mỗi khu vực chỉ được mở khi có văn bản cho phép.';
@@ -269,7 +270,7 @@ function ZoneTags({ zone }: { zone: WardZone }) {
         <SignTag>Theo tháng {formatVnd(zone.pricePerMonth)}</SignTag>
       ) : null}
       {zone.quarterDiscountPercent ? (
-        <SignTag tone="mango">-{zone.quarterDiscountPercent}% theo quý</SignTag>
+        <SignTag tone="mango">-{formatPercent(zone.quarterDiscountPercent)}% theo quý</SignTag>
       ) : null}
       {zone.feeComponents.length > 0 && (
         <SignTag tone="warm">+{zone.feeComponents.length} phụ phí</SignTag>
@@ -559,7 +560,7 @@ export function ZoneEditor({
                 <>
                   {overnight && <SignTag tone="mango">QUA ĐÊM</SignTag>}
                   {draft.rentalMode === 'EVENT' && <SignTag tone="mango">Sự kiện</SignTag>}
-                  {discount ? <SignTag tone="mango">-{discount}% theo quý</SignTag> : null}
+                  {discount ? <SignTag tone="mango">-{formatPercent(discount)}% theo quý</SignTag> : null}
                   {draft.feeComponents.length > 0 && (
                     <SignTag tone="warm">+{draft.feeComponents.length} phụ phí</SignTag>
                   )}

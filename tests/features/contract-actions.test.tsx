@@ -253,7 +253,7 @@ describe('Chi tiết đơn thuê', () => {
     expect(screen.getByText('#3')).toBeInTheDocument();
     expect(screen.getByText('90 ngày')).toBeInTheDocument();
     expect(await screen.findByText('30.000 đ')).toBeInTheDocument();
-    expect(screen.getByText('2 × 3 m · 6 m²')).toBeInTheDocument();
+    expect(screen.getByText('3 × 2 m · 6 m²')).toBeInTheDocument();
     expect(screen.getByText('05:00 – 22:00')).toBeInTheDocument();
   });
 

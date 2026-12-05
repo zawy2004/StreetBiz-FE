@@ -24,7 +24,9 @@ export type Corridor = {
 
 // A feature belongs to the plan only when it lies along the street and close
 // to it; anything farther is another street's furniture, not this corridor's.
-const FEATURE_MAX_ALONG_OVERHANG_METERS = 25;
+// As far past either end as the stretches share items out (zone-stretches.ts), so a feature
+// given to a stretch is drawn on it.
+const FEATURE_MAX_ALONG_OVERHANG_METERS = 30;
 const FEATURE_MAX_CROSS_METERS = 60;
 
 export function buildCorridor(
