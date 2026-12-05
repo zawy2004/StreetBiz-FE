@@ -201,7 +201,10 @@ export const PLATFORM_TABS: RoleTabItem[] = [
     label: 'Tài khoản',
     icon: 'account-group-outline',
   },
+  { to: '/platform/officers', label: 'Cán bộ phường', icon: 'shield-check-outline' },
   { to: '/platform/moderation', label: 'Kiểm duyệt', icon: 'shield-alert-outline' },
+  { to: '/platform/refunds', label: 'Hoàn tiền', icon: 'cash-multiple' },
   { section: 'Cấu hình', to: '/platform/categories', label: 'Danh mục', icon: 'shape-outline' },
   { to: '/platform/tax-policies', label: 'Chính sách thuế', icon: 'calculator' },
+  { section: 'Giám sát', to: '/platform/audit-logs', label: 'Nhật ký hệ thống', icon: 'receipt-text-outline' },
 ];
