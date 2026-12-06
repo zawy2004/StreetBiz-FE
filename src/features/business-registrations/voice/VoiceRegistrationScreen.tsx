@@ -509,7 +509,11 @@ function InterviewContainer() {
   );
 }
 
-/** Optional photo of the cart or stall (OTHER); a fixed storefront also needs its licence. */
+/**
+ * Optional photo of the cart or stall (OTHER); a fixed storefront in a conditional business line
+ * may add its sub-licence. Neither is required: the household business certificate is what this
+ * procedure issues, so it cannot be asked for here.
+ */
 function PhotoStep() {
   const setPhase = useVoiceSessionStore((s) => s.setPhase);
   const vendorType = useVoiceSessionStore((s) => s.draft.vendorType);
@@ -563,7 +567,9 @@ function PhotoStep() {
         <p className="text-body-lg text-muted">Không bắt buộc — bỏ qua được.</p>
         <div className={`grid gap-sm ${fixed ? 'sm:grid-cols-2' : 'sm:max-w-[360px]'}`}>
           {picker(EVIDENCE_TYPE.other, 'Ảnh xe hoặc quầy', 'không bắt buộc')}
-          {fixed ? picker(EVIDENCE_TYPE.businessLicense, EVIDENCE_LABELS.BUSINESS_LICENSE, 'bắt buộc') : null}
+          {fixed
+            ? picker(EVIDENCE_TYPE.businessLicense, EVIDENCE_LABELS.BUSINESS_LICENSE, 'không bắt buộc')
+            : null}
         </div>
         {error ? (
           <p role="alert" className="text-body-md font-medium text-error">

@@ -284,7 +284,7 @@ describe('ward review: eKYC results and evidence', () => {
       'CCCD mặt trước',
       'Ảnh chân dung',
       'CCCD mặt sau',
-      'Giấy phép kinh doanh',
+      'Giấy phép kinh doanh (ngành có điều kiện)',
     ]);
   });
 });
