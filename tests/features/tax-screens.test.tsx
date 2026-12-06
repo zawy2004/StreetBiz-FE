@@ -888,6 +888,18 @@ describe('WardTaxScreen', () => {
     expect(screen.queryByText('Bánh mì Cô Lan')).not.toBeInTheDocument();
   });
 
+  it('points to the legal page instead of quoting the policy decree on the overview', async () => {
+    wardRoutes();
+    mount('/ward/tax', '/ward/tax', <WardTaxScreen />);
+
+    await screen.findByText('7/12');
+    expect(screen.queryByText(/Căn cứ:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/phiên bản/)).not.toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Căn cứ pháp lý' });
+    expect(link).toHaveAttribute('href', '/legal/basis#thue');
+    expect(link).toHaveAttribute('title', 'Nghị định 141/2026/NĐ-CP');
+  });
+
   it('shows revenue only for the household that shares it, with the tax code masked', async () => {
     wardRoutes();
     mount('/ward/tax', '/ward/tax', <WardTaxScreen />);

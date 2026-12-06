@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button, Card, Icon, formatVnd } from '@/components/common';
 import { ErrorState, LoadingState, showToast } from '@/components/feedback';
+import { HelpTip } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { errorMessage, taxApi, type TaxPeriodDto, type TaxPeriodType } from '@/core/api';
@@ -269,7 +270,10 @@ export function TaxFilingGuideScreen() {
                           quyết toán thuế TNCN năm.
                         </li>
                       </ul>
-                      <p className="mt-xs text-body-xs text-muted">{sheet.data.formsNote}</p>
+                      <p className="relative mt-xs flex items-center gap-1 text-body-xs text-muted">
+                        Về các mẫu tờ khai
+                        <HelpTip text={sheet.data.formsNote} />
+                      </p>
                     </Card>
                   </aside>
                 </div>

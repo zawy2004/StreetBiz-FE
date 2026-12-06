@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon, formatVnd } from '@/components/common';
 import { ErrorState, Skeleton, showToast } from '@/components/feedback';
-import { TextField } from '@/components/forms';
+import { HelpLine, TextField } from '@/components/forms';
 import { Section } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { saveFile } from '@/core/utils/save-file';
@@ -193,11 +193,10 @@ export function TreasuryPanel() {
             </span>
             Nhập bảng kê của Kho bạc
           </p>
-          <p className="text-body-sm text-muted">
-            Tải tệp Excel (.xlsx) Kho bạc gửi phường: mỗi dòng một khoản thu, có số tiền và số chứng từ hoặc số
-            quyết định. Biên lai khớp được ghi nhận tự động; khoản nộp mà hộ chưa gửi biên lai cũng được ghi
-            nhận.
-          </p>
+          <HelpLine
+            label="Tệp Excel (.xlsx) Kho bạc gửi phường"
+            text="Mỗi dòng một khoản thu, có số tiền và số chứng từ hoặc số quyết định. Biên lai khớp được ghi nhận tự động; khoản nộp mà hộ chưa gửi biên lai cũng được ghi nhận."
+          />
           {(imports.data?.uncheckedAcceptedCount ?? 0) > 0 ? (
             <p role="status" className="rounded-[12px] bg-[#FFF4DB] px-sm py-xs text-body-sm text-[#7A4D00] dark:bg-[#3A2A0A] dark:text-[#FFD27A]">
               {imports.data?.uncheckedAcceptedCount} biên lai đã ghi nhận nhưng chưa có trong bảng kê nào của Kho

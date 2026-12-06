@@ -6,6 +6,7 @@ import { VENDOR_TYPE, type ApiVendorType } from '@/core/api';
 import { useWards } from '@/core/auth/useWards';
 import { FrontageMiniArt } from '../registration-art';
 import { playOnce } from '../ui-motion';
+import { HelpTip } from '@/components/forms';
 
 /** Name size steps down as it grows, then wraps to two lines, so the sign never overflows. */
 function nameSize(length: number) {
@@ -281,10 +282,12 @@ export function AddressPurposeBox({ children }: { children: ReactNode }) {
       <div className="flex items-start gap-sm">
         <FrontageMiniArt className="h-[60px] w-[80px] shrink-0" />
         <div className="min-w-0">
-          <h3 className="text-headline-md text-text">Địa chỉ dùng để làm gì</h3>
-          <p className="mt-1 text-body-md text-text/80">
-            Phường dùng địa chỉ này để xét ô vỉa hè liền kề mặt tiền cửa hàng của bạn.
-          </p>
+          <div className="relative flex items-center gap-1">
+            <h3 className="text-headline-md text-text">Địa chỉ dùng để làm gì</h3>
+            <HelpTip
+              text={'Phường dùng địa chỉ này để xét ô vỉa hè liền kề mặt tiền cửa hàng của bạn.'}
+            />
+          </div>
         </div>
       </div>
       <div>

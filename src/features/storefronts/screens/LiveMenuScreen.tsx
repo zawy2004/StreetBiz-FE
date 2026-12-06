@@ -316,7 +316,7 @@ export function LiveMenuScreen() {
           onChangeText={setPriceUnit}
           maxLength={30}
           placeholder="VD: ổ, ly, phần, kg"
-          helperText="Bắt buộc: giá niêm yết phải kèm đơn vị tính (Luật Giá 2023)."
+          helperText="Bắt buộc: giá niêm yết phải kèm đơn vị tính."
         />
         <UnitChips value={priceUnit} onPick={setPriceUnit} />
       </div>

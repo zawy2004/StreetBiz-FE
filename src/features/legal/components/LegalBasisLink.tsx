@@ -13,7 +13,15 @@ export function LegalBasisLink({
   className = '',
 }: {
   title?: string;
-  anchor?: 'tuyen' | 'duyet-ho-so' | 'cap-phuong' | 'kinh-doanh' | 'du-lieu' | 'xu-phat';
+  anchor?:
+    | 'tuyen'
+    | 'duyet-ho-so'
+    | 'cap-phuong'
+    | 'kinh-doanh'
+    | 'du-lieu'
+    | 'xu-phat'
+    | 'phi-thue-o'
+    | 'thue';
   className?: string;
 }) {
   return (

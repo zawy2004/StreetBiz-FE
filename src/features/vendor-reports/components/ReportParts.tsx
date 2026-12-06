@@ -4,6 +4,7 @@ import { Icon, KerbTag, type IconName } from '@/components/common';
 import { SlotPlate } from '@/features/buyer-discovery/components/storefront/SlotPlate';
 import { OffSlotIllustration } from '@/features/vendor-map/components/StreetArt';
 import type { PublicVendorProfile } from '@/features/vendor-map/community-api';
+import { HelpLine } from '@/components/forms';
 
 /**
  * The head of the report, set like an official letter: who it goes to (the
@@ -208,10 +209,13 @@ export function AfterSubmitSteps({ across = false }: { across?: boolean }) {
           ))}
         </ol>
       </div>
-      <p className="text-body-sm text-muted">
-        Bạn nhận mã phản ánh ngay khi gửi, và thông báo khi phường có kết quả (xem ở mục Phản ánh
-        của tôi).
-      </p>
+      <HelpLine
+        label="Theo dõi phản ánh"
+        text={
+          'Bạn nhận mã phản ánh ngay khi gửi, và thông báo khi phường có kết quả (xem ở mục Phản ánh của tôi).'
+        }
+        className="text-body-sm text-muted"
+      />
     </section>
   );
 }

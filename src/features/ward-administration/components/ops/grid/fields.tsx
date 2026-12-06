@@ -11,7 +11,9 @@ import {
   type StreetFeatureType,
   type WardZone,
 } from '../../../ward-config-api';
-import { hasBlock, zoneMeta } from './placement';
+import { hasBlock } from './placement';
+import { ZoneCombobox } from './ZoneCombobox';
+import { zoneChoices } from './zone-search';
 import { featureIcon } from './tokens';
 
 /**
@@ -70,9 +72,8 @@ export function SheetRule({ children }: { children: ReactNode }) {
 }
 
 /**
- * Zone choice as chips that carry the zone's day price and hours, which the
- * screen has already loaded. Same `.field` frame as the other inputs, so the
- * label moves beside the chips on wide sheets exactly like theirs.
+ * Zone choice inside a sheet: the zone card and its searchable list (ZoneCombobox) in the same
+ * `.field` frame as the other inputs, so the label moves beside it on wide sheets exactly like theirs.
  */
 export function ZonePicker({
   label,
@@ -85,48 +86,19 @@ export function ZonePicker({
   zones: WardZone[];
   value: number | null;
   onChange: (zoneId: number | null) => void;
-  /** Adds a first "all zones" chip (value null). */
+  /** Adds a first "all zones" entry (value null). */
   allLabel?: string;
 }) {
-  const options: { id: number | null; name: string; meta: string }[] = [
-    ...(allLabel ? [{ id: null, name: allLabel, meta: `${zones.length} khu vực` }] : []),
-    ...zones.map((z) => ({ id: z.zoneId, name: z.zoneName, meta: zoneMeta(z) })),
-  ];
   return (
     <div className="field" data-align="center">
       <span className="field-label text-label text-text">{label}</span>
       <div className="field-control">
-        <div
-          role="radiogroup"
-          aria-label={label}
-          className="no-scrollbar -mx-1 flex gap-xs overflow-x-auto px-1 py-0.5 md:flex-wrap md:overflow-visible"
-        >
-          {options.map((opt) => {
-            const selected = opt.id === value;
-            return (
-              <button
-                key={opt.id ?? 'all'}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChange(opt.id)}
-                className={[
-                  'flex min-h-12 shrink-0 flex-col justify-center rounded-[12px] border px-sm py-1 text-left transition-colors duration-150',
-                  selected
-                    ? 'border-primary bg-tint-primary shadow-[0_8px_20px_-14px_rgb(var(--c-primary)/0.9)]'
-                    : 'border-border bg-card hover:border-text/30',
-                ].join(' ')}
-              >
-                <span
-                  className={`max-w-[220px] truncate text-label font-semibold ${selected ? 'text-primary' : 'text-text'}`}
-                >
-                  {opt.name}
-                </span>
-                <span className="font-tabular text-body-xs text-muted">{opt.meta}</span>
-              </button>
-            );
-          })}
-        </div>
+        <ZoneCombobox
+          label={label}
+          choices={zoneChoices(zones, allLabel)}
+          value={value}
+          onChange={onChange}
+        />
       </div>
     </div>
   );

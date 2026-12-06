@@ -249,7 +249,7 @@ function OrderComplaintReviewContent() {
                 value={notes}
                 onChangeText={(value) => setNotes(value.slice(0, 1_000))}
                 multiline
-                helperText={`${notes.length}/1000 ký tự`}
+                counter={`${notes.length}/1000 ký tự`}
                 placeholder="Nêu kết quả xác minh và căn cứ quyết định..."
               />
               <span

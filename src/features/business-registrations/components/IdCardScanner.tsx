@@ -24,6 +24,7 @@ import { DocPicker, UploadBadge, type UploadState } from './wizard/DocPicker';
 import { ConsentRow, IdCardFace, PortraitFace } from './wizard/OwnerParts';
 import { kycSource } from '../kyc-source';
 import { playOnce } from './ui-motion';
+import { HelpLine } from '@/components/forms';
 
 /** Draft fields `applyExtraction` may fill, reported up so the form can tag them [AI]. */
 export type AiFilledKey =
@@ -388,10 +389,11 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
               ))}
             </ul>
           ) : null}
-          <p className="mt-1 text-body-sm text-muted">
-            Kết quả này chỉ cho biết hai ảnh có cùng khuôn mặt hay không; cán bộ phường vẫn đối
-            chiếu CCCD gốc trước khi duyệt hồ sơ.
-          </p>
+          <HelpLine
+            label="Về kết quả đối chiếu"
+            text="Kết quả này chỉ cho biết hai ảnh có cùng khuôn mặt hay không; cán bộ phường vẫn đối chiếu CCCD gốc trước khi duyệt hồ sơ."
+            className="mt-1 text-body-sm text-muted"
+          />
         </AiHint>
       ) : null}
 

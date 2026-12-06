@@ -9,6 +9,12 @@ type Props = {
 
 export function BottomSheet({ visible, onClose, children }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  // Callers pass a fresh onClose on every render: kept in a ref, so the effect below (which moves
+  // focus into the sheet) runs when the sheet opens, not again after every keystroke in a field.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
   useEffect(() => {
     if (!visible) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -23,7 +29,7 @@ export function BottomSheet({ visible, onClose, children }: Props) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -44,7 +50,7 @@ export function BottomSheet({ visible, onClose, children }: Props) {
       document.removeEventListener('keydown', onKeyDown);
       previous?.focus();
     };
-  }, [visible, onClose]);
+  }, [visible]);
 
   if (!visible) return null;
 

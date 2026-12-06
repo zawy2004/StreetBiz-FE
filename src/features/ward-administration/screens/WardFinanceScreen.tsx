@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
 import { EmptyState, ErrorState, showToast } from '@/components/feedback';
-import { SegmentedControl, TextField } from '@/components/forms';
+import { HelpLine, SegmentedControl, TextField } from '@/components/forms';
 import { AppHeader, Screen, Section } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { useAuthStore } from '@/store/auth-store';
@@ -313,7 +313,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
               value={decisionNumber}
               onChangeText={setDecisionNumber}
               maxLength={50}
-              helperText="Điều 77: miễn tiền phạt bằng quyết định của người đã ra quyết định xử phạt."
+              helperText="Miễn tiền phạt bằng quyết định của người đã ra quyết định xử phạt."
             />
           ) : null}
           <TextField
@@ -418,10 +418,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
       </div>
     ) : p.status === 'UNPAID' ? (
       <div className="flex flex-col gap-xs">
-        <p className="text-body-sm text-muted">
-          Tiền phạt nộp vào Kho bạc Nhà nước, phường không thu. Hộ gửi biên lai ở mục Biên lai nộp phạt;
-          phường kiểm tra rồi đối chiếu bảng kê của Kho bạc.
-        </p>
+        <HelpLine label="Tiền phạt nộp vào Kho bạc" text={"Tiền phạt nộp vào Kho bạc Nhà nước, phường không thu. Hộ gửi biên lai ở mục Biên lai nộp phạt; phường kiểm tra rồi đối chiếu bảng kê của Kho bạc."} className="text-body-sm text-muted" />
         {canRelieve ? (
           <div className="flex flex-wrap gap-xs">
             <Button

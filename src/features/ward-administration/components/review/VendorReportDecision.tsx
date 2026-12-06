@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 
 import { Button, formatVnd, Icon } from '@/components/common';
-import { SelectField } from '@/components/forms';
+import { HelpLine, SelectField } from '@/components/forms';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
 import type { VendorReportOutcome } from '@/core/api/ai-api';
@@ -275,9 +275,11 @@ export function VendorReportFacts({
               {reportsAgainstVendor90Days}
             </dd>
           </div>
-          <p className="text-body-xs text-muted">
-            Chỉ để tham khảo: không phải điểm số, không dùng để tự xử lý.
-          </p>
+          <HelpLine
+            label="Chỉ để tham khảo"
+            text="Không phải điểm số, không dùng để tự xử lý."
+            className="text-body-xs text-muted"
+          />
         </div>
       ) : null}
     </dl>

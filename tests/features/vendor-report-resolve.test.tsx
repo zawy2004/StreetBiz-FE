@@ -230,7 +230,7 @@ describe('ward report detail (live)', () => {
     expect(within(evidence).getByText(/bản số 3/)).toBeInTheDocument();
     expect(screen.getByText('Hết ngày 30/10/2026')).toBeInTheDocument();
     expect(screen.getByText('Phản ánh về người bán này trong 90 ngày')).toBeInTheDocument();
-    expect(screen.getByText(/không phải điểm số, không dùng để tự xử lý/)).toBeInTheDocument();
+    expect(screen.getByText(/Không phải điểm số, không dùng để tự xử lý/)).toBeInTheDocument();
     expect(screen.queryByText(/chưa có trên máy chủ/)).not.toBeInTheDocument();
   });
 

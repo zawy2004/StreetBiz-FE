@@ -308,7 +308,7 @@ export function WardFoodSafetyReviewScreen() {
                 multiline
                 maxLength={500}
                 placeholder="VD: Hồ sơ đầy đủ, đề nghị Ban Quản lý ATTP kiểm tra thực tế."
-                helperText={`${reason.length}/500`}
+                counter={`${reason.length}/500`}
               />
               <div className="flex flex-col gap-sm">
                 <DecisionButton
@@ -373,7 +373,7 @@ export function WardFoodSafetyReviewScreen() {
                 multiline
                 maxLength={500}
                 placeholder="VD: Cơ sở đạt điều kiện ATTP."
-                helperText={`${reason.length}/500`}
+                counter={`${reason.length}/500`}
               />
               <DecisionButton
                 label="Ghi nhận: Đạt ATTP"

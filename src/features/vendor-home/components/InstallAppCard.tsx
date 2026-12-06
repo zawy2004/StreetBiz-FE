@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button, Icon } from '@/components/common';
 import { useInstallPrompt } from '@/core/pwa/install-prompt';
+import { HelpTip } from '@/components/forms';
 
 const DISMISSED_KEY = 'streetbiz:install-card-dismissed';
 
@@ -46,12 +47,12 @@ export function InstallAppCard() {
           <Icon name="phone-outline" size={22} color="currentColor" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-bold leading-5 text-text">
-            Cài StreetBiz lên điện thoại
-          </h2>
-          <p className="mt-0.5 text-body-md text-muted">
-            Mở nhanh như một ứng dụng, và giấy phép vẫn hiện được khi mất sóng.
-          </p>
+          <div className="relative flex items-center gap-1">
+            <h2 className="text-[15px] font-bold leading-5 text-text">
+              Cài StreetBiz lên điện thoại
+            </h2>
+            <HelpTip text={'Mở nhanh như một ứng dụng, và giấy phép vẫn hiện được khi mất sóng.'} />
+          </div>
         </div>
       </div>
 

@@ -20,6 +20,7 @@ import { GridWorkbench, MapLoading } from './GridWorkbench';
 import { NewSlotForm } from './NewSlotForm';
 import { hasBlock } from './placement';
 import { SlotPanel } from './SlotPanel';
+import { outsideAreaHint, pointInsideZone, stretchInsideZone, zoneAreaShapes } from './zone-areas';
 import {
   axisFrame,
   axisFromPins,
@@ -48,6 +49,7 @@ import {
   SLOT_TEMPLATES,
   type SlotTemplate,
 } from './street-plan-model';
+import { HelpLine } from '@/components/forms';
 
 const SlotGridMap = lazy(() =>
   import('../../SlotGridMap').then((m) => ({ default: m.SlotGridMap })),
@@ -96,6 +98,8 @@ export function SlotPlanView({
   onRefresh: () => void;
 }) {
   const zone = zones.find((z) => z.zoneId === zoneId);
+  // Every zone's area, as on the map screen: the one shown stands out, the rest are faint.
+  const zoneAreas = useMemo(() => zoneAreaShapes(zones), [zones]);
   const zoneSlots = useMemo(() => slots.filter((s) => s.zoneId === zoneId), [slots, zoneId]);
   const zoneFeatures = useMemo(
     () => features.filter((f) => f.zoneId === zoneId),
@@ -164,7 +168,8 @@ export function SlotPlanView({
       ? axisFromPins(axisPins[0]!, axisPins[1]!)
       : null;
   // Drawn, but shorter than the server saves.
-  const pickedTooShort = pickedAxis != null && axisFrame(pickedAxis).lengthMeters < MIN_STRETCH_METERS;
+  const pickedTooShort =
+    pickedAxis != null && axisFrame(pickedAxis).lengthMeters < MIN_STRETCH_METERS;
   // Until a stretch is saved, the plan reads one from where the slots stand.
   const axis: ZoneStreetAxis | null =
     pickedAxis ?? saved ?? (segments.length === 0 && !drawing ? suggested : null);
@@ -630,10 +635,23 @@ export function SlotPlanView({
       return;
     }
     if (picking) {
-      setDrawing((d) => {
-        const pins = d?.pins ?? [];
-        return { mode: d?.mode ?? 'new', pins: pins.length >= 2 ? [point] : [...pins, point] };
-      });
+      const pins = drawing?.pins ?? [];
+      const mode = drawing?.mode ?? 'new';
+      // A stretch of a zone that has others must lie inside the zone's area: a tap outside it is
+      // refused at once, and so is a second point whose line leaves the area.
+      const redrawn = mode === 'redraw' ? (segments[index]?.segmentId ?? null) : null;
+      const startOver = pins.length !== 1;
+      if (zone && !pointInsideZone(zone, point, redrawn)) {
+        showToast(`Điểm này nằm ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)}`);
+        return;
+      }
+      if (!startOver && zone && !stretchInsideZone(zone, pins[0]!, point, redrawn)) {
+        showToast(
+          `Đoạn này ra ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)} Chạm lại điểm thứ hai.`,
+        );
+        return;
+      }
+      setDrawing({ mode, pins: pins.length >= 2 ? [point] : [...pins, point] });
       return;
     }
     // A dot on the map is an item at exactly that spot; the plan places it by its coordinates.
@@ -825,15 +843,10 @@ export function SlotPlanView({
       );
     }
     return (
-      <p className="flex items-start gap-xs rounded-[14px] bg-sunken px-sm py-xs text-body-sm text-text">
-        <Icon
-          name="information-outline"
-          size={18}
-          color="currentColor"
-          className="mt-0.5 shrink-0"
-        />
-        Bấm “+” hoặc kéo từ khay vào sơ đồ, bản đồ. Bấm một mục để sửa, × để xoá.
-      </p>
+      <HelpLine
+        label="Cách thêm và sửa"
+        text="Bấm “+” hoặc kéo từ khay vào sơ đồ, bản đồ. Bấm một mục để sửa, × để xoá."
+      />
     );
   })();
 
@@ -999,6 +1012,8 @@ export function SlotPlanView({
                   candidates={[]}
                   focus={focus}
                   axisLine={frame ? [frame.start, frame.end] : null}
+                  zoneAreas={zoneAreas}
+                  activeZoneId={zoneId}
                   unprojectRef={unprojectRef}
                   draft={
                     selected?.canEditGeometry
@@ -1184,9 +1199,7 @@ function PlannedSlotsCard({
         {note('A', na, filledA)} · {note('B', nb, filledB)}
       </p>
       {(plannedA == null || plannedB == null) && (
-        <p className="text-body-xs text-muted">
-          Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối.
-        </p>
+        <HelpLine label="Về vị trí trên dãy" text={"Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối."} className="text-body-xs text-muted" />
       )}
     </section>
   );

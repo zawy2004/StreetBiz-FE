@@ -1,10 +1,13 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 
 import { Button, Icon } from '@/components/common';
+import type { WardZone } from '../../../ward-config-api';
 import { InspectorCard } from './fields';
 import { PinPlusGlyph, StripGlyph } from './ModePalette';
 import { formatSegment } from './placement';
 import { MIN_STRETCH_METERS } from './street-axis';
+import { outsideAreaHint } from './zone-areas';
+import { HelpLine } from '@/components/forms';
 
 export type SegmentAction = 'batch' | 'single';
 
@@ -24,42 +27,81 @@ const ACTIONS: { value: SegmentAction; label: string; hint: string; glyph: () =>
     },
   ];
 
+/** Only the first point is down: say what comes next, and let it be taken back. */
+export function FirstPointCard({ onUndo }: { onUndo: () => void }) {
+  return (
+    <InspectorCard eyebrow="Đoạn vỉa hè" title="Đã chấm điểm đầu">
+      <p className="text-body-md text-text">Chạm điểm tiếp theo dọc đường để có đoạn vỉa hè.</p>
+      <Button
+        label="Bỏ điểm này"
+        variant="ghost"
+        fullWidth={false}
+        icon={<Icon name="undo" size={18} color="currentColor" />}
+        onPress={onUndo}
+      />
+    </InspectorCard>
+  );
+}
+
 /**
- * The stretch of sidewalk picked with two taps, and what to do on it: spread a run of slots
- * along it, or place items one by one on it. Once chosen it folds to one line, with the other
- * way and a fresh stretch one press away.
+ * The stretch of sidewalk picked on the map: two taps for a straight one, more for a street that
+ * bends (each piece between two taps becomes one stretch of the zone). Then what to do with it:
+ * spread a run of slots along it (a straight one only), place items one by one on it, add it to a
+ * zone, or make it a new zone. Once an action is chosen the card folds to one line.
  */
 export function SegmentCard({
-  meters,
+  pieceMeters,
   action,
   onChoose,
   onReset,
+  onUndo,
   onNewZone,
-  addToZone,
+  zones,
+  defaultZoneId,
+  onAddToZone,
+  canJoin = () => true,
+  adding = false,
 }: {
-  meters: number;
+  /** Length of each straight piece, in order. */
+  pieceMeters: readonly number[];
   action: SegmentAction | null;
   onChoose: (action: SegmentAction) => void;
   onReset: () => void;
-  /** Make this stretch a new zone: the zone form, then the stretch as its street axis. */
+  /** Drop the last point picked. */
+  onUndo: () => void;
+  /** Make this stretch a new zone: the zone form, then the stretch as its street. */
   onNewZone: () => void;
-  /** With a zone chosen: add this stretch to it, as one more plan of the zone. */
-  addToZone?: { zoneName: string; onAdd: () => void; busy?: boolean };
+  zones: readonly WardZone[];
+  /** The zone the add button offers first: the one shown, else the nearest. */
+  defaultZoneId: number | null;
+  /** Add every piece to this zone, as more stretches of it. */
+  onAddToZone: (zoneId: number) => void;
+  /** Whether the line lies inside this zone's area (a zone's new stretch must). */
+  canJoin?: (zoneId: number) => boolean;
+  adding?: boolean;
 }) {
+  const [zoneId, setZoneId] = useState(defaultZoneId ?? zones[0]?.zoneId ?? null);
+  const meters = pieceMeters.reduce((sum, m) => sum + m, 0);
+  const pieces = pieceMeters.length;
   const length = `${formatSegment(meters)} m`;
+  const shape = pieces > 1 ? `${pieces} khúc thẳng` : 'đoạn thẳng';
   // Two taps on one spot: nothing to place along.
-  if (meters < 1)
+  if (pieceMeters.some((m) => m < 1))
     return (
       <InspectorCard
         eyebrow="Đoạn vỉa hè"
         title="Hai điểm trùng nhau"
-        action={<Button label="Chọn lại đoạn" variant="ghost" fullWidth={false} onPress={onReset} />}
+        action={
+          <Button label="Chọn lại đoạn" variant="ghost" fullWidth={false} onPress={onReset} />
+        }
       >
-        <p className="text-body-md text-text">Chạm điểm cuối ở chỗ khác điểm đầu.</p>
+        <p className="text-body-md text-text">Chạm điểm tiếp theo ở chỗ khác điểm trước.</p>
       </InspectorCard>
     );
-  // The server keeps a zone's stretch only from this long.
-  const tooShort = meters < MIN_STRETCH_METERS;
+  // The server keeps a zone's stretch only from this long: every piece must be.
+  const tooShort = pieceMeters.some((m) => m < MIN_STRETCH_METERS);
+  // The batch spreads slots along one straight line.
+  const batchAllowed = pieces === 1;
   if (action) {
     const other = ACTIONS.find((a) => a.value !== action)!;
     return (
@@ -67,50 +109,97 @@ export function SegmentCard({
         <p className="min-w-0 flex-1 text-body-md font-semibold text-text">
           Đoạn vỉa hè {length} · {ACTIONS.find((a) => a.value === action)!.label}
         </p>
-        <Button
-          label={`Đổi sang ${other.label.toLowerCase()}`}
-          variant="outline"
-          fullWidth={false}
-          onPress={() => onChoose(other.value)}
-        />
+        {(other.value !== 'batch' || batchAllowed) && (
+          <Button
+            label={`Đổi sang ${other.label.toLowerCase()}`}
+            variant="outline"
+            fullWidth={false}
+            onPress={() => onChoose(other.value)}
+          />
+        )}
         <Button label="Chọn đoạn khác" variant="ghost" fullWidth={false} onPress={onReset} />
       </div>
     );
   }
+  const chosen = zones.find((z) => z.zoneId === zoneId) ?? null;
+  const joins = zoneId == null || canJoin(zoneId);
   return (
     <InspectorCard
       eyebrow="Đoạn vỉa hè"
-      title={`Dài khoảng ${length}`}
+      title={`Dài khoảng ${length}, ${shape}`}
       action={<Button label="Chọn lại đoạn" variant="ghost" fullWidth={false} onPress={onReset} />}
     >
+      <HelpLine label="Đường cong" text={"Đường cong: chạm tiếp các điểm dọc theo đường, mỗi khúc giữa hai điểm thành một đoạn của khu."} className="text-body-sm text-muted" />
+      <Button
+        label="Bỏ điểm cuối"
+        variant="ghost"
+        fullWidth={false}
+        icon={<Icon name="undo" size={18} color="currentColor" />}
+        onPress={onUndo}
+      />
       <p className="text-body-md text-text">Đặt ô thế nào trên đoạn này?</p>
       <div className="grid gap-xs sm:grid-cols-2">
-        {ACTIONS.map(({ value, label, hint, glyph: Glyph }) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => onChoose(value)}
-            className="flex min-h-12 items-start gap-sm rounded-[14px] p-sm text-left ring-1 ring-border hover:bg-[rgb(var(--c-brand)/0.08)] hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <span className="shrink-0 text-primary">
-              <Glyph />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-label font-semibold text-text">{label}</span>
-              <span className="block text-body-sm text-muted">{hint}</span>
-            </span>
-          </button>
-        ))}
+        {ACTIONS.map(({ value, label, hint, glyph: Glyph }) => {
+          const disabled = value === 'batch' && !batchAllowed;
+          return (
+            <button
+              key={value}
+              type="button"
+              disabled={disabled}
+              onClick={() => onChoose(value)}
+              className="flex min-h-12 items-start gap-sm rounded-[14px] p-sm text-left ring-1 ring-border hover:bg-[rgb(var(--c-brand)/0.08)] hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:ring-border"
+            >
+              <span className="shrink-0 text-primary">
+                <Glyph />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-label font-semibold text-text">{label}</span>
+                <span className="block text-body-sm text-muted">
+                  {disabled
+                    ? 'Chỉ dùng cho đoạn thẳng 2 điểm. Đường cong: thêm vào khu rồi rải ở Sơ đồ.'
+                    : hint}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
-      {addToZone && (
-        <Button
-          label={`Thêm làm đoạn mới của ${addToZone.zoneName}`}
-          variant="outline"
-          icon={<Icon name="ruler-square" size={18} color="currentColor" />}
-          disabled={tooShort}
-          loading={addToZone.busy}
-          onPress={addToZone.onAdd}
-        />
+      {zones.length > 0 && (
+        <div className="flex flex-col gap-xs rounded-[14px] p-sm ring-1 ring-border">
+          <label className="flex flex-col gap-1 text-label font-semibold text-text">
+            Thêm vào khu có sẵn
+            <select
+              value={zoneId ?? ''}
+              onChange={(e) => setZoneId(Number(e.target.value))}
+              className="min-h-12 rounded-[12px] bg-card px-sm text-body-md font-normal text-text ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              {zones.map((z) => (
+                <option key={z.zoneId} value={z.zoneId}>
+                  {z.zoneName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            label={
+              chosen
+                ? `Thêm ${pieces > 1 ? `${pieces} đoạn` : 'đoạn này'} vào ${chosen.zoneName}`
+                : 'Thêm vào khu này'
+            }
+            variant="outline"
+            icon={<Icon name="ruler-square" size={18} color="currentColor" />}
+            disabled={tooShort || zoneId == null || !joins}
+            loading={adding}
+            onPress={() => {
+              if (zoneId != null) onAddToZone(zoneId);
+            }}
+          />
+          {!joins && chosen && (
+            <p className="text-body-sm text-muted">
+              Đoạn này ra ngoài vùng của {chosen.zoneName}: {outsideAreaHint(chosen)}
+            </p>
+          )}
+        </div>
       )}
       <Button
         label="Tạo khu vực mới cho đoạn này"
@@ -121,7 +210,7 @@ export function SegmentCard({
       />
       {tooShort && (
         <p className="text-body-sm text-muted">
-          Một đoạn đường của khu phải dài ít nhất {MIN_STRETCH_METERS} m.
+          Mỗi đoạn đường của khu phải dài ít nhất {MIN_STRETCH_METERS} m.
         </p>
       )}
     </InspectorCard>

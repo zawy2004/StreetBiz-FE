@@ -3,6 +3,7 @@ import { Card } from '@/components/common';
 import { ErrorState, LoadingState } from '@/components/feedback';
 import { Section } from '@/components/layout';
 import { errorMessage, type TaxGroupCountsDto, type WardTaxDashboardDto } from '@/core/api';
+import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
 import { Disclaimer } from './TaxParts';
 import { formatCompactVnd, formatDay } from '../tax-format';
 import { useWardTaxDashboard } from '../useTax';
@@ -109,11 +110,10 @@ function Body({ data, onOpen }: { data: WardTaxDashboardDto; onOpen: (tab: WardT
         </Card>
       </Section>
 
-      <p className="text-body-xs text-muted">
-        Căn cứ: {data.policy.legalBasis} · phiên bản {data.policy.versionNo}. Phường không thu thuế; danh sách này để hỗ trợ hộ và
-        cung cấp thông tin cho cơ quan thuế.
-      </p>
-      <Disclaimer text={data.disclaimer} />
+      <Disclaimer
+        text={`${data.disclaimer} Phường không thu thuế; danh sách này để hỗ trợ hộ và cung cấp thông tin cho cơ quan thuế.`}
+        link={<LegalBasisLink anchor="thue" title={data.policy.legalBasis} />}
+      />
     </>
   );
 }

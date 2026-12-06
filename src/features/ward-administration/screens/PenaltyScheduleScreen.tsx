@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
 import { ConfirmDialog, showToast } from '@/components/feedback';
-import { TextField } from '@/components/forms';
+import { HelpLine, HelpTip, TextField } from '@/components/forms';
 import { AppHeader, Screen, Section } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { useAuthStore } from '@/store/auth-store';
@@ -290,10 +290,9 @@ function PenaltyScheduleContent() {
               </p>
             ) : null}
             <p className="text-body-md text-text/85">
-              Mức phạt áp dụng là <strong>mức trung bình của khung</strong> (Luật Xử lý vi phạm hành
-              chính, Điều 23 khoản 4), hệ thống tự tính từ khung bạn nhập, không nhập tay số tiền.
-              Khi có tình tiết giảm nhẹ hoặc tăng nặng, cán bộ điều chỉnh mức phạt ở bước ra quyết
-              định xử phạt, trong phạm vi khung và kèm lý do.
+              Mức phạt áp dụng là <strong>mức trung bình của khung</strong>, hệ thống tự tính từ
+              khung bạn nhập, không nhập tay số tiền. Khi có tình tiết giảm nhẹ hoặc tăng nặng, cán
+              bộ điều chỉnh mức phạt ở bước ra quyết định xử phạt, trong phạm vi khung và kèm lý do.
             </p>
           </div>
           {covered === 0 && active.length > 0 && <BlankSheetArt />}
@@ -331,18 +330,10 @@ function PenaltyScheduleContent() {
           </div>
         )}
         {active.length > 0 && active.length <= 2 && (
-          <div className="flex items-start gap-sm rounded-[16px] bg-[#FFF3E8] p-md dark:bg-[#2A2420]">
-            <Icon
-              name="information-outline"
-              size={20}
-              color="currentColor"
-              className="mt-0.5 shrink-0 text-primary"
-            />
-            <p className="text-body-md text-text">
-              Mỗi hành vi có một khung phạt theo văn bản pháp luật. Chấm cam trên thước là mức áp
-              dụng: điểm giữa của khung, do hệ thống tự tính khi bạn đặt mức mới.
-            </p>
-          </div>
+          <HelpLine
+            label="Cách đọc thước mức phạt"
+            text="Mỗi hành vi có một khung phạt theo văn bản pháp luật. Chấm cam trên thước là mức áp dụng: điểm giữa của khung, do hệ thống tự tính khi bạn đặt mức mới."
+          />
         )}
       </Section>
 
@@ -599,30 +590,14 @@ function PenaltyTypeCard({
   );
 }
 
-/** The cited legal basis; long citations fold to two lines with a toggle. */
+/** The cited legal basis, kept in an "i" so the row stays short; a missing one reads out loud. */
 function LegalBasis({ text }: { text: string | null }) {
-  const [open, setOpen] = useState(false);
   if (!text) return <p className="text-body-sm text-muted">Chưa có căn cứ pháp lý</p>;
-  const long = text.length > 90;
   return (
-    <div className="flex min-w-0 flex-col items-start">
-      <p
-        className={`text-body-sm text-muted ${long && !open ? 'line-clamp-2' : ''}`}
-        title={long && !open ? text : undefined}
-      >
-        {text}
-      </p>
-      {long && (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="min-h-9 text-body-sm font-semibold text-primary hover:underline"
-        >
-          {open ? 'Thu gọn' : 'Xem đủ'}
-        </button>
-      )}
-    </div>
+    <p className="relative flex items-center gap-1 text-body-sm text-muted">
+      Căn cứ pháp lý
+      <HelpTip text={text} />
+    </p>
   );
 }
 
@@ -817,7 +792,7 @@ function RateHistory({ violationType }: { violationType: string }) {
                 {rate.actorName}
               </span>
             </p>
-            <p className="text-body-sm text-muted">{rate.legalBasis ?? 'Chưa có căn cứ pháp lý'}</p>
+            <LegalBasis text={rate.legalBasis} />
           </li>
         ))}
       </ol>

@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 
-import { formatVnd, Icon } from '@/components/common';
+import { formatVnd } from '@/components/common';
 import { Skeleton } from '@/components/feedback';
 import { dayShare, minutesOf } from './schedule-format';
 
@@ -151,8 +151,6 @@ type SignProps = {
   /** Chips beside the code plate (overnight, event, deadline…). */
   tags?: ReactNode;
   occupancy?: { active: number; total: number };
-  /** Omit to hide the permitting-document line; null means "none yet". */
-  regulationRef?: string | null;
   /** List sign: a button that opens the editor. Without it the sign is a static preview. */
   onPress?: () => void;
   selected?: boolean;
@@ -161,7 +159,7 @@ type SignProps = {
 /**
  * One pricing zone set like a posted street tariff sign: the painted kerb along
  * the top, the zone code on a small plate, the name, the price in large signage
- * figures, the 24-hour strip, then how full it is and the document that allows it.
+ * figures, the 24-hour strip, then how full it is.
  */
 export function ZoneTariffSign({
   name,
@@ -173,7 +171,6 @@ export function ZoneTariffSign({
   overnight,
   tags,
   occupancy,
-  regulationRef,
   onPress,
   selected,
 }: SignProps) {
@@ -199,21 +196,9 @@ export function ZoneTariffSign({
           <span className="text-[14px] font-medium text-muted">/{unit}</span>
         </p>
         <HourBand24 from={from} to={to} />
-        {occupancy || regulationRef !== undefined ? (
+        {occupancy ? (
           <div id={`${detailsId}-meta`} className="mt-auto flex flex-col gap-xs">
-            {occupancy ? <OccupancyBar active={occupancy.active} total={occupancy.total} /> : null}
-            {regulationRef !== undefined ? (
-              regulationRef ? (
-                <p className="truncate text-body-sm text-muted" title={regulationRef}>
-                  Văn bản cho phép: <span className="font-medium text-text">{regulationRef}</span>
-                </p>
-              ) : (
-                <p className="flex w-fit items-center gap-1 rounded-[6px] bg-[#FDEBEA] px-2 py-0.5 text-body-sm font-semibold text-[#8F1717] dark:bg-[#3A1414] dark:text-[#FF9A90]">
-                  <Icon name="alert-circle-outline" size={15} color="currentColor" />
-                  Văn bản cho phép: chưa có
-                </p>
-              )
-            ) : null}
+            <OccupancyBar active={occupancy.active} total={occupancy.total} />
           </div>
         ) : null}
       </div>
@@ -241,9 +226,7 @@ export function ZoneTariffSign({
       onClick={onPress}
       aria-pressed={selected}
       aria-label={`${name}, ${priceWords}, ${hours}${overnight ? ' (qua đêm)' : ''}`}
-      aria-describedby={
-        occupancy || regulationRef !== undefined ? `${detailsId} ${detailsId}-meta` : detailsId
-      }
+      aria-describedby={occupancy ? `${detailsId} ${detailsId}-meta` : detailsId}
       className={[
         shell,
         selected

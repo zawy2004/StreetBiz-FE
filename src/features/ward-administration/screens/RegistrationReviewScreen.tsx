@@ -579,7 +579,7 @@ export function RegistrationReviewScreen() {
 
           <DossierBlock
             id="reg-owner"
-            title="Chủ hộ kinh doanh (Mẫu số 01 Phụ lục II, TT 68/2025/TT-BTC)"
+            title="Chủ hộ kinh doanh"
             icon="clipboard-text-outline"
           >
             <FactGrid

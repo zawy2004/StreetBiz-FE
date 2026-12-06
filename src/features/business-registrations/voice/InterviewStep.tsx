@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button, formatVnd, Icon } from '@/components/common';
-import { TextField } from '@/components/forms';
+import { HelpTip, TextField } from '@/components/forms';
 import { MoneyEcho } from '../components/wizard/OwnerParts';
 import { formatHours, formatStartDate, isConfirmed, searchWardChoices, todayInVietnam } from './interview-state';
 import { LocationConfirm } from './LocationConfirm';
@@ -570,10 +570,7 @@ function SlotPreviewList({ slots }: { slots: AssistSlotPreview[] }) {
       className="flex flex-col gap-sm rounded-[24px] bg-[#EEF7F0] p-md ring-1 ring-tertiary/25 dark:bg-[#132119]"
     >
       <div>
-        <h3 className="text-headline-md text-text">{slots.length} ô trống gần chỗ bạn bán</h3>
-        <p className="text-body-md text-muted">
-          Chỉ để bạn xem trước. Bạn xin ô sau khi hồ sơ được phường duyệt.
-        </p>
+        <div className="relative flex items-center gap-1"><h3 className="text-headline-md text-text">{slots.length} ô trống gần chỗ bạn bán</h3><HelpTip text={"Chỉ để bạn xem trước. Bạn xin ô sau khi hồ sơ được phường duyệt."} /></div>
       </div>
       <ul className="grid gap-xs md:grid-cols-3">
         {slots.map((s) => (

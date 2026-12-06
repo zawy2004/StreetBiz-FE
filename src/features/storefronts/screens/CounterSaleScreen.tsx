@@ -23,6 +23,7 @@ import {
   totalOf,
   type Basket,
 } from '../counter-sale';
+import { HelpLine } from '@/components/forms';
 
 /** A sale just recorded and still undoable. */
 type Recorded = { entryId: number; amount: number };
@@ -333,10 +334,10 @@ export function CounterSaleScreen() {
             </div>
           </dl>
         )}
-        <p className="text-body-sm text-muted">
-          Sổ này giúp bạn theo dõi doanh thu và thuế. Đây không phải hoá đơn điện tử; hộ thuộc diện
-          phải xuất hoá đơn vẫn dùng công cụ riêng.
-        </p>
+        <HelpLine
+          label="Về sổ bán hàng"
+          text="Sổ này giúp bạn theo dõi doanh thu và thuế. Đây không phải hoá đơn điện tử; hộ thuộc diện phải xuất hoá đơn vẫn dùng công cụ riêng."
+        />
       </section>
     </Screen>
   );
