@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { Screen } from '@/components/layout';
 import { sideApi } from '@/core/api/side-api';
-import { isLiveApi } from '@/core/config/env';
+import { env, isLiveApi } from '@/core/config/env';
 import { isNoSignal } from '@/core/pwa/no-signal';
 import {
   loadOfflinePermits,
@@ -88,7 +88,7 @@ export function VendorHomeScreen() {
 
           {!registrationsLoading && registrations.length === 0 ? (
             <div className="flex flex-col gap-sm">
-              {isLiveApi ? <VoiceEntryCard /> : null}
+              {isLiveApi && env.enableVoiceRegistration ? <VoiceEntryCard /> : null}
               <RegisterPath onStart={() => navigate('/vendor/registrations/new/type')} />
             </div>
           ) : null}

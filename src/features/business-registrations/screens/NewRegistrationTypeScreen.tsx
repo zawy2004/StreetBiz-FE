@@ -11,7 +11,7 @@ import {
   WizardProgress,
   WizardQuestion,
 } from '../components/wizard/WizardFrame';
-import { isLiveApi } from '@/core/config/env';
+import { env, isLiveApi } from '@/core/config/env';
 import { useNewRegistrationStore } from '../new-registration-store';
 import { VoiceEntryCard } from '../voice/VoiceEntryCard';
 import { VoiceReturnBanner } from '../voice/VoiceReturnBanner';
@@ -48,7 +48,7 @@ export function NewRegistrationTypeScreen() {
       <WizardProgress step={1} />
       {registrationId ? <EditingBanner displayName={displayName} /> : null}
       <VoiceReturnBanner />
-      {!registrationId && !voiceActive && isLiveApi ? <VoiceEntryCard /> : null}
+      {!registrationId && !voiceActive && isLiveApi && env.enableVoiceRegistration ? <VoiceEntryCard /> : null}
 
       <div className="grid items-start gap-lg xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-xl">
         <div className="flex min-w-0 flex-col gap-md">
