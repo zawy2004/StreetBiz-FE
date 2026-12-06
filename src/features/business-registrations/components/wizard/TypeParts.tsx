@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
 import { Icon } from '@/components/common';
 import { EVIDENCE_TYPE, VENDOR_TYPE, type ApiVendorType } from '@/core/api';
-import { EVIDENCE_LABELS, requiredEvidence } from '../../new-registration-store';
+import { EVIDENCE_LABELS } from '../../new-registration-store';
 
 /* ------------------------------------------------------------------ scenes */
 
@@ -475,7 +475,8 @@ function ChecklistItem({
 }: {
   kind: DocKind;
   label: string;
-  need: 'required' | 'optional';
+  /** `household`: required only when household members register the business together. */
+  need: 'required' | 'optional' | 'household';
 }) {
   return (
     <li className="flex items-center gap-sm">
@@ -483,26 +484,30 @@ function ChecklistItem({
       <span className="min-w-0 flex-1 text-[15px] font-medium leading-5 text-text">{label}</span>
       <span
         className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold leading-4 ${
-          need === 'required'
-            ? 'bg-[#FFF3D1] text-[#6B4100] dark:bg-[#3A2A08] dark:text-[#FFD27A]'
-            : 'bg-[#EEF1F4] text-[#2B3640] dark:bg-[#1D2833] dark:text-[#C5D0DA]'
+          need === 'optional'
+            ? 'bg-[#EEF1F4] text-[#2B3640] dark:bg-[#1D2833] dark:text-[#C5D0DA]'
+            : 'bg-[#FFF3D1] text-[#6B4100] dark:bg-[#3A2A08] dark:text-[#FFD27A]'
         }`}
       >
-        {need === 'required' ? 'Bắt buộc' : 'Không bắt buộc'}
+        {need === 'required'
+          ? 'Bắt buộc'
+          : need === 'household'
+            ? 'Nếu có thành viên'
+            : 'Không bắt buộc'}
       </span>
     </li>
   );
 }
 
 /**
- * "Bạn sẽ cần chuẩn bị": the documents step 4 will ask for (requiredEvidence)
- * plus the optional portrait and the address rule of step 2 (BR-07). The
- * business licence slides in only for a fixed storefront. On phones it folds.
+ * "Bạn sẽ cần chuẩn bị": the documents step 4 will ask for (requiredEvidence) plus the
+ * optional portrait and the address rule of step 2 (BR-07). The household documents apply
+ * only when family members register the business together (entered in step 3). No business
+ * licence: the household business certificate is what this procedure issues. On phones it folds.
  */
 export function PrepareChecklist({ vendorType }: { vendorType: ApiVendorType }) {
   const [open, setOpen] = useState(true);
   const fixed = vendorType === VENDOR_TYPE.fixedStorefront;
-  const needsLicense = requiredEvidence(vendorType).includes(EVIDENCE_TYPE.businessLicense);
 
   return (
     <section className="flex flex-col gap-sm rounded-[20px] bg-card p-md shadow-card ring-1 ring-border">
@@ -532,22 +537,18 @@ export function PrepareChecklist({ vendorType }: { vendorType: ApiVendorType }) 
           label={EVIDENCE_LABELS[EVIDENCE_TYPE.identityDocumentBack]}
           need="required"
         />
-        <li
-          aria-hidden={!needsLicense}
-          className={`grid transition-[grid-template-rows,opacity] duration-200 [transition-timing-function:var(--ease-out)] ${
-            needsLicense ? 'grid-rows-[1fr] opacity-100' : '-mt-sm grid-rows-[0fr] opacity-0'
-          }`}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <ul>
-              <ChecklistItem
-                kind="license"
-                label={EVIDENCE_LABELS[EVIDENCE_TYPE.businessLicense]}
-                need="required"
-              />
-            </ul>
-          </div>
-        </li>
+        <ChecklistItem
+          kind="id-front"
+          label="CCCD của từng thành viên hộ gia đình cùng đăng ký"
+          need="household"
+        />
+        <ChecklistItem
+          kind="license"
+          label={`${EVIDENCE_LABELS[EVIDENCE_TYPE.householdMeetingMinutes]} và ${EVIDENCE_LABELS[
+            EVIDENCE_TYPE.householdAuthorization
+          ].toLowerCase()}`}
+          need="household"
+        />
         <ChecklistItem
           kind="portrait"
           label={EVIDENCE_LABELS[EVIDENCE_TYPE.portraitSelfie]}

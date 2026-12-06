@@ -54,12 +54,19 @@ describe('vendor type choice', () => {
     expect(fixed).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('asks for a business licence only for a fixed storefront', () => {
-    const { container, rerender } = render(<Picker start="ITINERANT" />);
-    const licence = () => container.querySelector('li[aria-hidden]');
-    expect(licence()).toHaveAttribute('aria-hidden', 'true');
-    rerender(<Picker key="fixed" start="FIXED_STOREFRONT" />);
-    expect(licence()).toHaveAttribute('aria-hidden', 'false');
+  it('never asks for a business licence, and lists the household documents for members registering together', () => {
+    // The household business certificate is what this procedure issues; it cannot be an input.
+    for (const start of ['ITINERANT', 'FIXED_STOREFRONT'] as const) {
+      const { unmount } = render(<Picker key={start} start={start} />);
+      expect(screen.queryByText(/^Giấy phép kinh doanh/)).toBeNull();
+      expect(screen.getAllByText('Nếu có thành viên')).toHaveLength(2);
+      expect(
+        screen.getByText(
+          'Biên bản họp thành viên hộ gia đình và văn bản ủy quyền làm chủ hộ kinh doanh',
+        ),
+      ).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it('folds the checklist on phones', () => {

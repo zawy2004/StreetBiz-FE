@@ -33,8 +33,10 @@ import {
 import {
   EVIDENCE_LABELS,
   evidenceFileProblem,
-  requiredEvidence,
+  evidenceSlot,
+  requiredSlots,
   useNewRegistrationStore,
+  type EvidenceSlot,
 } from '../new-registration-store';
 import { submitRegistrationDraft } from '../submit-registration';
 import { REGISTRATIONS_KEY } from '../useRegistrations';
@@ -49,13 +51,15 @@ const DOC_ART: Partial<
   BUSINESS_LICENSE: 'license',
   ADDRESS_PROOF: 'address',
   PORTRAIT_SELFIE: 'portrait',
+  HOUSEHOLD_MEMBER_ID: 'id-front',
 };
 
 /**
  * REG-01 step 4: supporting documents, then submit.
  *
- * MSG14: a new application needs the identity document, and a fixed storefront
- * also its business licence. When editing (REG-04) documents already on file
+ * MSG14 / BR-07: a new application needs both sides of the owner's CCCD; when household
+ * members register together, also each member's ID, the members' meeting minutes and the
+ * authorisation of the household head. When editing (REG-04) documents already on file
  * are kept, so new ones are optional — typically what the ward asked for.
  */
 export function NewRegistrationEvidenceScreen() {
@@ -69,15 +73,25 @@ export function NewRegistrationEvidenceScreen() {
   const submitMockRegistration = useMockDb((s) => s.submitRegistration);
 
   const [error, setError] = useState<string>();
-  const [missing, setMissing] = useState<ApiEvidenceType[]>([]);
+  const [missing, setMissing] = useState<string[]>([]);
 
   const isEditing = draft.registrationId !== null;
-  const required = requiredEvidence(draft.vendorType);
+  const required = requiredSlots(draft.householdMembers);
   // When editing, offer the same slots plus proof of address for "more information" requests.
-  const slots: ApiEvidenceType[] = isEditing ? [...required, EVIDENCE_TYPE.addressProof] : required;
+  const slots: EvidenceSlot[] = isEditing
+    ? [
+        ...required,
+        {
+          slot: EVIDENCE_TYPE.addressProof,
+          type: EVIDENCE_TYPE.addressProof,
+          label: EVIDENCE_LABELS[EVIDENCE_TYPE.addressProof],
+        },
+      ]
+    : required;
+  const slotKeys = slots.map((s) => s.slot);
 
-  const uriFor = (type: ApiEvidenceType) =>
-    draft.evidence.find((e) => e.evidenceType === type)?.uri;
+  const fileIn = (slot: string) => draft.evidence.find((e) => evidenceSlot(e) === slot);
+  const uriFor = (slot: string) => fileIn(slot)?.uri;
 
   const submission = useMutation({
     mutationFn: submitRegistrationDraft,
@@ -100,10 +114,10 @@ export function NewRegistrationEvidenceScreen() {
       return;
     }
 
-    const absent = isEditing ? [] : required.filter((type) => !uriFor(type));
-    setMissing(absent);
+    const absent = isEditing ? [] : required.filter((s) => !uriFor(s.slot));
+    setMissing(absent.map((s) => s.slot));
     if (absent.length > 0) {
-      setError(`Vui lòng tải ${absent.map((t) => EVIDENCE_LABELS[t].toLowerCase()).join(' và ')}.`);
+      setError(`Vui lòng tải: ${absent.map((s) => s.label).join('; ')}.`);
       return;
     }
     setError(undefined);
@@ -151,8 +165,8 @@ export function NewRegistrationEvidenceScreen() {
 
   // ---- presentation, read back from the store and the mutation ------------------------------
 
-  const cardRefs = useRef<Partial<Record<ApiEvidenceType, HTMLDivElement | null>>>({});
-  const previousMissing = useRef<ApiEvidenceType[]>([]);
+  const cardRefs = useRef<Partial<Record<string, HTMLDivElement | null>>>({});
+  const previousMissing = useRef<string[]>([]);
   // A file the step asked for is missing (after pressing submit): shake it and bring the
   // first one into view. Picking one of them only shrinks the list, which does not shake.
   useEffect(() => {
@@ -191,18 +205,22 @@ export function NewRegistrationEvidenceScreen() {
   const submitLabel = isEditing ? 'Cập nhật & Gửi lại' : 'Nộp hồ sơ';
   // The one file submitRegistrationDraft is uploading right now (it goes in order).
   const uploadingNow = submission.isPending
-    ? draft.evidence.find((e) => e.file && !e.uploadedUrl)?.evidenceType
+    ? draft.evidence.find((e) => e.file && !e.uploadedUrl)
     : undefined;
   // Files already in the store that have no slot here (the portrait from step 3) still go with the file.
-  const extras = draft.evidence.filter((e) => !slots.includes(e.evidenceType));
+  const extras = draft.evidence.filter((e) => !slotKeys.includes(evidenceSlot(e)));
 
-  const progressBadge = (type: ApiEvidenceType) => {
-    const item = draft.evidence.find((e) => e.evidenceType === type);
+  const progressBadge = (slot: string) => {
+    const item = fileIn(slot);
     if (!item || !isLiveApi) return undefined;
     if (item.attached) return <DocProgressBadge state="attached" />;
     if (item.uploadedUrl) return <DocProgressBadge state="saved" />;
     if (submission.isPending)
-      return <DocProgressBadge state={uploadingNow === type ? 'uploading' : 'waiting'} />;
+      return (
+        <DocProgressBadge
+          state={uploadingNow && evidenceSlot(uploadingNow) === slot ? 'uploading' : 'waiting'}
+        />
+      );
     return undefined;
   };
 
@@ -242,43 +260,44 @@ export function NewRegistrationEvidenceScreen() {
           ) : null}
 
           <EvidenceEnvelope title="Giấy tờ trong hồ sơ">
-            {slots.map((type) => {
-              const item = draft.evidence.find((e) => e.evidenceType === type);
+            {slots.map(({ slot, type, label }) => {
+              const item = fileIn(slot);
               const sent = submission.isPending && !!item?.uploadedUrl;
               const need =
                 isEditing || type === EVIDENCE_TYPE.addressProof ? 'optional' : 'required';
               return (
                 <div
-                  key={type}
+                  key={slot}
                   ref={(el) => {
-                    cardRefs.current[type] = el;
+                    cardRefs.current[slot] = el;
                   }}
                   className={`flex min-w-0 flex-col gap-xs transition-transform duration-[420ms] [transition-timing-function:var(--ease-out)] ${
                     sent ? 'translate-y-1 scale-[.97]' : ''
                   }`}
                 >
                   <DocPicker
-                    label={EVIDENCE_LABELS[type]}
-                    uri={uriFor(type)}
+                    label={label}
+                    uri={uriFor(slot)}
                     fileType={item?.file?.type}
-                    error={missing.includes(type)}
+                    error={missing.includes(slot)}
                     accept="image/*,application/pdf"
                     validate={evidenceFileProblem}
                     onInvalid={setError}
                     onChange={(uri, file) => {
                       draft.addEvidence({
                         evidenceType: type,
+                        ...(slot !== type ? { slot } : {}),
                         uri,
                         file,
-                        label: EVIDENCE_LABELS[type],
+                        label,
                       });
-                      setMissing((current) => current.filter((t) => t !== type));
+                      setMissing((current) => current.filter((s) => s !== slot));
                       setError(undefined);
                     }}
-                    onRemove={() => draft.removeEvidence(type)}
+                    onRemove={() => draft.removeEvidence(slot)}
                     need={need === 'required' ? 'bắt buộc' : 'thêm nếu cần'}
                     shape="sheet"
-                    badge={progressBadge(type)}
+                    badge={progressBadge(slot)}
                     className={item?.attached ? 'ring-[3px] !ring-tertiary' : ''}
                     placeholder={
                       <span className="flex flex-col items-center gap-1">
@@ -294,16 +313,14 @@ export function NewRegistrationEvidenceScreen() {
                     }
                   />
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-[15px] font-semibold leading-5 text-text">
-                      {EVIDENCE_LABELS[type]}
-                    </span>
+                    <span className="text-[15px] font-semibold leading-5 text-text">{label}</span>
                     <NeedChip need={need} />
                   </div>
                 </div>
               );
             })}
             {extras.map((item) => (
-              <div key={item.evidenceType} className="flex min-w-0 flex-col gap-xs">
+              <div key={evidenceSlot(item)} className="flex min-w-0 flex-col gap-xs">
                 <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[16px] bg-card shadow-card ring-1 ring-border">
                   {item.file && !item.file.type.startsWith('image/') ? (
                     <span className="flex h-full w-full flex-col items-center justify-center gap-1">
@@ -318,9 +335,9 @@ export function NewRegistrationEvidenceScreen() {
                   ) : (
                     <img src={item.uri} alt={item.label} className="h-full w-full object-cover" />
                   )}
-                  {progressBadge(item.evidenceType) ? (
+                  {progressBadge(evidenceSlot(item)) ? (
                     <span className="absolute bottom-2 left-2">
-                      {progressBadge(item.evidenceType)}
+                      {progressBadge(evidenceSlot(item))}
                     </span>
                   ) : null}
                 </div>
@@ -334,7 +351,7 @@ export function NewRegistrationEvidenceScreen() {
             ))}
           </EvidenceEnvelope>
 
-          {slots.includes(EVIDENCE_TYPE.identityDocument) ? (
+          {slotKeys.includes(EVIDENCE_TYPE.identityDocument) ? (
             <ConsentRow
               checked={draft.biometricConsent}
               onChange={(checked) => draft.setField('biometricConsent', checked)}
