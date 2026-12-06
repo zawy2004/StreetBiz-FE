@@ -180,16 +180,20 @@ describe('Explore: service area (DISC-02)', () => {
     renderAt('/customer/explore', '/customer/explore', <ExploreScreen />);
 
     const select = await screen.findByRole('combobox', { name: 'Khu vực' });
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    await user.click(select);
+    const list = screen.getByRole('listbox', { name: 'Khu vực' });
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Tất cả khu vực',
       'Phường Hải Châu (1)',
       'Phường Ngũ Hành Sơn (1)',
     ]);
 
-    await user.selectOptions(select, '3');
+    await user.click(within(list).getByRole('option', { name: 'Phường Ngũ Hành Sơn (1)' }));
     await waitFor(() => expect(lastStorefrontQuery()).toMatchObject({ wardId: 3 }));
+    expect(select).toHaveTextContent('Phường Ngũ Hành Sơn (1)');
 
-    await user.selectOptions(select, '');
+    await user.click(select);
+    await user.click(screen.getByRole('option', { name: 'Tất cả khu vực' }));
     await waitFor(() => expect(lastStorefrontQuery()).toMatchObject({ wardId: undefined }));
   });
 

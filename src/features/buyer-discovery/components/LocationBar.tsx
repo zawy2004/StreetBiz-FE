@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import { Icon, Spinner } from '@/components/common';
+import { Dropdown } from '@/components/forms';
 import { colors } from '@/theme';
 import { formatDistance } from '../discovery-format';
 import { useDiscoveryStore } from '../discovery-store';
@@ -51,36 +52,34 @@ export function LocationBar({ showArea = true, tone = 'default' }: Props) {
           />
         ) : null}
         {showArea && areaList.length > 0 ? (
-          <label
-            className={[
-              'flex h-11 min-w-0 max-w-full basis-full items-center gap-1.5 rounded-full px-md sm:basis-auto text-label font-semibold transition-colors focus-within:ring-2 focus-within:ring-primary',
+          <Dropdown
+            ariaLabel="Khu vực"
+            value={wardId == null ? '' : String(wardId)}
+            options={[
+              { value: '', label: 'Tất cả khu vực' },
+              ...areaList.map((area) => ({
+                value: String(area.wardId),
+                label: `${area.wardName} (${area.storefrontCount})`,
+              })),
+            ]}
+            onChange={(v) => setFilters({ wardId: v ? Number(v) : null })}
+            searchPlaceholder="Tìm khu vực, không cần dấu…"
+            menuMinWidth={240}
+            leading={
+              <Icon
+                name="map-marker"
+                size={18}
+                color={onPrimary ? colors.white : colors.primary}
+                weight="fill"
+              />
+            }
+            triggerClassName={[
+              'flex h-11 min-w-0 max-w-full basis-full items-center gap-1.5 rounded-full px-md text-label font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary sm:basis-auto sm:max-w-[320px]',
               onPrimary
-                ? 'bg-white/15 text-white hover:bg-white/20'
+                ? 'bg-white/15 text-white hover:bg-white/20 focus-visible:ring-white'
                 : 'border border-border bg-card text-text hover:border-text/25',
             ].join(' ')}
-          >
-            <Icon
-              name="map-marker"
-              size={18}
-              color={onPrimary ? colors.white : colors.primary}
-              weight="fill"
-            />
-            <select
-              aria-label="Khu vực"
-              value={wardId ?? ''}
-              onChange={(e) =>
-                setFilters({ wardId: e.target.value ? Number(e.target.value) : null })
-              }
-              className="min-w-0 flex-1 cursor-pointer self-stretch truncate bg-transparent outline-none sm:flex-none [&>option]:text-[#17191C]"
-            >
-              <option value="">Tất cả khu vực</option>
-              {areaList.map((area) => (
-                <option key={area.wardId} value={area.wardId}>
-                  {area.wardName} ({area.storefrontCount})
-                </option>
-              ))}
-            </select>
-          </label>
+          />
         ) : null}
         <button
           type="button"

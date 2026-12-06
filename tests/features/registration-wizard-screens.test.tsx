@@ -84,7 +84,9 @@ describe('step 2 — business details', () => {
     expect(screen.getByText(/Bán hàng lưu động có thể bỏ trống/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Vĩ độ (không bắt buộc)')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Tên hộ kinh doanh'), 'Xe bánh mì Cô Ba');
-    await user.selectOptions(screen.getByLabelText('Phường/xã quản lý'), '10');
+    await user.click(screen.getByLabelText('Phường/xã quản lý'));
+    await user.type(screen.getByRole('searchbox'), 'hai chau');
+    await user.click(screen.getByRole('option', { name: 'Phường Hải Châu' }));
     await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 
     expect(screen.getByTestId('where')).toHaveTextContent('/vendor/registrations/new/owner');
