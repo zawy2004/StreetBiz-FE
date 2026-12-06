@@ -57,7 +57,11 @@ export function VoiceMode({
   // Only the latest lookup is shown: the conversation moves on, older cards stay in the chat history.
   const latest = [...voice.results].reverse().find((r) => r.cards.length > 0);
   const actions = latest?.actions.filter((a) => safeRoute(a.route, role)) ?? [];
-  const stalls = role === 'CUSTOMER' ? (latest?.cards.filter((c) => c.actionId?.startsWith('public.food:')) ?? []) : [];
+  // Dishes and stalls from any food lookup; the role only limits which actions survive `safeRoute`.
+  const stalls =
+    latest?.cards.filter(
+      (c) => c.kind === 'dish' || c.kind === 'stall' || c.actionId?.startsWith('public.food:'),
+    ) ?? [];
   const facts = (latest?.cards ?? []).filter((c) => !stalls.includes(c)).slice(0, 6);
   const hasResults = stalls.length > 0 || facts.length > 0;
 
@@ -76,9 +80,9 @@ export function VoiceMode({
           <PiShieldCheck aria-hidden="true" className="sb-voice-consent-icon" />
           <h3>Trò chuyện bằng giọng nói</h3>
           <p>
-            Âm thanh của bạn được truyền trực tiếp tới dịch vụ AI để nghe và trả lời theo thời gian thực. StreetBiz{' '}
-            <strong>không lưu bản ghi âm</strong>; chỉ phụ đề và thẻ dữ liệu được lưu vào lịch sử trò chuyện như tin
-            nhắn thường.
+            Âm thanh của bạn được truyền trực tiếp tới dịch vụ AI để nghe và trả lời theo thời gian
+            thực. StreetBiz <strong>không lưu bản ghi âm</strong>; chỉ phụ đề và thẻ dữ liệu được
+            lưu vào lịch sử trò chuyện như tin nhắn thường.
           </p>
           <ul>
             <li>Bạn có thể nói chen ngang để ngắt lời trợ lý bất cứ lúc nào.</li>
@@ -107,12 +111,19 @@ export function VoiceMode({
             <span className="sb-ai-badge">[AI]</span>
             <span>Trợ lý StreetBiz</span>
             {voice.secondsLeft !== undefined && (
-              <span className={`sb-voice-clock${voice.secondsLeft <= 30 ? ' is-low' : ''}`} aria-label="Thời lượng còn lại">
+              <span
+                className={`sb-voice-clock${voice.secondsLeft <= 30 ? ' is-low' : ''}`}
+                aria-label="Thời lượng còn lại"
+              >
                 {formatClock(voice.secondsLeft)}
               </span>
             )}
           </div>
-          <m.div layout className="sb-voice-stage" transition={{ type: 'spring', stiffness: 320, damping: 32 }}>
+          <m.div
+            layout
+            className="sb-voice-stage"
+            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+          >
             <m.span layout className="sb-voice-orb-wrap">
               <EmberOrb
                 size={hasResults ? 52 : 164}
@@ -154,7 +165,9 @@ export function VoiceMode({
                 ))}
               </AnimatePresence>
               {voice.active && voice.captions.length === 0 && (
-                <p className="sb-caption is-hint">Cứ nói tự nhiên, ví dụ “Phí tháng này của tôi là bao nhiêu?”</p>
+                <p className="sb-caption is-hint">
+                  Cứ nói tự nhiên, ví dụ “Phí tháng này của tôi là bao nhiêu?”
+                </p>
               )}
             </div>
           )}
@@ -174,13 +187,20 @@ export function VoiceMode({
                   <small>để đối chiếu · chạm để xem</small>
                 </p>
                 {stalls.length > 0 && (
-                  <AssistantVendorResults compact cards={stalls} actions={actions} onNavigate={onNavigate} />
+                  <AssistantVendorResults
+                    compact
+                    cards={stalls}
+                    actions={actions}
+                    onNavigate={onNavigate}
+                  />
                 )}
                 {facts.length > 0 && (
                   <div className="sb-fact-rail">
                     {facts.map((card, i) => {
                       const action = actions.find((a) => a.id === card.actionId);
-                      const rows = card.fields.filter((f) => f.label !== 'Lưu ý' && f.label !== 'Cơ sở gợi ý').slice(0, 3);
+                      const rows = card.fields
+                        .filter((f) => f.label !== 'Lưu ý' && f.label !== 'Cơ sở gợi ý')
+                        .slice(0, 3);
                       return (
                         <div className="sb-fact" key={`${card.title}-${i}`}>
                           <strong>{card.title}</strong>
@@ -193,7 +213,11 @@ export function VoiceMode({
                             ))}
                           </dl>
                           {action && (
-                            <button type="button" className="sb-link" onClick={() => onNavigate(action.route)}>
+                            <button
+                              type="button"
+                              className="sb-link"
+                              onClick={() => onNavigate(action.route)}
+                            >
                               {action.label} <PiArrowRight aria-hidden="true" />
                             </button>
                           )}
@@ -205,52 +229,65 @@ export function VoiceMode({
               </m.div>
             )}
           </AnimatePresence>
-          <div className="sb-voice-controls">
-            <button
-              type="button"
-              className="sb-round"
-              aria-pressed={voice.muted}
-              aria-label={voice.muted ? 'Bật micro' : 'Tắt micro'}
-              disabled={!voice.active}
-              onClick={() => voice.setMuted(!voice.muted)}
-            >
-              {voice.muted ? <PiMicrophoneSlash /> : <PiMicrophone />}
-            </button>
-            <button
-              type="button"
-              className="sb-round"
-              aria-pressed={captionsOn}
-              aria-label={captionsOn ? 'Ẩn phụ đề' : 'Hiện phụ đề'}
-              onClick={() => setCaptionsOn(!captionsOn)}
-            >
-              <PiClosedCaptioning />
-            </button>
-            <button
-              type="button"
-              className="sb-round"
-              aria-label="Chuyển sang gõ phím"
-              onClick={() => {
-                voice.end();
-                onClose();
-              }}
-            >
-              <PiKeyboard />
-            </button>
-            {voice.active ? (
-              <button ref={endButton} type="button" className="sb-round is-end" aria-label="Kết thúc trò chuyện" onClick={voice.end}>
-                <PiPhoneDisconnect />
+          <div className="sb-voice-foot">
+            <div className="sb-voice-controls">
+              <button
+                type="button"
+                className="sb-round"
+                aria-pressed={voice.muted}
+                aria-label={voice.muted ? 'Bật micro' : 'Tắt micro'}
+                disabled={!voice.active}
+                onClick={() => voice.setMuted(!voice.muted)}
+              >
+                {voice.muted ? <PiMicrophoneSlash /> : <PiMicrophone />}
               </button>
-            ) : (
-              <button type="button" className="sb-round is-start" aria-label="Bắt đầu nói lại" onClick={onStart}>
-                <PiMicrophone />
+              <button
+                type="button"
+                className="sb-round"
+                aria-pressed={captionsOn}
+                aria-label={captionsOn ? 'Ẩn phụ đề' : 'Hiện phụ đề'}
+                onClick={() => setCaptionsOn(!captionsOn)}
+              >
+                <PiClosedCaptioning />
+              </button>
+              <button
+                type="button"
+                className="sb-round"
+                aria-label="Chuyển sang gõ phím"
+                onClick={() => {
+                  voice.end();
+                  onClose();
+                }}
+              >
+                <PiKeyboard />
+              </button>
+              {voice.active ? (
+                <button
+                  ref={endButton}
+                  type="button"
+                  className="sb-round is-end"
+                  aria-label="Kết thúc trò chuyện"
+                  onClick={voice.end}
+                >
+                  <PiPhoneDisconnect />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="sb-round is-start"
+                  aria-label="Bắt đầu nói lại"
+                  onClick={onStart}
+                >
+                  <PiMicrophone />
+                </button>
+              )}
+            </div>
+            {!voice.active && (
+              <button type="button" className="sb-link sb-voice-back" onClick={onClose}>
+                Quay lại cuộc trò chuyện
               </button>
             )}
           </div>
-          {!voice.active && (
-            <button type="button" className="sb-link sb-voice-back" onClick={onClose}>
-              Quay lại cuộc trò chuyện
-            </button>
-          )}
         </>
       )}
     </m.div>

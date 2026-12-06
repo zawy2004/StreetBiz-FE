@@ -22,6 +22,7 @@ import {
   PiWaveform,
   PiX,
 } from 'react-icons/pi';
+import { Dropdown } from '@/components/forms';
 import { isLiveApi } from '@/core/config/env';
 import { useAuthStore } from '@/store/auth-store';
 import {
@@ -91,6 +92,12 @@ function historyGroups<T extends { updatedAt: string }>(items: T[], now = new Da
   }
   return groups.filter((group) => group.items.length > 0);
 }
+const RESPONSE_STYLE_OPTIONS: { value: ResponseStyle; label: string }[] = [
+  { value: 'concise', label: 'Ngắn gọn' },
+  { value: 'detailed', label: 'Chi tiết' },
+  { value: 'steps', label: 'Từng bước' },
+];
+
 const HINTS: Partial<Record<AssistantRole, string>> = {
   VENDOR: 'Hỏi về hồ sơ, hợp đồng, phí, giấy phép…',
   WARD_AUTHORITY: 'Hỏi về hồ sơ chờ duyệt, ô HC-08, báo cáo thu…',
@@ -391,7 +398,7 @@ export function AssistantPanel({ accountKey, role, open, fullPage, onClose, onUn
       <MotionConfig reducedMotion="user">
         <section
           hidden={!open}
-          className={`sb-assistant${fullPage ? ' sb-assistant-full' : ''}${easy ? ' sb-easy' : ''}${historyOpen ? ' has-history' : ''}`}
+          className={`sb-assistant${fullPage ? ' sb-assistant-full' : ''}${easy ? ' sb-easy' : ''}${historyOpen ? ' has-history' : ''}${voiceOpen ? ' is-voice' : ''}`}
           role={fullPage ? 'region' : 'dialog'}
           aria-labelledby="assistant-title"
           data-surface={role === 'GUEST' || role === 'CUSTOMER' ? 'CUSTOMER' : role}
@@ -846,7 +853,8 @@ export function AssistantPanel({ accountKey, role, open, fullPage, onClose, onUn
                     if (voice.active) voice.end();
                     setVoiceOpen(false);
                     voice.reset();
-                    textarea.current?.focus();
+                    // The composer is hidden while voice mode is open; focus it once it is back.
+                    requestAnimationFrame(() => textarea.current?.focus());
                   }}
                 />
               )}
@@ -1159,19 +1167,16 @@ export function AssistantPanel({ accountKey, role, open, fullPage, onClose, onUn
               </AnimatePresence>
             </form>
             <div className="sb-composer-meta">
-              <label className="sb-style">
-                <span className="sr-only">Cách trả lời</span>
-                <select
-                  aria-label="Cách trả lời"
-                  value={responseStyle}
-                  disabled={busyOrUploading}
-                  onChange={(e) => setResponseStyle(e.target.value as ResponseStyle)}
-                >
-                  <option value="concise">Ngắn gọn</option>
-                  <option value="detailed">Chi tiết</option>
-                  <option value="steps">Từng bước</option>
-                </select>
-              </label>
+              <Dropdown<ResponseStyle>
+                ariaLabel="Cách trả lời"
+                value={responseStyle}
+                options={RESPONSE_STYLE_OPTIONS}
+                onChange={setResponseStyle}
+                disabled={busyOrUploading}
+                searchable={false}
+                menuMinWidth={160}
+                triggerClassName="sb-style-trigger"
+              />
               {isLiveApi && role === 'CUSTOMER' && (
                 <button
                   type="button"

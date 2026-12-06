@@ -126,7 +126,9 @@ export function safeRoute(route: string, role: AssistantRole): boolean {
   if (route === '/assistant') return true;
   if (route === '/account' || route.startsWith('/account/')) return role !== 'GUEST';
   if (role === 'GUEST')
-    return /^\/(auth\/(register|sign-in)|customer\/(explore|scan))$/.test(route);
+    return /^\/(auth\/(register|sign-in)|customer\/(explore|scan)|customer\/explore\/stores\/[1-9][0-9]*)$/.test(
+      route,
+    );
   const prefix = {
     CUSTOMER: '/customer/',
     VENDOR: '/vendor/',
