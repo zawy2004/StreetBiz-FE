@@ -301,7 +301,7 @@ describe('voice interview screen', () => {
     mount();
 
     const voiceBox = await screen.findByRole('checkbox', { name: /Ghi âm giọng nói/ });
-    const biometricBox = screen.getByRole('checkbox', { name: /Đọc ảnh CCCD và so khuôn mặt/ });
+    const biometricBox = screen.getByRole('checkbox', { name: /Đọc ảnh CCCD và kiểm tra người thật/ });
     expect(voiceBox).not.toBeChecked();
     expect(biometricBox).not.toBeChecked();
 

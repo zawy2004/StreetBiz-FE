@@ -24,6 +24,20 @@ describe('menuItemPhotos', () => {
     ['Nước sâm', 'nuoc-giai-khat'],
     ['Chè đỗ đen', 'che'],
     ['bun cha khong dau', 'bun-cha'],
+    // Đà Nẵng dishes added for the assistant's dish cards (2026-12-05).
+    ['Mì Quảng gà', 'mi-quang'],
+    ['Mỳ Quảng ếch', 'mi-quang'],
+    ['Bún chả cá', 'bun-cha-ca'],
+    ['Bún cá ngừ', 'bun-cha-ca'],
+    ['Cơm gà Hội An', 'com-ga'],
+    ['Cơm tấm sườn', 'com-tam'],
+    ['Bánh canh cá lóc', 'banh-canh'],
+    ['Bánh tráng cuốn thịt heo', 'banh-trang-cuon'],
+    ['Bánh tráng nướng', 'banh-trang-nuong'],
+    ['Ốc hút', 'oc'],
+    ['Trà sữa trân châu', 'tra-sua'],
+    ['Nước mía', 'nuoc-mia'],
+    ['Bánh bao nhân thịt', 'banh-bao'],
   ])('%s → %s', (name, photo) => {
     expect(item(name)).toEqual([{ src: stock(photo), illustrative: true }]);
   });
@@ -41,6 +55,8 @@ describe('menuItemPhotos', () => {
 
   it('returns nothing for an unrecognised dish', () => {
     expect(item('Món lạ', { categoryName: 'Khác' })).toEqual([]);
+    // "ốc" is matched as a whole word, never inside another word.
+    expect(item('Học trò')).toEqual([]);
   });
 });
 

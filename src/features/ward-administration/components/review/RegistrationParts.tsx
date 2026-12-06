@@ -200,38 +200,63 @@ export function AiMatchGauge({
   );
 }
 
-/** eKYC results the server recorded at submission, each against its threshold. */
+const KYC_CHECK_TITLE: Record<WardKycCheck['checkType'], string> = {
+  ID_CARD_OCR: 'Đọc dữ liệu CCCD (OCR)',
+  LIVENESS: 'Kiểm tra người thật (liveness)',
+  FACE_MATCH: 'Đối chiếu khuôn mặt ↔ ảnh CCCD (kết quả cũ)',
+};
+
+/**
+ * The verdict words of a pass/fail check: liveness, or a face match recorded before it. Liveness
+ * shows VNPT's verdict alone: its stored liveness_prob is high on failures too, so it is no score.
+ */
+function kycVerdict(check: WardKycCheck): { ok: boolean; text: string; score: string } {
+  const ok = check.isMatch === true;
+  return check.checkType === 'LIVENESS'
+    ? { ok, text: ok ? 'Người thật' : 'Nghi giả mạo', score: '' }
+    : {
+        ok,
+        text: ok ? 'Khớp' : 'Chưa khớp',
+        score: `· độ tương đồng ${check.similarityPercent ?? 0}% (ngưỡng 80%)`,
+      };
+}
+
+/** eKYC results the server recorded at submission, each with who produced it. */
 export function KycCheckBars({ checks }: { checks: WardKycCheck[] }) {
   return (
     <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card ring-1 ring-border">
       {checks.map((check) => {
-        const face = check.checkType === 'FACE_MATCH';
-        const value = (face ? check.similarityPercent : check.confidencePercent) ?? 0;
+        const verdict = check.checkType === 'ID_CARD_OCR' ? null : kycVerdict(check);
+        const value =
+          (check.checkType === 'ID_CARD_OCR' ? check.confidencePercent : check.similarityPercent) ?? 0;
         return (
           <li key={check.checkType} className="flex flex-col gap-xs p-md">
-            <p className="text-[16px] font-semibold text-text">
-              {face ? 'Đối chiếu khuôn mặt ↔ ảnh CCCD' : 'Đọc dữ liệu CCCD (OCR)'}
+            <p className="flex flex-wrap items-baseline gap-x-sm text-[16px] font-semibold text-text">
+              {KYC_CHECK_TITLE[check.checkType] ?? check.checkType}
+              <span className="text-body-sm font-medium text-muted">[AI - {check.provider}]</span>
             </p>
             <p className="flex flex-wrap items-center gap-1.5 text-[14px] text-text/80">
-              {face ? (
+              {verdict ? (
                 <>
                   <span
-                    className={`inline-flex items-center gap-1 font-semibold ${check.isMatch ? 'text-[#0B5D33] dark:text-[#8BE3B0]' : 'text-[#6B4100] dark:text-[#FFD27A]'}`}
+                    className={`inline-flex items-center gap-1 font-semibold ${verdict.ok ? 'text-[#0B5D33] dark:text-[#8BE3B0]' : 'text-[#6B4100] dark:text-[#FFD27A]'}`}
                   >
                     <Icon
-                      name={check.isMatch ? 'check-circle' : 'alert-circle-outline'}
+                      name={verdict.ok ? 'check-circle' : 'alert-circle-outline'}
                       size={16}
                       color="currentColor"
                     />
-                    {check.isMatch ? 'Khớp' : 'Chưa khớp'}
+                    {verdict.text}
                   </span>
-                  <span>· độ tương đồng {check.similarityPercent ?? 0}% (ngưỡng 80%)</span>
+                  {verdict.score ? <span>{verdict.score}</span> : null}
                 </>
               ) : (
                 <span>Độ tin cậy {check.confidencePercent ?? 0}%</span>
               )}
             </p>
-            <ThresholdBar value={value} threshold={face ? 80 : undefined} />
+            {check.checkType === 'LIVENESS' ? null : (
+              <ThresholdBar value={value} threshold={check.checkType === 'FACE_MATCH' ? 80 : undefined} />
+            )}
             {check.warnings ? (
               <p
                 className={`rounded-[10px] px-sm py-1.5 text-body-sm ${VERDICT_TONES.danger.wash} ${VERDICT_TONES.danger.ink}`}
@@ -264,8 +289,22 @@ function ThresholdBar({ value, threshold }: { value: number; threshold?: number 
   );
 }
 
+/** The CCCD front and the portrait first and side by side, so the officer compares the faces. */
+const EVIDENCE_ORDER: Record<string, number> = {
+  IDENTITY_DOCUMENT: 0,
+  PORTRAIT_SELFIE: 1,
+  IDENTITY_DOCUMENT_BACK: 2,
+};
+
 /** Evidence photos large on a light table, so the officer can hold them against the form. */
 export function EvidenceLightTable({ evidence }: { evidence: WardEvidence[] }) {
+  const ordered = evidence
+    .map((ev, index) => ({ ev, index }))
+    .sort(
+      (a, b) =>
+        (EVIDENCE_ORDER[a.ev.type] ?? 3) - (EVIDENCE_ORDER[b.ev.type] ?? 3) || a.index - b.index,
+    )
+    .map(({ ev }) => ev);
   if (evidence.length === 0)
     return (
       <div className="grid grid-cols-2 gap-sm sm:flex sm:flex-wrap">
@@ -282,7 +321,7 @@ export function EvidenceLightTable({ evidence }: { evidence: WardEvidence[] }) {
     );
   return (
     <ul className="grid grid-cols-2 gap-sm sm:flex sm:flex-wrap">
-      {evidence.map((ev) => (
+      {ordered.map((ev) => (
         <EvidenceTile key={ev.evidenceId || ev.type} ev={ev} />
       ))}
     </ul>

@@ -1081,25 +1081,14 @@
 }
 .sb-answer {
   position: relative;
-  margin-bottom: 30px;
-  padding-left: 16px;
-}
-.sb-answer::before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--ai-mango);
+  margin-bottom: 34px;
 }
 .sb-answer-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 /* "[AI] Trợ lý StreetBiz" is one plate, one run of text. */
 .sb-answer-name {
@@ -1127,11 +1116,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--ai-surface-2);
   color: var(--ai-ink-muted);
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 500;
 }
 .sb-answer-head time {
   margin-left: auto;
@@ -1217,6 +1204,21 @@
   font-size: 16.5px;
   line-height: 27px;
   font-weight: 500;
+  letter-spacing: -0.005em;
+}
+.sb-md strong {
+  color: var(--ai-ink);
+}
+/* Over result blocks the lead is the headline; what follows it is fine print (when, where from). */
+.sb-md.has-blocks > p:first-child {
+  font-size: 17px;
+  line-height: 27px;
+}
+.sb-md.has-blocks > p + p {
+  margin-top: 6px;
+  color: var(--ai-ink-muted);
+  font-size: 13.5px;
+  line-height: 20px;
 }
 .sb-md > * + * {
   margin-top: 12px;
@@ -1335,14 +1337,10 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 10px;
-  padding: 3px 10px 3px 8px;
-  border-radius: 999px;
-  background: var(--ai-success-soft);
+  margin: 2px 0 10px;
   color: var(--ai-success-ink);
-  font-family: var(--ai-sign);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .sb-live-dot {
@@ -1889,10 +1887,11 @@
 /* ---------- Steps, actions, sources, toolbar ---------- */
 .sb-steps {
   margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--ai-line);
-  border-radius: 18px;
+  padding: 13px 16px;
+  border: 1px solid rgb(var(--c-border) / 0.8);
+  border-radius: 16px;
   background: var(--ai-surface);
+  box-shadow: 0 1px 2px rgb(17 28 43 / 0.04);
 }
 .sb-steps summary {
   display: flex;
@@ -1906,7 +1905,21 @@
 .sb-steps summary::-webkit-details-marker {
   display: none;
 }
+.sb-steps summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: 10px;
+  border-right: 1.5px solid var(--ai-ink-muted);
+  border-bottom: 1.5px solid var(--ai-ink-muted);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 160ms var(--ai-ease);
+}
+.sb-steps[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
 .sb-steps summary span {
+  margin-left: auto;
   color: var(--ai-ink-muted);
   font-size: 12px;
   font-weight: 400;
@@ -1953,7 +1966,9 @@
   margin-top: 16px;
 }
 .sb-sources {
-  margin-top: 14px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ai-line);
   font-size: 12.5px;
   color: var(--ai-ink-muted);
 }
@@ -2019,7 +2034,8 @@
 .sb-toolbar {
   display: flex;
   gap: 2px;
-  margin-top: 10px;
+  margin-top: 6px;
+  margin-left: -10px;
   opacity: 0.75;
   transition: opacity 160ms ease;
 }
@@ -2051,7 +2067,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 10px;
+}
+.sb-followups .sb-chip {
+  background: var(--ai-surface-2);
+  border-color: transparent;
+  font-weight: 500;
+}
+.sb-followups .sb-chip:hover:not(:disabled) {
+  border-color: rgb(var(--c-primary) / 0.4);
+  background: var(--ai-surface);
+  color: var(--ai-cta-pressed);
 }
 
 /* ---------- Composer ---------- */
@@ -2300,17 +2326,34 @@
   margin-top: 8px;
   padding: 0 6px;
 }
-.sb-style select {
-  padding: 4px 26px 4px 10px;
+.sb-style-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 160px;
+  padding: 4px 10px;
   border: 1px solid var(--ai-line);
   border-radius: 999px;
-  background: var(--ai-surface)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23626d79' stroke-width='1.5'/%3E%3C/svg%3E")
-    no-repeat right 10px center;
+  background: var(--ai-surface);
   color: var(--ai-ink);
   font-size: 12px;
-  appearance: none;
   cursor: pointer;
+  outline: none;
+  transition: border-color 150ms;
+}
+.sb-style-trigger:hover,
+.sb-style-trigger[aria-expanded='true'] {
+  border-color: var(--ai-line-strong);
+}
+.sb-style-trigger:focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--c-primary) / 0.25);
+}
+.sb-style-trigger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.sb-style-trigger svg {
+  color: var(--ai-ink-muted);
 }
 .sb-disclaimer {
   position: relative;
@@ -2353,7 +2396,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 16px 18px max(18px, env(safe-area-inset-bottom));
   background:
     radial-gradient(70% 45% at 50% 38%, rgb(var(--c-brand) / 0.12), transparent 70%),
@@ -2665,9 +2711,24 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.sb-voice-controls {
+/* Voice mode owns the whole panel: the composer would only cover its controls. */
+.sb-assistant.is-voice :is(.sb-composer, .sb-new-content) {
+  display: none;
+}
+/* Controls stay pinned at the bottom; on a short panel the content above scrolls under them. */
+.sb-voice-foot {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(-1 * max(18px, env(safe-area-inset-bottom)));
   flex: 0 0 auto;
-  margin-top: auto;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: auto -18px calc(-1 * max(18px, env(safe-area-inset-bottom)));
+  padding: 16px 18px max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, var(--ai-bg) 30%);
+}
+.sb-voice-controls {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2710,8 +2771,7 @@
   box-shadow: 0 12px 24px -12px rgb(207 74 11 / 0.9);
 }
 .sb-voice-back {
-  align-self: center;
-  margin-top: 12px;
+  min-height: 32px;
 }
 .sb-voice-consent {
   margin: auto;
@@ -2824,8 +2884,8 @@
   }
   .sb-input textarea,
   .sb-dish-fix input,
-  .sb-style select {
-    font-size: 16px;
+  .sb-style-trigger {
+    font-size: 14px;
   }
   .sb-composer {
     padding-inline: 10px;

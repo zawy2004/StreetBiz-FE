@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -95,8 +95,9 @@ describe('VendorTopBar', () => {
     });
     renderWithProviders(<VendorTopBar />);
 
-    expect(await screen.findByLabelText('Tuyến')).toHaveValue('1');
-    await userEvent.selectOptions(screen.getByLabelText('Tuyến'), '2');
+    expect(await screen.findByLabelText('Tuyến')).toHaveTextContent('Đường Nguyễn Văn Linh');
+    await userEvent.click(screen.getByLabelText('Tuyến'));
+    await userEvent.click(screen.getByRole('option', { name: 'Phố đi bộ' }));
     expect(useWorkspaceStore.getState().zoneId).toBe(2);
   });
 
@@ -112,5 +113,28 @@ describe('VendorTopBar', () => {
     await userEvent.click(await screen.findByRole('button', { name: /NVL-01/ }));
 
     expect(useWorkspaceStore.getState().selectedSlotId).toBe(10);
+  });
+
+  it('opens the hold tray above the page, not inside the bar, and closes it with Escape', async () => {
+    api.listHolds.mockResolvedValue([
+      { slotId: 10, registrationId: 7, heldAt: isoIn(-1), expiresAt: isoIn(14) },
+    ]);
+    const user = userEvent.setup();
+    const { container } = renderWithProviders(<VendorTopBar />);
+
+    const basket = await screen.findByLabelText('Giỏ giữ chỗ (1)');
+    await user.click(basket);
+    const tray = await screen.findByRole('dialog', { name: 'Giỏ giữ chỗ' });
+    expect(await within(tray).findByText('NVL-10')).toBeInTheDocument();
+    expect(within(tray).getByRole('button', { name: 'Nộp hồ sơ' })).toBeInTheDocument();
+    // Portalled to <body> with its own fixed layer: nothing on the page (plan, map, the
+    // rental guide) can paint over it, whatever stacking the top bar creates.
+    expect(container.contains(tray)).toBe(false);
+    expect(tray).toHaveClass('fixed', 'z-[60]');
+    expect(container.querySelector('header')).toHaveClass('relative', 'z-30');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Giỏ giữ chỗ' })).not.toBeInTheDocument();
+    expect(basket).toHaveFocus();
   });
 });
