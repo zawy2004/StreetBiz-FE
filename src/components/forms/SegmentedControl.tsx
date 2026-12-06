@@ -13,7 +13,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
   return (
     <div
       role="tablist"
-      className="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-[12px] border border-border bg-card p-1 sm:w-fit"
+      className="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-[12px] border border-border bg-card p-1 sm:w-fit sm:max-w-full"
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -25,7 +25,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
             role="tab"
             aria-selected={active}
             className={[
-              'h-9 min-w-fit flex-1 whitespace-nowrap rounded-[9px] px-sm text-label transition-colors duration-150 sm:flex-none sm:px-md',
+              // In a narrow column (a side panel) a long label wraps instead of running out of the frame.
+              'min-h-9 min-w-0 flex-1 rounded-[9px] px-sm py-1 text-center text-label leading-tight transition-colors duration-150 sm:flex-initial sm:px-md',
               active
                 ? 'bg-primary font-semibold text-on-primary shadow-card'
                 : 'text-muted hover:bg-sunken hover:text-text',

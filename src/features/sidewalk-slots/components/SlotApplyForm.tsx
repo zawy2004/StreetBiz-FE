@@ -8,7 +8,7 @@ import { sideApi, SideApiError, type FeeQuoteLine, type SidewalkSlot } from '@/c
 import { AgreementCheckbox } from '@/features/legal/components/AgreementCheckbox';
 import { LEGAL_ROUTES } from '@/features/legal/legal-content';
 import { useAuthStore } from '@/store/auth-store';
-import { formatCountdown, formatShortVnd, secondsUntil } from '../slot-format';
+import { formatCountdown, formatPercent, formatShortVnd, secondsUntil } from '../slot-format';
 import { slotDisplayState } from '../slot-stats';
 import { SLOT_TONES } from '../slot-visuals';
 import { useHolds } from '../useHolds';
@@ -16,6 +16,7 @@ import { useDebouncedValue, useNow } from '../useNow';
 import { HOLD_WARNING_SECONDS } from '../plan-labels';
 import { HoldRing } from './HoldRing';
 import { RentalEligibilityMissing, RentalEligibilityOk } from './RentalEligibility';
+import { HelpTip } from '@/components/forms';
 
 const DEFAULT_TERM_DAYS = '90';
 const MAX_TERM_DAYS = 365;
@@ -33,24 +34,44 @@ type Props = { slot: SidewalkSlot };
 const TERM_MONTHS = [1, 3, 6, 12] as const;
 const MONTH_DAYS = 30;
 
-function quoteLineLabel(line: FeeQuoteLine, termDays: number): string {
+/** A quote line's name, and how it is worked out in a few words (shown quieter). */
+function quoteLineLabel(line: FeeQuoteLine, termDays: number): { title: string; detail?: string } {
   switch (line.kind) {
     case 'RENT':
-      return line.calcBasis === 'PER_MONTH'
-        ? `Tiền thuê ô (${formatShortVnd(line.unitAmount)}/tháng × ${line.quantity} tháng)`
-        : `Tiền thuê ô (${formatShortVnd(line.unitAmount)}/ngày × ${line.quantity} ngày)`;
+      return {
+        title: 'Tiền thuê ô',
+        detail: `${formatShortVnd(line.unitAmount)} × ${line.quantity} ${line.calcBasis === 'PER_MONTH' ? 'tháng' : 'ngày'}`,
+      };
     case 'DISCOUNT':
-      return line.label ?? 'Giảm theo quý';
+      return { title: line.label ?? 'Giảm theo quý' };
     case 'DEPOSIT':
-      return `${line.label} (hoàn lại khi kết thúc)`;
+      return { title: line.label ?? 'Tiền đặt cọc', detail: 'hoàn lại' };
     default:
-      if (line.calcBasis !== 'PER_DAY') return `${line.label} (một lần)`;
+      // Charged once for the term, and again on each renewal.
+      if (line.calcBasis !== 'PER_DAY') return { title: line.label ?? '', detail: 'mỗi kỳ thuê' };
       // A per-day fee on a whole-month term reads better as a monthly figure.
-      return termDays % MONTH_DAYS === 0
-        ? `${line.label} (${formatShortVnd(line.unitAmount * MONTH_DAYS)}/tháng × ${termDays / MONTH_DAYS} tháng)`
-        : `${line.label} (${formatShortVnd(line.unitAmount)}/ngày × ${line.quantity} ngày)`;
+      return {
+        title: line.label ?? '',
+        detail:
+          termDays % MONTH_DAYS === 0
+            ? `${formatShortVnd(line.unitAmount * MONTH_DAYS)} × ${termDays / MONTH_DAYS} tháng`
+            : `${formatShortVnd(line.unitAmount)} × ${line.quantity} ngày`,
+      };
   }
 }
+
+/** Days from today to an event zone's last day, both counted, by the calendar in Vietnam. */
+function eventDaysFromToday(eventEndDate: string): number {
+  const todayVn = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const days =
+    (Date.parse(`${eventEndDate.slice(0, 10)}T00:00:00Z`) - Date.parse(`${todayVn}T00:00:00Z`)) /
+    86_400_000;
+  return Math.max(1, Math.round(days) + 1);
+}
+
+/** The lines a legal basis is given for: rent, fees and the deposit. */
+const hasLegalBasis = (line: FeeQuoteLine) =>
+  line.kind === 'RENT' || line.kind === 'FEE' || line.kind === 'DEPOSIT';
 
 /**
  * Everything a vendor does about one slot: pick the term, see the estimated
@@ -65,16 +86,19 @@ export function SlotApplyForm({ slot }: Props) {
   const nowMs = useNow();
   const { registration, holds, hold, release, refresh } = useHolds();
 
-  const [termDays, setTermDays] = useState(DEFAULT_TERM_DAYS);
-  const [accepted, setAccepted] = useState(false);
-
   // Phase C: an EVENT zone's term may never outrun its own event window, regardless of the
   // general 365-day cap (mirrors WardComplianceService.EventZoneBlocker on the backend).
   const eventDaysLeft =
-    slot.rentalMode === 'EVENT' && slot.eventEndDate
-      ? Math.max(1, Math.ceil((Date.parse(slot.eventEndDate) - Date.now()) / 86_400_000) + 1)
-      : null;
+    slot.rentalMode === 'EVENT' && slot.eventEndDate ? eventDaysFromToday(slot.eventEndDate) : null;
   const maxTermDays = eventDaysLeft ?? MAX_TERM_DAYS;
+
+  // An event zone opens on as many of the usual days as its event still has.
+  const [termDays, setTermDays] = useState(() =>
+    eventDaysLeft != null
+      ? String(Math.min(Number(DEFAULT_TERM_DAYS), eventDaysLeft))
+      : DEFAULT_TERM_DAYS,
+  );
+  const [accepted, setAccepted] = useState(false);
 
   const days = Number(termDays);
   const validDays = Number.isInteger(days) && days >= 1 && days <= maxTermDays;
@@ -180,7 +204,7 @@ export function SlotApplyForm({ slot }: Props) {
                   {months} tháng
                   {discounted && (
                     <span className="text-body-xs font-semibold text-[#0B5D33] dark:text-[#8BE3B0]">
-                      -{discount}%
+                      -{formatPercent(discount!)}%
                     </span>
                   )}
                 </button>
@@ -225,29 +249,51 @@ export function SlotApplyForm({ slot }: Props) {
           </p>
         ) : quote.data ? (
           <ul className="divide-y divide-border">
-            {quote.data.lines.map((line, i) => (
-              <li
-                key={`${line.kind}-${i}`}
-                className="flex items-baseline justify-between gap-sm px-md py-xs"
-              >
-                <span
-                  className={`min-w-0 text-body-sm ${
-                    line.kind === 'DISCOUNT'
-                      ? 'font-semibold text-[#0B5D33] dark:text-[#8BE3B0]'
-                      : 'text-text'
-                  }`}
+            {quote.data.lines.map((line, i) => {
+              const { title, detail } = quoteLineLabel(line, quote.data.termDays);
+              return (
+                <li
+                  key={`${line.kind}-${i}`}
+                  className="flex items-baseline justify-between gap-sm px-md py-xs"
                 >
-                  {quoteLineLabel(line, quote.data.termDays)}
-                  {line.kind === 'FEE' && quote.data.isReferenceOnly ? ' (tham khảo)' : ''}
-                </span>
-                <Money
-                  amountVnd={line.amount}
-                  className={`shrink-0 whitespace-nowrap ${
-                    line.kind === 'DISCOUNT' ? 'text-[#0B5D33] dark:text-[#8BE3B0]' : ''
-                  }`}
-                />
+                  <span
+                    className={`min-w-0 text-body-sm ${
+                      line.kind === 'DISCOUNT'
+                        ? 'font-semibold text-[#0B5D33] dark:text-[#8BE3B0]'
+                        : 'text-text'
+                    }`}
+                  >
+                    {title}
+                    {detail && <span className="text-muted"> · {detail}</span>}
+                    {line.kind === 'FEE' && quote.data.isReferenceOnly ? ' (tham khảo)' : ''}
+                  </span>
+                  <Money
+                    amountVnd={line.amount}
+                    className={`shrink-0 whitespace-nowrap ${
+                      line.kind === 'DISCOUNT' ? 'text-[#0B5D33] dark:text-[#8BE3B0]' : ''
+                    }`}
+                  />
+                </li>
+              );
+            })}
+            {/* The documents behind each line, folded away: few vendors read them. */}
+            {quote.data.lines.some(hasLegalBasis) && (
+              <li className="px-md py-xs">
+                <details className="text-body-xs text-muted">
+                  <summary className="cursor-pointer font-semibold">Căn cứ thu</summary>
+                  <ul className="mt-1 flex flex-col gap-1">
+                    {quote.data.lines.filter(hasLegalBasis).map((line, i) => (
+                      <li key={`${line.kind}-${i}`}>
+                        <span className="font-semibold">
+                          {quoteLineLabel(line, quote.data.termDays).title}:
+                        </span>{' '}
+                        {line.legalBasis?.trim() || 'chưa ghi, hỏi phường nếu cần'}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               </li>
-            ))}
+            )}
           </ul>
         ) : (
           <p className="flex items-center gap-xs p-md text-body-sm text-muted">
@@ -269,9 +315,9 @@ export function SlotApplyForm({ slot }: Props) {
               />
             </span>
           </div>
-          <p className="flex items-center gap-1 text-body-sm text-muted">
-            <Icon name="information-outline" size={15} color="currentColor" />
-            Ước tính, chốt khi phường duyệt ·
+          <p className="relative flex items-center gap-1 text-body-sm text-muted">
+            Ước tính
+            <HelpTip text="Số tiền chốt khi phường duyệt." />·
             <Link
               to={`${LEGAL_ROUTES.slotRules}#bao-gia`}
               target="_blank"

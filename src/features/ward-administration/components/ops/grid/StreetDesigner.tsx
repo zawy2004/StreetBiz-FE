@@ -45,13 +45,12 @@ import {
 import { FEATURE_BLOCK_COLOR, FEATURE_OTHER_COLOR, featureIcon } from './tokens';
 
 /**
- * The plan is drawn like the vendor's street plan: each side is a row of evenly spread
- * positions (cards), not a to-scale drawing. The street's length maps onto the plan's width, so
- * a position, a feature and the metre rule all line up with the roadway.
+ * The plan is drawn like the vendor's street plan: each side is a row of positions (cards), not a
+ * to-scale drawing. The items stand first, in their order along the street, and the free
+ * positions follow them.
  */
 /** Room each position gets on the widest row, in pixels. */
 const CELL_PX = 132;
-const CARD_MAX_PX = 120;
 const CARD_HEIGHT_PX = 100;
 const ROW_HEIGHT_PX = 164;
 /** Plan padding left and right of the street, so the end cards are not clipped. */
@@ -87,7 +86,12 @@ export type DragPayload =
 /** Where a drop can land: anywhere on the plan (the side is read from which half of the
  * roadway it is on), or on the small map (the coordinate is read under the pointer). */
 type DropZone =
-  | { kind: 'plan'; alongAt: (xInPlan: number) => number; roadMidY: () => number | null }
+  | {
+      kind: 'plan';
+      /** Where along the street the position under `xInPlan` on `side` stands, in metres. */
+      alongAt: (xInPlan: number, side: Side) => number;
+      roadMidY: () => number | null;
+    }
   | { kind: 'map' };
 
 export type DropTarget =
@@ -152,11 +156,8 @@ export function DesignerDnd({
       return;
     }
     const mid = zone.roadMidY() ?? over.top + over.height / 2;
-    onDrop(payload, {
-      kind: 'plan',
-      side: py < mid ? 'A' : 'B',
-      alongMeters: zone.alongAt(px - over.left),
-    });
+    const side: Side = py < mid ? 'A' : 'B';
+    onDrop(payload, { kind: 'plan', side, alongMeters: zone.alongAt(px - over.left, side) });
   };
 
   return (
@@ -289,9 +290,8 @@ export type DesignerDraft = { point: MapPoint; alongSizeMeters: number; label: s
 
 /**
  * The street from above: row A, its footpath, the roadway, row B. Each row shows its planned
- * positions spread evenly along the street; a slot takes the position nearest to where it
- * stands, a free position is a dashed "+" card. Street furniture stands on its own lane by the
- * kerb, at its place along the street.
+ * positions: the slots and street furniture first, in their order along the street, then a
+ * dashed "+" card for each free position.
  */
 export function StreetDesigner({
   frame,
@@ -322,16 +322,25 @@ export function StreetDesigner({
   onDeleteSlot?: (slot: WardSlot) => void;
   onDeleteFeature?: (feature: WardStreetFeature) => void;
 }) {
-  const lengthMeters = Math.max(frame.lengthMeters, 1);
   const streetPx = Math.max(rows.A.bays.length, rows.B.bays.length, 4) * CELL_PX;
   const widthPx = streetPx + PAD_PX * 2;
-  const x = (alongMeters: number) => PAD_PX + (alongMeters / lengthMeters) * streetPx;
-  const [menu, setMenu] = useState<{ side: Side; along: number; anchor: DOMRect } | null>(null);
+  // One cell size for both rows: the row with fewer positions ends sooner instead of stretching.
+  const cellOf = () => CELL_PX;
+  const [menu, setMenu] = useState<{
+    side: Side;
+    index: number;
+    along: number;
+    anchor: DOMRect;
+  } | null>(null);
   const draftAt = draft ? frame.locate(draft.point) : null;
   const roadRef = useRef<HTMLDivElement>(null);
   const zone: DropZone = {
     kind: 'plan',
-    alongAt: (px) => ((px - PAD_PX) / streetPx) * lengthMeters,
+    alongAt: (px, side) => {
+      const bays = rows[side].bays;
+      const index = Math.min(Math.max(Math.floor((px - PAD_PX) / cellOf()), 0), bays.length - 1);
+      return bays[index]?.centerMeters ?? 0;
+    },
     roadMidY: () => {
       const r = roadRef.current?.getBoundingClientRect();
       return r ? r.top + r.height / 2 : null;
@@ -344,9 +353,9 @@ export function StreetDesigner({
 
   const row = (side: Side) => {
     const plan = rows[side];
-    const cellPx = streetPx / Math.max(plan.bays.length, 1);
-    const cardPx = Math.min(cellPx - 10, CARD_MAX_PX);
-    const cardLeft = (bay: Bay) => x(bay.centerMeters) - cardPx / 2;
+    const cellPx = cellOf();
+    const cardPx = cellPx - 10;
+    const cardLeft = (bay: Bay) => PAD_PX + bay.index * cellPx + 5;
     const draftHere = draft && draftAt && sideOf(draftAt.crossMeters) === side;
     const draftBay = draft && draftHere ? nearestBay(plan, draftAt.alongMeters) : null;
     return (
@@ -382,10 +391,11 @@ export function StreetDesigner({
               type="button"
               onClick={(event) =>
                 setMenu(
-                  menu?.side === side && Math.abs(menu.along - bay.centerMeters) < 1e-6
+                  menu?.side === side && menu.index === bay.index
                     ? null
                     : {
                         side,
+                        index: bay.index,
                         along: bay.centerMeters,
                         anchor: event.currentTarget.getBoundingClientRect(),
                       },
@@ -396,7 +406,7 @@ export function StreetDesigner({
               title={`Vị trí ${bay.index + 1} · ${formatMeters(bay.centerMeters)} m`}
               style={{ left: cardLeft(bay), width: cardPx, height: CARD_HEIGHT_PX }}
               className={`absolute ${cardLane(side)} flex flex-col items-center justify-center gap-1 rounded-[12px] border-2 border-dashed text-muted ${
-                menu?.side === side && Math.abs(menu.along - bay.centerMeters) < 1e-6
+                menu?.side === side && menu.index === bay.index
                   ? 'border-brand bg-[rgb(var(--c-brand)/0.12)] text-primary'
                   : 'border-muted/40 bg-card/60 hover:border-brand hover:bg-[rgb(var(--c-brand)/0.08)] hover:text-primary'
               }`}
@@ -455,7 +465,6 @@ export function StreetDesigner({
             <Footpath />
             {row('B')}
             <RowLabel text={rowLabel('B')} />
-            <Ruler lengthMeters={frame.lengthMeters} x={x} widthPx={widthPx} />
           </div>
         </div>
       </div>
@@ -469,8 +478,9 @@ export function StreetDesigner({
       )}
       {layout.offStreet > 0 && (
         <p className="text-body-sm text-muted">
-          {layout.offStreet} mục nằm xa trục tuyến hơn {OFF_STREET_METERS} m, không hiện trên sơ đồ
-          (xem ở chế độ Bản đồ).
+          {layout.offStreet} mục nằm xa mọi đoạn đường của khu hơn {OFF_STREET_METERS} m, không hiện
+          trên sơ đồ (vẫn bấm được ở chế độ Bản đồ). Bấm “Thêm đoạn” và vẽ đoạn đường chỗ đó để có
+          sơ đồ riêng cho chúng.
         </p>
       )}
       {menu && (
@@ -628,6 +638,19 @@ function DeleteBadge({ label, onPress }: { label: string; onPress: () => void })
  * Street furniture on its position: a card the size of a slot's, so the row reads as one line
  * of positions. Red edge: no trading on it; amber: only kept clear of.
  */
+/**
+ * The plan is wider than its frame and scrolls sideways, so a card that becomes selected (a slot
+ * just added, perhaps at the far end of the street) brings itself into view.
+ */
+function useScrollIntoViewWhen(selected: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (selected)
+      ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, [selected]);
+  return ref;
+}
+
 function FeatureCard({
   placed,
   bay,
@@ -654,8 +677,10 @@ function FeatureCard({
     data: payload,
   });
   const edge = feature.blocksBusiness ? FEATURE_BLOCK_COLOR : FEATURE_OTHER_COLOR;
+  const boxRef = useScrollIntoViewWhen(selected);
   return (
     <div
+      ref={boxRef}
       style={{ left, width, height: CARD_HEIGHT_PX }}
       className={`absolute ${lane} ${selected ? 'z-10' : ''}`}
     >
@@ -758,8 +783,10 @@ function BayCard({
     disabled: !slot.canEditGeometry,
   });
   const measured = slot.widthMeters != null && slot.lengthMeters != null;
+  const boxRef = useScrollIntoViewWhen(selected);
   return (
     <div
+      ref={boxRef}
       style={{ left, width, height: CARD_HEIGHT_PX }}
       className={`absolute ${lane} ${selected ? 'z-10' : ''}`}
     >
@@ -807,39 +834,6 @@ function BayCard({
       {selected && onDelete && (
         <DeleteBadge label={`Xoá ô ${slot.slotCode}`} onPress={() => onDelete(slot)} />
       )}
-    </div>
-  );
-}
-
-/** Metre marks along the street, every 10 m (every 5 m on a short street). */
-function Ruler({
-  lengthMeters,
-  x,
-  widthPx,
-}: {
-  lengthMeters: number;
-  x: (alongMeters: number) => number;
-  widthPx: number;
-}) {
-  const step = lengthMeters <= 30 ? 5 : 10;
-  const marks: number[] = [];
-  for (let m = 0; m <= lengthMeters + 1e-9; m += step) marks.push(m);
-  return (
-    <div
-      aria-hidden="true"
-      className="relative h-7 border-t border-border bg-card"
-      style={{ width: widthPx }}
-    >
-      {marks.map((m) => (
-        <span
-          key={m}
-          className="absolute top-0 flex flex-col items-center text-body-xs font-tabular text-muted"
-          style={{ left: x(m), transform: 'translateX(-50%)' }}
-        >
-          <span className="h-1.5 w-px bg-muted" />
-          {m} m
-        </span>
-      ))}
     </div>
   );
 }

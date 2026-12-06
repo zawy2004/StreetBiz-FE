@@ -30,6 +30,7 @@ import {
   WaitBadge,
 } from '../components/ward/AttpReviewParts';
 import { formatDay } from '../format';
+import { missingEvidence } from '../view';
 
 const DEFAULT_DEPARTMENT = 'Ban Quản lý An toàn thực phẩm Đà Nẵng';
 
@@ -147,6 +148,8 @@ export function WardFoodSafetyReviewScreen() {
 
   const application = detail.data;
   const can = (decision: FoodSafetyDecision) => application.actions.includes(decision);
+  // The department needs the full dossier: a file short of a required document goes back first.
+  const lacking = missingEvidence(application.evidence.map((e) => e.evidenceType));
   const hasReason = reason.trim().length > 0;
   const busy = decide.isPending;
   const changed = openedAs.current !== null && openedAs.current !== application.status;
@@ -308,14 +311,18 @@ export function WardFoodSafetyReviewScreen() {
                 multiline
                 maxLength={500}
                 placeholder="VD: Hồ sơ đầy đủ, đề nghị Ban Quản lý ATTP kiểm tra thực tế."
-                helperText={`${reason.length}/500`}
+                counter={`${reason.length}/500`}
               />
               <div className="flex flex-col gap-sm">
                 <DecisionButton
                   label="Chuyển cơ quan ATTP kiểm tra"
                   variant="primary"
-                  consequence={`Hồ sơ sang ${department.trim() || 'cơ quan kiểm tra'}; khi có kết quả, phường nhập ở đây.`}
-                  disabled={!hasReason || !department.trim() || busy}
+                  consequence={
+                    lacking.length
+                      ? `Chưa chuyển được: hồ sơ còn thiếu ${lacking.length} giấy tờ bắt buộc.`
+                      : `Hồ sơ sang ${department.trim() || 'cơ quan kiểm tra'}; khi có kết quả, phường nhập ở đây.`
+                  }
+                  disabled={lacking.length > 0 || !hasReason || !department.trim() || busy}
                   loading={busy && decide.variables === 'FORWARD'}
                   onPress={() => decide.mutate('FORWARD')}
                 />
@@ -373,7 +380,7 @@ export function WardFoodSafetyReviewScreen() {
                 multiline
                 maxLength={500}
                 placeholder="VD: Cơ sở đạt điều kiện ATTP."
-                helperText={`${reason.length}/500`}
+                counter={`${reason.length}/500`}
               />
               <DecisionButton
                 label="Ghi nhận: Đạt ATTP"
@@ -454,7 +461,10 @@ export function WardFoodSafetyReviewScreen() {
             >
               Giấy tờ ({application.evidence.length})
             </h2>
-            <EvidenceTypeChecklist types={application.evidence.map((e) => e.evidenceType)} />
+            <EvidenceTypeChecklist
+              types={application.evidence.map((e) => e.evidenceType)}
+              checkRequired={application.actions.includes('FORWARD')}
+            />
             {application.evidence.length ? (
               <ul className="grid grid-cols-2 gap-md min-[480px]:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]">
                 {application.evidence.map((evidence, index) => (

@@ -14,6 +14,7 @@ import {
   methodLabel,
   methodOptions,
   receiptMoment,
+  receiptSplit,
   receiptState,
   receiptTotals,
   referenceLabel,
@@ -62,6 +63,7 @@ function WardReceiptsContent() {
   const methods = methodOptions(items);
   const shown = filterReceipts(items, { kind, method, query });
   const totals = receiptTotals(shown);
+  const split = receiptSplit(shown);
   const filtered = kind !== 'ALL' || method !== 'ALL' || query.trim() !== '';
 
   const head = (
@@ -69,7 +71,6 @@ function WardReceiptsContent() {
       <AppHeader
         title="Lịch sử thu"
         subtitle={`${displayDay(period.from)} – ${displayDay(period.to)}`}
-        back
       />
       <div className="shrink-0 md:pb-1 [&_[role=tab]]:h-10">
         <SegmentedControl value={periodKey} onChange={setPeriodKey} options={PERIOD_OPTIONS} />
@@ -144,6 +145,16 @@ function WardReceiptsContent() {
           {formatVnd(totals.collected)}
         </p>
         <p className="text-body-md text-text/80">{totals.count} khoản</p>
+        {split.fee > 0 && split.fine > 0 ? (
+          <p className="text-body-sm text-muted">
+            Phí thuê ô phường thu {formatVnd(split.fee)} · tiền phạt hộ đã nộp Kho bạc{' '}
+            {formatVnd(split.fine)} (không phải tiền phường giữ)
+          </p>
+        ) : split.fine > 0 ? (
+          <p className="text-body-sm text-muted">
+            Tiền phạt hộ đã nộp vào Kho bạc Nhà nước, không phải tiền phường giữ.
+          </p>
+        ) : null}
         {totals.returnedCount > 0 ? (
           <p className="text-body-sm text-muted">
             Không tính {formatVnd(totals.returned)} của {totals.returnedCount} khoản đang hoặc đã hoàn

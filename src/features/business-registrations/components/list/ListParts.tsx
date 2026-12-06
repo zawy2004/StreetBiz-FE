@@ -10,6 +10,7 @@ import { hkdCode } from '@/features/sidewalk-slots/slot-format';
 import { vendorTypeLabel } from '../../labels';
 import { RegistrationTrack } from '../RegistrationTrack';
 import { DocCheckArt, SlotTopArt } from '../registration-art';
+import { HelpTip } from '@/components/forms';
 
 const EDGE = {
   ok: 'bg-tertiary',
@@ -185,12 +186,16 @@ export function RegisterThenRentStrip({
         <SlotTopArt empty />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h2 id={headingId} className="text-headline-md text-text">
-          Hồ sơ trước, ô vỉa hè sau
-        </h2>
-        <p className="text-body-md text-text/75">
-          Hồ sơ kinh doanh được phường duyệt thì bạn mới nộp đơn thuê ô. Hai việc này xét riêng.
-        </p>
+        <div className="relative flex items-center gap-1">
+          <h2 id={headingId} className="text-headline-md text-text">
+            Hồ sơ trước, ô vỉa hè sau
+          </h2>
+          <HelpTip
+            text={
+              'Hồ sơ kinh doanh được phường duyệt thì bạn mới nộp đơn thuê ô. Hai việc này xét riêng.'
+            }
+          />
+        </div>
       </div>
       {canRent ? (
         <div className={vertical ? '' : 'md:w-auto'}>

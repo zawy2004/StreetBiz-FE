@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Button, Icon } from '@/components/common';
 import { EmptyState, ErrorState, showToast } from '@/components/feedback';
-import { SelectField, TextField } from '@/components/forms';
+import { HelpTip, SelectField, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { errorMessage, vendorRegistrationApi } from '@/core/api';
 import {
@@ -13,10 +13,12 @@ import {
   type FoodSafetyEvidenceType,
 } from '@/core/api/food-safety-api';
 import { sellerStoreApi } from '@/core/api/seller-store-api';
+import { saveFile } from '@/core/utils/save-file';
 import { useMediaQuery } from '@/hooks/useBreakpoint';
 import {
   AddEvidenceSheet,
   ApplicationSummary,
+  AttachSteps,
   ApplySkeleton,
   DishGridSkeleton,
   DishGroupLabel,
@@ -26,9 +28,11 @@ import {
   PhotoTips,
   WardRequestNote,
 } from '../components/vendor/AttpApplyParts';
+import { missingEvidence } from '../view';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_EVIDENCE = 10;
+// Five required documents plus a health and a training paper for each food handler.
+const MAX_EVIDENCE = 20;
 
 type Attachment = { evidenceType: FoodSafetyEvidenceType; fileUrl: string; preview: string };
 
@@ -63,8 +67,9 @@ export function FoodSafetyApplyScreen() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [note, setNote] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [evidenceType, setEvidenceType] = useState<FoodSafetyEvidenceType>('CERTIFICATE');
+  const [evidenceType, setEvidenceType] = useState<FoodSafetyEvidenceType>('APPLICATION_FORM');
   const [fileError, setFileError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<'pdf' | 'docx' | null>(null);
 
   // Resubmitting starts from what the file already holds.
   useEffect(() => {
@@ -80,11 +85,19 @@ export function FoodSafetyApplyScreen() {
     );
   }, [existing.data]);
 
+  // Once the picked type is attached, move on to the next required document still missing, so
+  // a vendor who just keeps adding files fills the whole dossier in order.
+  useEffect(() => {
+    const next = missingEvidence(attachments.map((a) => a.evidenceType))[0];
+    if (next && attachments.some((a) => a.evidenceType === evidenceType)) setEvidenceType(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the attachments change
+  }, [attachments]);
+
   const upload = useMutation({
-    mutationFn: ({ file }: { file: File; preview: string }) =>
+    mutationFn: ({ file }: { file: File; preview: string; type: FoodSafetyEvidenceType }) =>
       vendorRegistrationApi.uploadEvidenceFile(file),
-    onSuccess: (result, { preview }) =>
-      setAttachments((prev) => [...prev, { evidenceType, fileUrl: result.fileUrl, preview }]),
+    onSuccess: (result, { preview, type }) =>
+      setAttachments((prev) => [...prev, { evidenceType: type, fileUrl: result.fileUrl, preview }]),
     onError: (error) => setFileError(errorMessage(error)),
   });
   const submit = useMutation({
@@ -145,7 +158,20 @@ export function FoodSafetyApplyScreen() {
       else next.add(menuItemId);
       return next;
     });
-  const valid = selected.size > 0 && attachments.length > 0 && !upload.isPending;
+  // The application form, prefilled for this stall and the dishes picked so far.
+  const downloadForm = async (format: 'pdf' | 'docx') => {
+    setDownloading(format);
+    try {
+      const blob = await foodSafetyApi.applicationForm(storeId, [...selected], format);
+      saveFile(blob, `DonDeNghiATTP_${storeId}.${format}`);
+    } catch (error) {
+      showToast(errorMessage(error));
+    } finally {
+      setDownloading(null);
+    }
+  };
+  const lacking = missingEvidence(attachments.map((a) => a.evidenceType));
+  const valid = selected.size > 0 && lacking.length === 0 && !upload.isPending;
 
   // Display only: which sheets came with the file being completed.
   const earlier = new Set(existing.data?.evidence.map((e) => e.fileUrl) ?? []);
@@ -223,23 +249,31 @@ export function FoodSafetyApplyScreen() {
 
           <section aria-labelledby="attp-evidence" className="flex flex-col gap-sm">
             <div>
-              <h2
-                id="attp-evidence"
-                className="font-heading text-[21px] font-bold leading-[1.2] tracking-[-0.015em] text-text"
-              >
-                2. Giấy tờ đính kèm
-              </h2>
-              <p className="mt-0.5 text-body-md text-muted">
-                Ảnh hoặc PDF: giấy cam kết/chứng nhận ATTP, giấy khám sức khoẻ, xác nhận tập huấn,
-                ảnh khu chế biến.
-              </p>
+              <div className="relative flex items-center gap-1">
+                <h2
+                  id="attp-evidence"
+                  className="font-heading text-[21px] font-bold leading-[1.2] tracking-[-0.015em] text-text"
+                >
+                  2. Giấy tờ đính kèm
+                </h2>
+                <HelpTip
+                  text={
+                    'Ảnh hoặc PDF. Đủ 5 giấy tờ bắt buộc của hồ sơ cấp Giấy chứng nhận cơ sở đủ điều kiện ATTP; giấy sức khoẻ và tập huấn nộp một bản cho mỗi người trực tiếp chế biến, bán hàng. Có thể thêm ảnh khu chế biến, giấy chứng nhận đã có.'
+                  }
+                />
+              </div>
             </div>
             <div className="relative flex flex-col gap-md rounded-[24px] bg-[#FFF3E8] p-md pt-lg ring-1 ring-brand/15 dark:bg-brand/10 md:p-lg">
               <span
                 aria-hidden="true"
                 className="absolute left-1/2 top-0 h-2 w-28 -translate-x-1/2 rounded-b-full bg-brand"
               />
-              <EvidenceChecklist types={attachments.map((a) => a.evidenceType)} />
+              <EvidenceChecklist
+                types={attachments.map((a) => a.evidenceType)}
+                onDownloadForm={(format) => void downloadForm(format)}
+                downloading={downloading}
+              />
+              <AttachSteps />
               <div className="[&_.field-label]:!pt-0 [&_.field-label]:!self-start [&_.field]:!flex [&_.field]:!flex-col">
                 <SelectField
                   label="Loại giấy tờ"
@@ -285,13 +319,14 @@ export function FoodSafetyApplyScreen() {
                       upload.mutate({
                         file,
                         preview: file.type.startsWith('image/') ? preview : '',
+                        type: evidenceType,
                       });
                     }}
                   />
                 ) : null}
               </ul>
               {attachments.length >= MAX_EVIDENCE ? (
-                <p className="text-body-md font-medium text-text">Đã đủ 10 giấy tờ</p>
+                <p className="text-body-md font-medium text-text">Đã đủ {MAX_EVIDENCE} giấy tờ</p>
               ) : null}
               {fileError ? (
                 <p className="flex items-start gap-xs rounded-[12px] bg-[#FDEBEA] px-sm py-xs text-body-lg text-[#8F1717] dark:bg-[#3A1414] dark:text-[#FF9A90]">
@@ -321,7 +356,7 @@ export function FoodSafetyApplyScreen() {
               onChangeText={(v) => setNote(v.slice(0, 500))}
               multiline
               placeholder="VD: nguồn nguyên liệu, nơi chế biến…"
-              helperText={`${note.length}/500`}
+              counter={`${note.length}/500`}
             />
           </section>
         </div>
@@ -332,6 +367,7 @@ export function FoodSafetyApplyScreen() {
             dishNames={pickedNames}
             fileCount={attachments.length}
             maxFiles={MAX_EVIDENCE}
+            missingCount={lacking.length}
             uploading={upload.isPending}
           />
           {submit.isError ? (

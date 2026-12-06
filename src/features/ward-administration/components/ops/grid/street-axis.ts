@@ -1,5 +1,5 @@
 import type { MapPoint } from '../../SlotGridMap';
-import type { WardZone, ZoneStreetAxis } from '../../../ward-config-api';
+import type { ZoneStreetAxis } from '../../../ward-config-api';
 
 /**
  * The slot plan's frame: a zone's street centre line, start to end. Slots and features are
@@ -19,7 +19,11 @@ const FEATURE_INSET_METERS = 1;
 export const OFF_STREET_METERS = 30;
 /** A suggested axis runs this far past the outermost slots at each end. */
 const SUGGESTED_OVERHANG_METERS = 3;
-const MIN_AXIS_METERS = 10;
+/** The shortest stretch the server saves. */
+export const MIN_STRETCH_METERS = 10;
+// A suggested stretch is a little longer: the server measures on the sphere, a hair shorter than
+// this flat projection on an east-west street, and rounds the ends to 6 decimals.
+const MIN_SUGGESTED_METERS = 12;
 
 export type Side = 'A' | 'B';
 
@@ -30,10 +34,6 @@ export type AxisFrame = {
   toPoint: (alongMeters: number, crossMeters: number) => MapPoint;
   locate: (point: MapPoint) => { alongMeters: number; crossMeters: number };
 };
-
-export function axisOfZone(zone: Pick<WardZone, 'streetAxis'> | undefined): ZoneStreetAxis | null {
-  return zone?.streetAxis ?? null;
-}
 
 const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
 
@@ -112,10 +112,10 @@ export function suggestAxis(points: readonly MapPoint[]): ZoneStreetAxis | null 
   const along = local.map(({ x, y }) => x * ux + y * uy);
   let from = Math.min(...along) - SUGGESTED_OVERHANG_METERS;
   let to = Math.max(...along) + SUGGESTED_OVERHANG_METERS;
-  if (to - from < MIN_AXIS_METERS) {
+  if (to - from < MIN_SUGGESTED_METERS) {
     const mid = (from + to) / 2;
-    from = mid - MIN_AXIS_METERS / 2;
-    to = mid + MIN_AXIS_METERS / 2;
+    from = mid - MIN_SUGGESTED_METERS / 2;
+    to = mid + MIN_SUGGESTED_METERS / 2;
   }
   const at = (t: number) => ({
     latitude: round6(lat0 + (t * uy) / METERS_PER_DEGREE_LAT),
@@ -130,6 +130,25 @@ export function suggestAxis(points: readonly MapPoint[]): ZoneStreetAxis | null 
     endLongitude: end.longitude,
   };
 }
+
+/**
+ * A zone's area along one of its centre lines: the rectangle from start to end, `halfWidthMeters`
+ * either side. The server places slots only inside it (outside_zone_area), so the map draws this.
+ * Corners go round: start-left, end-left, end-right, start-right.
+ */
+export function zoneAreaPolygon(axis: ZoneStreetAxis, halfWidthMeters: number): MapPoint[] {
+  const frame = axisFrame(axis);
+  return [
+    frame.toPoint(0, halfWidthMeters),
+    frame.toPoint(frame.lengthMeters, halfWidthMeters),
+    frame.toPoint(frame.lengthMeters, -halfWidthMeters),
+    frame.toPoint(0, -halfWidthMeters),
+  ];
+}
+
+/** The straight pieces of a picked line of points: each pair of neighbours. */
+export const pathPieces = (path: readonly MapPoint[]): [MapPoint, MapPoint][] =>
+  path.slice(1).map((end, i) => [path[i]!, end]);
 
 export const axisFromPins = (start: MapPoint, end: MapPoint): ZoneStreetAxis => ({
   startLatitude: start.latitude,

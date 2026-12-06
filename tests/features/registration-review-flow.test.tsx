@@ -88,7 +88,15 @@ const detail = (over: Record<string, unknown> = {}) => ({
   identityVerifiedByName: null,
   identityVerificationNote: null,
   kycChecks: [
-    { checkType: 'FACE_MATCH', passed: true, score: 0.93, checkedAt: '2026-11-01T08:00:00Z' },
+    {
+      checkType: 'LIVENESS',
+      provider: 'VNPT eKYC',
+      isMatch: true,
+      similarityPercent: 96.4,
+      confidencePercent: null,
+      warnings: null,
+      createdAt: '2026-11-01T08:00:00Z',
+    },
   ],
   assistedByAi: true,
   ...over,

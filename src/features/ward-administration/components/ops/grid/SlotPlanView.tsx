@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
@@ -13,16 +13,19 @@ import {
   type WardStreetFeature,
   type WardZone,
   type ZoneStreetAxis,
+  type ZoneStreetSegment,
 } from '../../../ward-config-api';
 import { FeaturePanel } from './FeaturePanel';
 import { GridWorkbench, MapLoading } from './GridWorkbench';
 import { NewSlotForm } from './NewSlotForm';
 import { hasBlock } from './placement';
 import { SlotPanel } from './SlotPanel';
+import { outsideAreaHint, pointInsideZone, stretchInsideZone, zoneAreaShapes } from './zone-areas';
 import {
   axisFrame,
   axisFromPins,
   featureCross,
+  MIN_STRETCH_METERS,
   sideOf,
   slotCross,
   suggestAxis,
@@ -40,11 +43,13 @@ import {
 import {
   firstFreeBay,
   layoutOnAxis,
+  shareOut,
   nearestBay,
   planRow,
   SLOT_TEMPLATES,
   type SlotTemplate,
 } from './street-plan-model';
+import { HelpLine } from '@/components/forms';
 
 const SlotGridMap = lazy(() =>
   import('../../SlotGridMap').then((m) => ({ default: m.SlotGridMap })),
@@ -81,28 +86,50 @@ export function SlotPlanView({
   zoneId,
   slots,
   features,
+  initialSlotId = null,
   onRefresh,
 }: {
   zones: WardZone[];
   zoneId: number | null;
   slots: WardSlot[];
   features: WardStreetFeature[];
+  /** Open with this slot selected (the one just added on the map), if it is in this zone. */
+  initialSlotId?: number | null;
   onRefresh: () => void;
 }) {
   const zone = zones.find((z) => z.zoneId === zoneId);
+  // Every zone's area, as on the map screen: the one shown stands out, the rest are faint.
+  const zoneAreas = useMemo(() => zoneAreaShapes(zones), [zones]);
   const zoneSlots = useMemo(() => slots.filter((s) => s.zoneId === zoneId), [slots, zoneId]);
   const zoneFeatures = useMemo(
     () => features.filter((f) => f.zoneId === zoneId),
     [features, zoneId],
   );
   const suggested = useMemo(() => suggestAxis(zoneSlots), [zoneSlots]);
-  const saved = zone?.streetAxis ?? null;
-
-  // null = not redrawing the axis; otherwise the start/end taps made so far.
-  const [axisPins, setAxisPins] = useState<MapPoint[] | null>(null);
+  const savedSegments = zone?.streetSegments;
+  const segments = useMemo(() => savedSegments ?? [], [savedSegments]);
+  // Which stretch's plan is shown.
+  // The stretch a slot is drawn on: the plan opens on the one holding the slot just added.
+  const stretchOf = (slot: WardSlot | undefined) => {
+    if (!slot) return -1;
+    const frames = segments.map((seg) => axisFrame(seg.axis));
+    return shareOut(frames, [slot], []).slots.findIndex((list) => list.length > 0);
+  };
+  const [segIndex, setSegIndex] = useState(() =>
+    Math.max(0, stretchOf(zoneSlots.find((s) => s.slotId === initialSlotId))),
+  );
+  // Drawing a stretch: redrawing the one shown, or a new one; the start/end taps made so far.
+  const [drawing, setDrawing] = useState<{ mode: 'redraw' | 'new'; pins: MapPoint[] } | null>(null);
+  const axisPins = drawing?.pins ?? null;
+  const index = Math.min(segIndex, Math.max(segments.length - 1, 0));
+  const current: ZoneStreetSegment | null =
+    drawing?.mode === 'new' ? null : (segments[index] ?? null);
+  const saved = current?.axis ?? null;
   const [tool, setTool] = useState<Tool>({ kind: 'slot', template: SLOT_TEMPLATES[0]! });
   const [action, setAction] = useState<Action | null>(null);
-  const [selected, setSelected] = useState<WardSlot | null>(null);
+  const [selected, setSelected] = useState<WardSlot | null>(
+    () => zoneSlots.find((s) => s.slotId === initialSlotId) ?? null,
+  );
   const [movePoint, setMovePoint] = useState<MapPoint | null>(null);
   // Bumped on every new action, so its form starts over with what was dropped.
   const [actionKey, setActionKey] = useState(0);
@@ -115,11 +142,24 @@ export function SlotPlanView({
     | { kind: 'slot'; slot: WardSlot }
     | { kind: 'feature'; feature: WardStreetFeature }
     | { kind: 'all' }
+    | { kind: 'segment' }
     | null
   >(null);
   const [clearing, setClearing] = useState(false);
+  // A delete being saved: no other change starts on the same version of the zone meanwhile.
+  const deletingRef = useRef(false);
+  /*
+   * The zone as the last save here returned it. Each stretch save changes the zone's version
+   * token; until the refreshed zone reaches the props, the next save must carry the new one, or
+   * the server takes it for another officer's change.
+   */
+  const latestRef = useRef<WardZone | null>(null);
+  useEffect(() => {
+    if (latestRef.current && latestRef.current.versionToken === zone?.versionToken)
+      latestRef.current = null;
+  }, [zone?.versionToken]);
 
-  const picking = axisPins !== null || (!saved && !suggested);
+  const picking = drawing !== null || (segments.length === 0 && !suggested);
   // Two taps on (nearly) the same spot are not a street: wait for a real second end.
   const pickedAxis =
     axisPins &&
@@ -127,14 +167,39 @@ export function SlotPlanView({
     axisFrame(axisFromPins(axisPins[0]!, axisPins[1]!)).lengthMeters >= 1
       ? axisFromPins(axisPins[0]!, axisPins[1]!)
       : null;
-  const axis: ZoneStreetAxis | null = pickedAxis ?? saved ?? suggested;
+  // Drawn, but shorter than the server saves.
+  const pickedTooShort =
+    pickedAxis != null && axisFrame(pickedAxis).lengthMeters < MIN_STRETCH_METERS;
+  // Until a stretch is saved, the plan reads one from where the slots stand.
+  const axis: ZoneStreetAxis | null =
+    pickedAxis ?? saved ?? (segments.length === 0 && !drawing ? suggested : null);
   const frame = useMemo(() => (axis ? axisFrame(axis) : null), [axis]);
-  const layout = useMemo(
-    () => (frame ? layoutOnAxis(frame, zoneSlots, zoneFeatures) : null),
-    [frame, zoneSlots, zoneFeatures],
+  const savedFrames = useMemo(() => segments.map((seg) => axisFrame(seg.axis)), [segments]);
+  // The stretches the zone's items are shared out between: the saved ones, with the one being
+  // drawn in place of the one it redraws, or after them when it is new.
+  const viewIndex = drawing?.mode === 'new' ? savedFrames.length : index;
+  const stretches = useMemo(() => {
+    if (!frame) return savedFrames;
+    if (savedFrames.length === 0) return [frame];
+    if (drawing?.mode === 'new') return [...savedFrames, frame];
+    return savedFrames.map((f, i) => (i === index ? frame : f));
+  }, [frame, savedFrames, drawing?.mode, index]);
+  const share = useMemo(
+    () => shareOut(stretches, zoneSlots, zoneFeatures),
+    [stretches, zoneSlots, zoneFeatures],
   );
-  const plannedA = zone?.plannedSlotsA ?? null;
-  const plannedB = zone?.plannedSlotsB ?? null;
+  const layout = useMemo(
+    () =>
+      frame
+        ? {
+            ...layoutOnAxis(frame, share.slots[viewIndex] ?? [], share.features[viewIndex] ?? []),
+            offStreet: share.offStreet,
+          }
+        : null,
+    [frame, share, viewIndex],
+  );
+  const plannedA = current?.plannedSlotsA ?? null;
+  const plannedB = current?.plannedSlotsB ?? null;
   const rows = useMemo(
     () =>
       frame && layout
@@ -147,11 +212,18 @@ export function SlotPlanView({
   );
 
   const saveAxis = useMutation({
-    mutationFn: (next: ZoneStreetAxis) =>
-      wardConfigApi.setStreetAxis(zone!.zoneId, next, zone!.versionToken),
-    onSuccess: () => {
-      showToast('Đã lưu trục tuyến');
-      setAxisPins(null);
+    mutationFn: (next: ZoneStreetAxis) => {
+      const token = (latestRef.current ?? zone!).versionToken;
+      return drawing?.mode === 'redraw' && current
+        ? wardConfigApi.updateStreetSegment(zone!.zoneId, { ...current, axis: next }, token)
+        : wardConfigApi.addStreetSegment(zone!.zoneId, next, token);
+    },
+    onSuccess: (saved) => {
+      latestRef.current = saved;
+      showToast('Đã lưu đoạn đường');
+      // A new stretch is shown at once.
+      if (drawing?.mode !== 'redraw') setSegIndex((saved.streetSegments?.length ?? 1) - 1);
+      setDrawing(null);
       onRefresh();
     },
     onError: (error) => showToast(errorMessage(error)),
@@ -193,37 +265,92 @@ export function SlotPlanView({
    * which side some slots fall on. So the first change to the street pins the axis the officer
    * is looking at, and the plan stays put from then on.
    */
-  const pinAxis = async (): Promise<string> => {
-    if (saved || pickedAxis || !axis) return zone.versionToken;
-    return (await wardConfigApi.setStreetAxis(zone.zoneId, axis, zone.versionToken)).versionToken;
+  const pinAxis = async (): Promise<{ token: string; segment: ZoneStreetSegment } | null> => {
+    const live = latestRef.current ?? zone;
+    const liveSegments = live.streetSegments ?? [];
+    // The stretch shown, as last saved; or the suggested one an earlier change already pinned.
+    const segment = current
+      ? (liveSegments.find((s) => s.segmentId === current.segmentId) ?? current)
+      : segments.length === 0 && !drawing
+        ? (liveSegments.at(-1) ?? null)
+        : null;
+    if (segment) return { token: live.versionToken, segment };
+    if (!axis) return null;
+    const pinned = await wardConfigApi.addStreetSegment(zone.zoneId, axis, live.versionToken);
+    latestRef.current = pinned;
+    const added = pinned.streetSegments?.at(-1);
+    return added ? { token: pinned.versionToken, segment: added } : null;
+  };
+  /*
+   * Likewise, a side with no planned count shows one position past its last item, so adding or
+   * removing an item would respread the whole row. The first change pins the positions shown.
+   */
+  /** True when it saved something, so the zone needs reloading whatever happens next. */
+  const pinPlan = async (): Promise<boolean> => {
+    const before = latestRef.current;
+    const pinned = await pinAxis();
+    const wroteAxis = latestRef.current !== before;
+    if (!pinned || !rows) return wroteAxis;
+    const { plannedSlotsA, plannedSlotsB } = pinned.segment;
+    if (plannedSlotsA != null && plannedSlotsB != null) return wroteAxis;
+    latestRef.current = await wardConfigApi.updateStreetSegment(
+      zone.zoneId,
+      {
+        ...pinned.segment,
+        plannedSlotsA: plannedSlotsA ?? rows.A.bays.length,
+        plannedSlotsB: plannedSlotsB ?? rows.B.bays.length,
+      },
+      pinned.token,
+    );
+    return true;
+  };
+  // While a stretch is being drawn the plan shows that unsaved line: nothing is placed on it.
+  const blockedWhileDrawing = () => {
+    if (!drawing) return false;
+    showToast('Lưu hoặc huỷ đoạn đang vẽ trước đã.');
+    return true;
   };
 
   const savePlanned = async (a: number | null, b: number | null) => {
     try {
-      const token = await pinAxis();
-      await wardConfigApi.setPlannedSlots(zone.zoneId, a, b, token);
+      const pinned = await pinAxis();
+      if (!pinned) return;
+      latestRef.current = await wardConfigApi.updateStreetSegment(
+        zone.zoneId,
+        { ...pinned.segment, plannedSlotsA: a, plannedSlotsB: b },
+        pinned.token,
+      );
       showToast('Đã lưu số vị trí mỗi dãy');
       onRefresh();
     } catch (error) {
+      latestRef.current = null;
       showToast(errorMessage(error));
+      onRefresh();
     }
   };
 
+  const busy = () => {
+    if (!pending && !clearing && !deletingRef.current) return false;
+    showToast('Đang lưu mục trước, đợi một chút.');
+    return true;
+  };
   const run = async (draftNow: DesignerDraft, work: () => Promise<void>) => {
-    if (pending) {
-      showToast('Đang lưu mục trước, đợi một chút.');
-      return;
-    }
+    if (busy() || blockedWhileDrawing()) return;
     clearWork();
     setPending(draftNow);
     focusOn(draftNow.point);
+    let pinned = false;
     try {
-      await pinAxis();
+      pinned = await pinPlan();
       await work();
     } catch (error) {
+      latestRef.current = null;
+      pinned = true;
       showToast(errorMessage(error));
     } finally {
       setPending(null);
+      // A pinned stretch is reloaded even when the item itself stopped at a warning.
+      if (pinned) onRefresh();
     }
   };
 
@@ -341,20 +468,28 @@ export function SlotPlanView({
     });
 
   const addSlot = (side: Side, along: number, template: SlotTemplate) => {
-    if (!frame) return;
+    if (!frame || blockedWhileDrawing()) return;
     void placeSlot(frame.toPoint(along, slotCross(side, template.depthMeters)), template);
   };
   const addFeature = (side: Side, along: number, type: StreetFeatureType) => {
-    if (!frame) return;
+    if (!frame || blockedWhileDrawing()) return;
     void placeFeature(frame.toPoint(along, featureCross(side)), type);
   };
-  // A tray item pressed instead of dragged goes where row A's "+" cell is.
+  // A tray item pressed instead of dragged goes where row A's "+" cell is; a full row says so
+  // rather than stacking items at the end of the street.
   const nextInRowA = () => {
     const free = rows ? firstFreeBay(rows.A) : null;
-    return free?.centerMeters ?? (frame ? frame.lengthMeters : 1);
+    if (!free) {
+      showToast(
+        'Dãy A đã kín vị trí: tăng số vị trí ở thẻ "Số vị trí mỗi dãy", hoặc kéo vào chỗ muốn đặt.',
+      );
+      return null;
+    }
+    return free.centerMeters;
   };
 
   const askDeleteSlot = (slot: WardSlot) => {
+    if (blockedWhileDrawing()) return;
     if (!slot.canHardDelete) {
       showToast(
         `Ô ${slot.slotCode} đã có lịch sử (đơn, hợp đồng, vi phạm…) nên không xoá được; dùng Tạm ngưng ở khung bên phải.`,
@@ -372,7 +507,7 @@ export function SlotPlanView({
     let done = 0;
     let failed = 0;
     try {
-      await pinAxis();
+      await pinPlan();
       for (const feature of zoneFeatures) {
         try {
           await wardConfigApi.deleteFeature(feature);
@@ -395,6 +530,7 @@ export function SlotPlanView({
         }`,
       );
     } catch (error) {
+      latestRef.current = null;
       showToast(errorMessage(error));
     } finally {
       setClearing(false);
@@ -406,13 +542,33 @@ export function SlotPlanView({
   const confirmDelete = async () => {
     const target = toDelete;
     setToDelete(null);
-    if (!target) return;
+    if (!target || busy()) return;
     if (target.kind === 'all') {
       await clearAll();
       return;
     }
+    if (target.kind === 'segment') {
+      if (!current) return;
+      try {
+        latestRef.current = await wardConfigApi.deleteStreetSegment(
+          zone.zoneId,
+          current.segmentId,
+          (latestRef.current ?? zone).versionToken,
+        );
+        showToast(`Đã xoá đoạn ${index + 1}`);
+        // The stretch before it, or the new first one.
+        setSegIndex(Math.max(0, index - 1));
+        clearWork();
+      } catch (error) {
+        latestRef.current = null;
+        showToast(errorMessage(error));
+      }
+      onRefresh();
+      return;
+    }
     try {
-      await pinAxis();
+      deletingRef.current = true;
+      await pinPlan();
       if (target.kind === 'slot') {
         await wardConfigApi.deleteSlot(target.slot);
         showToast(`Đã xoá ô ${target.slot.slotCode}`);
@@ -421,14 +577,17 @@ export function SlotPlanView({
         showToast(`Đã xoá ${target.feature.label}`);
       }
       clearWork();
-      onRefresh();
     } catch (error) {
+      latestRef.current = null;
       showToast(errorMessage(error));
+    } finally {
+      deletingRef.current = false;
+      onRefresh();
     }
   };
 
   const onDrop = (payload: DragPayload, target: DropTarget) => {
-    if (!frame) return;
+    if (!frame || blockedWhileDrawing()) return;
     // On the plan the row decides how far from the kerb it stands; on the map, the exact spot.
     const at = (cross: (side: Side) => number, snap = false): MapPoint | null => {
       if (target.kind === 'map') return unprojectRef.current?.(target.x, target.y) ?? null;
@@ -476,7 +635,23 @@ export function SlotPlanView({
       return;
     }
     if (picking) {
-      setAxisPins((pins) => (!pins || pins.length >= 2 ? [point] : [...pins, point]));
+      const pins = drawing?.pins ?? [];
+      const mode = drawing?.mode ?? 'new';
+      // A stretch of a zone that has others must lie inside the zone's area: a tap outside it is
+      // refused at once, and so is a second point whose line leaves the area.
+      const redrawn = mode === 'redraw' ? (segments[index]?.segmentId ?? null) : null;
+      const startOver = pins.length !== 1;
+      if (zone && !pointInsideZone(zone, point, redrawn)) {
+        showToast(`Điểm này nằm ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)}`);
+        return;
+      }
+      if (!startOver && zone && !stretchInsideZone(zone, pins[0]!, point, redrawn)) {
+        showToast(
+          `Đoạn này ra ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)} Chạm lại điểm thứ hai.`,
+        );
+        return;
+      }
+      setDrawing({ mode, pins: pins.length >= 2 ? [point] : [...pins, point] });
       return;
     }
     // A dot on the map is an item at exactly that spot; the plan places it by its coordinates.
@@ -530,36 +705,40 @@ export function SlotPlanView({
     <section className="flex flex-col gap-sm rounded-[20px] bg-card p-md shadow-card ring-1 ring-border">
       <h2 className="flex items-center gap-xs text-label text-text">
         <Icon name="ruler-square" size={20} color="currentColor" />
-        Trục tuyến
+        {drawing?.mode === 'new' && segments.length > 0
+          ? `Đoạn ${segments.length + 1} (mới)`
+          : 'Đoạn đường'}
       </h2>
       {picking ? (
         <>
           <p className="text-body-md text-text">
-            Chạm bản đồ nhỏ tại <strong>đầu tuyến</strong> rồi tại <strong>cuối tuyến</strong>, theo
-            tim đường. Dãy A là bên trái khi đi từ đầu đến cuối tuyến.
+            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo
+            tim đường. Dãy A là bên trái khi đi từ đầu đến cuối đoạn.
           </p>
           <p className="font-tabular text-body-sm text-muted">
             {axisPins?.length === 2
-              ? `Đã chọn 2 điểm · dài ${Math.round(frame?.lengthMeters ?? 0)} m`
+              ? `Đã chọn 2 điểm · dài ${Math.round(frame?.lengthMeters ?? 0)} m${
+                  pickedTooShort ? ` · đoạn phải dài ít nhất ${MIN_STRETCH_METERS} m` : ''
+                }`
               : axisPins?.length === 1
                 ? 'Đã có điểm đầu, chạm điểm cuối.'
                 : 'Chưa chọn điểm nào.'}
           </p>
           <div className="flex flex-wrap gap-xs">
             <Button
-              label="Lưu trục"
+              label="Lưu đoạn"
               variant="approve"
               fullWidth={false}
-              disabled={!pickedAxis}
+              disabled={!pickedAxis || pickedTooShort}
               loading={saveAxis.isPending}
               onPress={() => pickedAxis && saveAxis.mutate(pickedAxis)}
             />
-            {(saved || suggested) && (
+            {(segments.length > 0 || suggested) && (
               <Button
                 label="Huỷ"
                 variant="ghost"
                 fullWidth={false}
-                onPress={() => setAxisPins(null)}
+                onPress={() => setDrawing(null)}
               />
             )}
           </div>
@@ -570,36 +749,36 @@ export function SlotPlanView({
             Đã lưu · dài {Math.round(frame?.lengthMeters ?? 0)} m
           </p>
           <Button
-            label="Vẽ lại trục"
+            label="Vẽ lại đoạn"
             variant="ghost"
             fullWidth={false}
             onPress={() => {
               clearWork();
-              setAxisPins([]);
+              setDrawing({ mode: 'redraw', pins: [] });
             }}
           />
         </div>
       ) : (
         <>
           <p className="text-body-md text-text">
-            Trục đang được suy ra từ vị trí các ô hiện có, và sẽ tự lưu ở lần thêm, dời hay xoá đầu
-            tiên để sơ đồ không xê dịch. Vẽ lại nếu chưa đúng tim đường.
+            Đoạn đường đang được suy ra từ vị trí các ô hiện có, và sẽ tự lưu ở lần thêm, dời hay
+            xoá đầu tiên để sơ đồ không xê dịch. Vẽ lại nếu chưa đúng tim đường.
           </p>
           <div className="flex flex-wrap gap-xs">
             <Button
-              label="Lưu trục này"
+              label="Lưu đoạn này"
               variant="approve"
               fullWidth={false}
               loading={saveAxis.isPending}
               onPress={() => suggested && saveAxis.mutate(suggested)}
             />
             <Button
-              label="Vẽ lại trục"
+              label="Vẽ lại đoạn"
               variant="ghost"
               fullWidth={false}
               onPress={() => {
                 clearWork();
-                setAxisPins([]);
+                setDrawing({ mode: 'new', pins: [] });
               }}
             />
           </div>
@@ -664,15 +843,10 @@ export function SlotPlanView({
       );
     }
     return (
-      <p className="flex items-start gap-xs rounded-[14px] bg-sunken px-sm py-xs text-body-sm text-text">
-        <Icon
-          name="information-outline"
-          size={18}
-          color="currentColor"
-          className="mt-0.5 shrink-0"
-        />
-        Bấm “+” hoặc kéo từ khay vào sơ đồ, bản đồ. Bấm một mục để sửa, × để xoá.
-      </p>
+      <HelpLine
+        label="Cách thêm và sửa"
+        text="Bấm “+” hoặc kéo từ khay vào sơ đồ, bản đồ. Bấm một mục để sửa, × để xoá."
+      />
     );
   })();
 
@@ -684,7 +858,8 @@ export function SlotPlanView({
             {(picking || !saved) && axisCard}
             {frame && !picking && rows && (
               <PlannedSlotsCard
-                key={`${zone.zoneId}-${plannedA}-${plannedB}`}
+                key={`${zone.zoneId}-${current?.segmentId}-${plannedA}-${plannedB}`}
+                title={segments.length > 1 ? `Đoạn ${index + 1}` : 'Tuyến'}
                 plannedA={plannedA}
                 plannedB={plannedB}
                 filledA={rows.A.bays.filter((b) => b.item).length}
@@ -694,10 +869,11 @@ export function SlotPlanView({
                   saved
                     ? () => {
                         clearWork();
-                        setAxisPins([]);
+                        setDrawing({ mode: 'redraw', pins: [] });
                       }
                     : undefined
                 }
+                onDelete={current ? () => setToDelete({ kind: 'segment' }) : undefined}
                 onSave={savePlanned}
               />
             )}
@@ -705,11 +881,13 @@ export function SlotPlanView({
               <DesignerPalette
                 onAddSlot={(template) => {
                   setTool({ kind: 'slot', template });
-                  addSlot('A', nextInRowA(), template);
+                  const along = nextInRowA();
+                  if (along != null) addSlot('A', along, template);
                 }}
                 onAddFeature={(type) => {
                   setTool({ kind: 'feature', type });
-                  addFeature('A', nextInRowA(), type);
+                  const along = nextInRowA();
+                  if (along != null) addFeature('A', along, type);
                 }}
               />
             )}
@@ -749,6 +927,46 @@ export function SlotPlanView({
                   </span>
                 </p>
               )}
+            {(segments.length > 0 || drawing?.mode === 'new') && (
+              <div role="tablist" aria-label="Đoạn đường" className="flex flex-wrap gap-xs">
+                {segments.map((seg, i) => {
+                  const active = drawing?.mode !== 'new' && i === index;
+                  return (
+                    <button
+                      key={seg.segmentId}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        clearWork();
+                        setDrawing(null);
+                        setSegIndex(i);
+                      }}
+                      className={tabClass(active)}
+                    >
+                      Đoạn {i + 1} · {share.slots[i]?.length ?? 0} ô
+                    </button>
+                  );
+                })}
+                {drawing?.mode === 'new' ? (
+                  <span role="tab" aria-selected className={tabClass(true)}>
+                    Đoạn {segments.length + 1} (đang vẽ)
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearWork();
+                      setDrawing({ mode: 'new', pins: [] });
+                    }}
+                    className="flex h-9 items-center gap-1 rounded-full px-sm text-body-sm font-semibold text-primary ring-1 ring-dashed ring-primary/50 hover:bg-[rgb(var(--c-brand)/0.08)]"
+                  >
+                    <Icon name="plus" size={16} color="currentColor" />
+                    Thêm đoạn
+                  </button>
+                )}
+              </div>
+            )}
             {frame && layout ? (
               <StreetDesigner
                 frame={frame}
@@ -766,7 +984,9 @@ export function SlotPlanView({
                   else addFeature(side, along, choice.type);
                 }}
                 onDeleteSlot={askDeleteSlot}
-                onDeleteFeature={(feature) => setToDelete({ kind: 'feature', feature })}
+                onDeleteFeature={(feature) => {
+                  if (!blockedWhileDrawing()) setToDelete({ kind: 'feature', feature });
+                }}
                 onSelectSlot={(slot) => {
                   clearWork();
                   setSelected(slot);
@@ -777,8 +997,9 @@ export function SlotPlanView({
             ) : (
               <p className="flex items-center gap-sm rounded-[20px] bg-sunken p-lg text-body-md text-text">
                 <Icon name="ruler-square" size={22} color="currentColor" className="shrink-0" />
-                Khu này chưa có trục tuyến. Chạm 2 điểm trên bản đồ bên dưới để vẽ trục, sơ đồ sẽ
-                hiện ra ở đây.
+                {drawing?.mode === 'new' && segments.length > 0
+                  ? 'Chạm đầu và cuối đoạn mới trên bản đồ bên dưới, sơ đồ của đoạn sẽ hiện ra ở đây.'
+                  : 'Khu này chưa có đoạn đường nào. Chạm 2 điểm trên bản đồ bên dưới để vẽ, sơ đồ sẽ hiện ra ở đây.'}
               </p>
             )}
             <MapDropZone>
@@ -791,6 +1012,8 @@ export function SlotPlanView({
                   candidates={[]}
                   focus={focus}
                   axisLine={frame ? [frame.start, frame.end] : null}
+                  zoneAreas={zoneAreas}
+                  activeZoneId={zoneId}
                   unprojectRef={unprojectRef}
                   draft={
                     selected?.canEditGeometry
@@ -804,6 +1027,9 @@ export function SlotPlanView({
                   onSelectSlot={(slot) => {
                     clearWork();
                     setSelected(slot);
+                    // A dot on another stretch brings up that stretch's plan.
+                    const i = drawing ? -1 : stretchOf(slot);
+                    if (i >= 0) setSegIndex(i);
                   }}
                 />
               </Suspense>
@@ -828,9 +1054,11 @@ export function SlotPlanView({
         title={
           toDelete?.kind === 'all'
             ? `Xoá tất cả trên sơ đồ ${zone.zoneName}?`
-            : toDelete?.kind === 'slot'
-              ? `Xoá ô ${toDelete.slot.slotCode}?`
-              : `Xoá ${toDelete?.kind === 'feature' ? toDelete.feature.label : ''}?`
+            : toDelete?.kind === 'segment'
+              ? `Xoá đoạn ${index + 1} của ${zone.zoneName}?`
+              : toDelete?.kind === 'slot'
+                ? `Xoá ô ${toDelete.slot.slotCode}?`
+                : `Xoá ${toDelete?.kind === 'feature' ? toDelete.feature.label : ''}?`
         }
         description={
           toDelete?.kind === 'all'
@@ -838,10 +1066,12 @@ export function SlotPlanView({
                 keptSlots
                   ? ` ${keptSlots} ô đã có lịch sử (đơn, hợp đồng, vi phạm…) sẽ được giữ lại.`
                   : ''
-              } Trục tuyến vẫn giữ để vẽ lại.`
-            : toDelete?.kind === 'slot'
-              ? 'Chỉ xoá ô vẽ nhầm, chưa từng phát sinh giao dịch.'
-              : 'Các ô gần vị trí này sẽ không còn bị cảnh báo va chạm với nó nữa.'
+              } Các đoạn đường vẫn giữ để vẽ lại.`
+            : toDelete?.kind === 'segment'
+              ? 'Chỉ xoá đường kẻ và số vị trí của đoạn này. Các ô và chướng ngại vật vẫn giữ nguyên, chuyển sang đoạn gần nhất hoặc chỉ còn trên bản đồ.'
+              : toDelete?.kind === 'slot'
+                ? 'Chỉ xoá ô vẽ nhầm, chưa từng phát sinh giao dịch.'
+                : 'Các ô gần vị trí này sẽ không còn bị cảnh báo va chạm với nó nữa.'
         }
         confirmLabel="Xoá"
         confirmVariant="danger"
@@ -857,21 +1087,25 @@ export function SlotPlanView({
  * street, so a slot removed between two others leaves a "+" where it was.
  */
 function PlannedSlotsCard({
+  title,
   plannedA,
   plannedB,
   filledA,
   filledB,
   lengthMeters,
   onRedrawAxis,
+  onDelete,
   onSave,
 }: {
+  title: string;
   plannedA: number | null;
   plannedB: number | null;
   filledA: number;
   filledB: number;
   lengthMeters: number;
-  /** Shown once the axis is saved: the axis card is folded into this one then. */
+  /** Shown once the stretch is saved: the stretch card is folded into this one then. */
   onRedrawAxis?: () => void;
+  onDelete?: () => void;
   onSave: (a: number | null, b: number | null) => Promise<void>;
 }) {
   const [a, setA] = useState(String(plannedA ?? Math.max(filledA, 1)));
@@ -926,17 +1160,28 @@ function PlannedSlotsCard({
       <div className="flex items-center justify-between gap-xs">
         <h2 className="flex items-center gap-1.5 text-body-sm font-semibold text-text">
           <Icon name="ruler-square" size={16} color="currentColor" />
-          Tuyến {fmt(lengthMeters)} m · số vị trí mỗi dãy
+          {title} {fmt(lengthMeters)} m · số vị trí mỗi dãy
         </h2>
-        {onRedrawAxis && (
-          <button
-            type="button"
-            onClick={onRedrawAxis}
-            className="shrink-0 text-body-xs font-semibold text-primary hover:underline"
-          >
-            Vẽ lại trục
-          </button>
-        )}
+        <span className="flex shrink-0 gap-sm">
+          {onRedrawAxis && (
+            <button
+              type="button"
+              onClick={onRedrawAxis}
+              className="text-body-xs font-semibold text-primary hover:underline"
+            >
+              Vẽ lại đoạn
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="text-body-xs font-semibold text-error hover:underline"
+            >
+              Xoá đoạn
+            </button>
+          )}
+        </span>
       </div>
       <div className="flex flex-wrap items-center gap-sm">
         {field('A', a, setA, na, filledA)}
@@ -954,13 +1199,19 @@ function PlannedSlotsCard({
         {note('A', na, filledA)} · {note('B', nb, filledB)}
       </p>
       {(plannedA == null || plannedB == null) && (
-        <p className="text-body-xs text-muted">
-          Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối.
-        </p>
+        <HelpLine label="Về vị trí trên dãy" text={"Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối."} className="text-body-xs text-muted" />
       )}
     </section>
   );
 }
+
+const tabClass = (active: boolean) =>
+  [
+    'flex h-9 items-center rounded-full px-sm text-body-sm font-semibold ring-1',
+    active
+      ? 'bg-primary text-on-primary ring-primary'
+      : 'bg-card text-text ring-border hover:bg-sunken',
+  ].join(' ');
 
 const sideHint = (cross: number | null) =>
   cross == null ? '' : ` · điểm đang chọn thuộc dãy ${sideOf(cross)}`;

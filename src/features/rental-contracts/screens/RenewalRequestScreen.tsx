@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
-import { TextField } from '@/components/forms';
+import { HelpLine, TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { ErrorState, Skeleton, showToast } from '@/components/feedback';
 import { sideApi, SideApiError } from '@/core/api/side-api';
@@ -149,10 +149,10 @@ export function RenewalRequestScreen() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-md">
-          <Callout tone="neutral">
-            Phường sẽ xét duyệt và quyết định ngày hết hạn mới. Hợp đồng vẫn giữ nguyên cho đến khi
-            được duyệt.
-          </Callout>
+          <HelpLine
+            label="Sau khi gửi yêu cầu"
+            text="Phường sẽ xét duyệt và quyết định ngày hết hạn mới. Hợp đồng vẫn giữ nguyên cho đến khi được duyệt."
+          />
           <RenewalSteps />
         </div>
       </div>

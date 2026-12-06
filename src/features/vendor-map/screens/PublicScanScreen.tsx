@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Screen } from '@/components/layout';
 import { prefersReducedMotion } from '@/features/buyer-discovery/rolling-number';
 import { ComplaintActions } from '@/features/price-board/components/ComplaintActions';
+import { FoodSafetyCard } from '@/features/price-board/components/FoodSafetyCard';
 import { PriceBoardCard } from '@/features/price-board/components/PriceBoardCard';
 import { permitTokenOf, printedVersionOf } from '@/features/price-board/permit-link';
 import { reportFormPath } from '@/features/price-board/report-link';
@@ -115,6 +116,14 @@ export function PublicScanScreen() {
               onPick={(type) => navigate(reportFormPath(result, checked?.token, type))}
             />
           </PriceBoardCard>
+        </div>
+      );
+    }
+    if (result.isValid && result.foodSafety) {
+      board = (
+        <div className="flex flex-col gap-lg">
+          {board}
+          <FoodSafetyCard foodSafety={result.foodSafety} />
         </div>
       );
     }

@@ -182,7 +182,7 @@ describe('ward review screens (live)', () => {
     expect(await screen.findByText('Cần xem kỹ (+140đ)')).toBeInTheDocument();
     expect(
       screen.getByText(
-        /2 vi phạm trong hợp đồng \(\+40 điểm\), Quá hạn xử lý theo NĐ 241\/2026 \(≤3 ngày làm việc\) \(\+100 điểm\)/,
+        /2 vi phạm trong hợp đồng \(\+40 điểm\), Quá hạn xử lý \(≤3 ngày làm việc\) \(\+100 điểm\)/,
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /\[AI\] Xét nhanh/ }));

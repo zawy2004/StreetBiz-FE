@@ -22,7 +22,7 @@ export const OWNER_COPY: Record<
   ward: {
     title: 'Tài khoản nhận phí thuê ô',
     intro:
-      'Hộ kinh doanh trả phí thuê ô thẳng vào tài khoản ngân hàng của phường qua payOS. StreetBiz không giữ và không chuyển tiền hộ. Mọi cán bộ của phường dùng chung một tài khoản.',
+      'Hộ kinh doanh trả phí thuê ô thẳng vào tài khoản ngân hàng của phường qua payOS. StreetBiz không giữ và không chuyển tiền hộ. Mọi cán bộ của phường dùng chung một tài khoản; đổi tài khoản cần Chủ tịch hoặc Phó Chủ tịch duyệt, vì đây là tiền thu của nhà nước.',
     whenOff:
       'Hộ chưa thể trả phí thuê ô online: họ chỉ thấy hướng dẫn nộp trực tiếp tại phường cho đến khi phường kết nối tài khoản nhận tiền.',
     whoPays: 'hộ kinh doanh',
@@ -81,5 +81,5 @@ export function keyErrors(values: { clientId: string; apiKey: string; checksumKe
 export const GUIDE_STEPS = [
   'Đăng nhập my.payos.vn bằng tài khoản của chủ tài khoản ngân hàng nhận tiền và tạo một kênh thanh toán.',
   'Mở kênh vừa tạo và sao chép Client ID, API Key, Checksum Key.',
-  'Dán ba khoá vào các ô bên dưới. StreetBiz kiểm tra với payOS rồi tự đăng ký nhận báo tiền về.',
+  'Dán ba khoá vào mục Kết nối payOS ở trên. StreetBiz kiểm tra với payOS rồi tự đăng ký nhận báo tiền về.',
 ] as const;

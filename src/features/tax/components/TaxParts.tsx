@@ -1,12 +1,13 @@
 import { useId, type ReactNode } from 'react';
 
-import { Icon, formatVnd } from '@/components/common';
+import { formatVnd } from '@/components/common';
 import { EmptyState } from '@/components/feedback';
-import { Field, TextField, inputShellClass, SegmentedControl } from '@/components/forms';
+import { Field, HelpTip, TextField, inputShellClass, SegmentedControl } from '@/components/forms';
 import { BottomSheet } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import type { TaxMonthRevenueDto, ThresholdLevel } from '@/core/api';
 import { colors } from '@/theme';
+import { compactVnd, niceTicks } from '@/features/ward-administration/components/chart-scale';
 import {
   LEVEL_LABEL,
   LEVEL_TONE,
@@ -27,12 +28,18 @@ export function TaxNeedsServer() {
   );
 }
 
-/** The standing reminder that StreetBiz computes references, never filings. */
-export function Disclaimer({ text }: { text: string }) {
+/**
+ * The standing reminder that StreetBiz computes references, never filings: a short line, with the
+ * full text in an "i". `link` sits beside it (the "Căn cứ pháp lý" link of the screen).
+ */
+export function Disclaimer({ text, link }: { text: string; link?: ReactNode }) {
   return (
-    <p className="flex gap-xs rounded-[14px] bg-sunken px-md py-sm text-body-sm text-muted">
-      <Icon name="information-outline" size={18} color={colors.muted} className="mt-0.5 shrink-0" />
-      <span>{text}</span>
+    <p className="relative flex flex-wrap items-center gap-x-sm gap-y-0 text-body-sm text-muted">
+      <span className="inline-flex items-center gap-1">
+        Số liệu chỉ để tham khảo
+        <HelpTip text={text} />
+      </span>
+      {link}
     </p>
   );
 }
@@ -112,39 +119,76 @@ export function ThresholdGauge({ revenue, threshold, level, projected }: GaugePr
   );
 }
 
-/** Twelve stacked bars: StreetBiz orders under, sales the household recorded on top. */
+/**
+ * Twelve stacked bars: StreetBiz orders under, sales the household recorded on top, against a
+ * money axis of round ticks ("0", "5 tr", "10 tr") with hairline gridlines, so a bar's height
+ * reads as an amount. Each month also names its figures on hover and to a screen reader.
+ */
 export function MonthBars({ months }: { months: TaxMonthRevenueDto[] }) {
-  const max = Math.max(1, ...months.map((month) => month.total));
+  const ticks = niceTicks(Math.max(0, ...months.map((month) => month.total)));
+  const top = ticks[ticks.length - 1] ?? 0;
+  const share = (value: number) => (top > 0 ? `${(value / top) * 100}%` : '0%');
   const summary = months
     .filter((month) => month.total > 0)
     .map((month) => `tháng ${month.month}: ${formatVnd(month.total)}`)
     .join('; ');
   return (
     <div className="flex flex-col gap-xs">
-      <div
-        role="img"
-        aria-label={`Doanh thu theo tháng. ${summary || 'Chưa có doanh thu.'}`}
-        className="flex h-32 items-end gap-1"
-      >
-        {months.map((month) => (
-          <div key={month.month} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+      <div className="flex gap-2xs pt-xs">
+        {/* Y axis: round ticks in muted ink, centred on their gridline. */}
+        <div aria-hidden="true" className="relative h-32 w-10 shrink-0">
+          {ticks.map((tick) => (
             <span
-              className="w-full rounded-t-[3px] bg-accent"
-              style={{ height: `${(month.recorded / max) * 100}%` }}
-            />
+              key={tick}
+              className="absolute right-0 translate-y-1/2 text-body-xs tabular-nums text-muted"
+              style={{ bottom: share(tick) }}
+            >
+              {compactVnd(tick)}
+            </span>
+          ))}
+        </div>
+        <div className="relative h-32 min-w-0 flex-1">
+          {ticks.map((tick) => (
             <span
-              className={`w-full bg-primary ${month.recorded > 0 ? '' : 'rounded-t-[3px]'}`}
-              style={{ height: `${(month.online / max) * 100}%` }}
+              key={tick}
+              aria-hidden="true"
+              className="absolute inset-x-0 h-px bg-border"
+              style={{ bottom: share(tick) }}
             />
+          ))}
+          <div
+            role="img"
+            aria-label={`Doanh thu theo tháng. ${summary || 'Chưa có doanh thu.'}`}
+            className="absolute inset-0 flex items-end gap-1"
+          >
+            {months.map((month) => (
+              <div
+                key={month.month}
+                title={`Tháng ${month.month}: ${formatVnd(month.total)} (đơn StreetBiz ${formatVnd(month.online)}, hộ tự ghi ${formatVnd(month.recorded)})`}
+                className="relative flex h-full min-w-0 flex-1 flex-col justify-end"
+              >
+                <span
+                  className="w-full rounded-t-[3px] bg-accent"
+                  style={{ height: share(month.recorded) }}
+                />
+                <span
+                  className={`w-full bg-primary ${month.recorded > 0 ? '' : 'rounded-t-[3px]'}`}
+                  style={{ height: share(month.online) }}
+                />
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
       </div>
-      <div aria-hidden="true" className="flex gap-1">
-        {months.map((month) => (
-          <span key={month.month} className="min-w-0 flex-1 text-center text-body-xs text-muted">
-            {month.month}
-          </span>
-        ))}
+      <div aria-hidden="true" className="flex gap-2xs">
+        <span className="w-10 shrink-0" />
+        <div className="flex min-w-0 flex-1 gap-1">
+          {months.map((month) => (
+            <span key={month.month} className="min-w-0 flex-1 text-center text-body-xs text-muted">
+              {month.month}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="flex flex-wrap gap-x-md gap-y-2xs text-body-sm text-muted">
         <span className="inline-flex items-center gap-xs">
@@ -233,6 +277,7 @@ export function Toggle({ label, description, checked, onChange }: ToggleProps) {
         id={id}
         aria-checked={checked}
         aria-labelledby={`${id}-label`}
+        aria-describedby={description ? `${id}-tip` : undefined}
         onClick={() => onChange(!checked)}
         className={[
           'relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors',
@@ -247,11 +292,11 @@ export function Toggle({ label, description, checked, onChange }: ToggleProps) {
           ].join(' ')}
         />
       </button>
-      <div className="min-w-0">
+      <div className="relative flex min-w-0 items-center gap-1">
         <p id={`${id}-label`} className="text-body-lg font-medium text-text">
           {label}
         </p>
-        {description ? <p className="text-body-sm text-muted">{description}</p> : null}
+        {description ? <HelpTip text={description} id={`${id}-tip`} /> : null}
       </div>
     </div>
   );
@@ -273,8 +318,10 @@ export function FormSheet({
 }) {
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <h2 className="text-headline-md text-text">{title}</h2>
-      {description ? <p className="text-body-md text-muted">{description}</p> : null}
+      <div className="relative flex items-center gap-1">
+        <h2 className="text-headline-md text-text">{title}</h2>
+        {description ? <HelpTip text={description} /> : null}
+      </div>
       {children}
     </BottomSheet>
   );
@@ -294,9 +341,9 @@ export function FactRow({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-md py-1.5">
-      <div className="min-w-0">
+      <div className="relative flex min-w-0 items-center gap-1">
         <p className={`text-body-md ${strong ? 'font-semibold text-text' : 'text-muted'}`}>{label}</p>
-        {hint ? <p className="text-body-xs text-muted">{hint}</p> : null}
+        {hint ? <HelpTip text={hint} /> : null}
       </div>
       <span
         className={`shrink-0 text-right font-tabular ${strong ? 'text-money text-text' : 'text-body-md text-text'}`}

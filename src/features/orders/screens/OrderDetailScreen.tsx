@@ -38,6 +38,7 @@ import { OrderProgressCard } from '../tracking/OrderProgressCard';
 import { PickupPointCard } from '../tracking/PickupPointCard';
 import { hasTrackingJourney, normalizeTrackingStatus } from '../tracking/tracking-steps';
 import { useReadyNotice } from '../tracking/useReadyNotice';
+import { RefundProof } from '../components/RefundProof';
 import { COLLECTABLE_ORDER_STATUSES, TERMINAL_ORDER_STATUSES } from '../types/order.types';
 
 export function OrderDetailScreen() {
@@ -269,7 +270,12 @@ function LiveOrderDetailScreen() {
               </p>
             </section>
           ) : null}
-          {refund ? (
+          {refund && data.paymentProvider === 'PAYOS' ? (
+            // Paid straight to the stall: the stall refunds by transfer, the customer confirms it.
+            <div className="order-4 lg:order-none">
+              <RefundProof orderId={data.orderId} hasRefund />
+            </div>
+          ) : refund ? (
             <div className="order-4 lg:order-none">
               <RefundPanel
                 label={refund.label}

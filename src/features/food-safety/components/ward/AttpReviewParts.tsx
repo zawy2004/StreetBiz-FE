@@ -15,7 +15,14 @@ import { FoodImage } from '@/features/buyer-discovery/components/FoodImage';
 import { menuItemPhotos } from '@/features/buyer-discovery/food-photos';
 import { colors } from '@/theme';
 import { formatDay } from '../../format';
-import { journeyMilestones, validitySpan, waitingOn, type MilestoneState } from '../../view';
+import {
+  journeyMilestones,
+  missingEvidence,
+  REQUIRED_EVIDENCE,
+  validitySpan,
+  waitingOn,
+  type MilestoneState,
+} from '../../view';
 
 const OK = VERDICT_TONES.ok;
 const DANGER = VERDICT_TONES.danger;
@@ -229,24 +236,54 @@ export function DecisionButton({
   );
 }
 
-/** The five usual document types, ticked when the file has one. Neutral: nothing is "missing". */
-export function EvidenceTypeChecklist({ types }: { types: FoodSafetyEvidenceType[] }) {
+/**
+ * The five required documents (Điều 36 NĐ 15/2018/NĐ-CP), ticked when the file has one and
+ * flagged when it does not, then any optional ones the vendor added. A file missing a required
+ * document cannot be forwarded: the server refuses, so the officer asks for it instead. Files
+ * past that point (or filed before the rule) are only listed, without flags.
+ */
+export function EvidenceTypeChecklist({
+  types,
+  checkRequired,
+}: {
+  types: FoodSafetyEvidenceType[];
+  /** The file still waits on the ward's decision to forward it. */
+  checkRequired: boolean;
+}) {
+  const lacking = checkRequired ? missingEvidence(types) : [];
+  const optional = (Object.keys(FOOD_SAFETY_EVIDENCE_LABELS) as FoodSafetyEvidenceType[]).filter(
+    (type) => !REQUIRED_EVIDENCE.includes(type) && types.includes(type),
+  );
   return (
-    <ul aria-label="Loại giấy tờ trong hồ sơ" className="flex flex-wrap gap-xs">
-      {(Object.keys(FOOD_SAFETY_EVIDENCE_LABELS) as FoodSafetyEvidenceType[]).map((type) => {
-        const has = types.includes(type);
-        return (
-          <li
-            key={type}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-sm text-body-sm ${has ? `${OK.wash} ${OK.ink} font-semibold` : 'bg-sunken text-text/70'}`}
-          >
-            <Icon name={has ? 'check-circle' : 'circle-outline'} size={16} color="currentColor" />
-            {FOOD_SAFETY_EVIDENCE_LABELS[type]}
-            <span className="sr-only">{has ? ': có' : ': không có'}</span>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-xs">
+      <ul aria-label="Loại giấy tờ trong hồ sơ" className="flex flex-wrap gap-xs">
+        {[...REQUIRED_EVIDENCE, ...optional].map((type) => {
+          const has = types.includes(type);
+          return (
+            <li
+              key={type}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-sm text-body-sm ${has ? `${OK.wash} ${OK.ink} font-semibold` : checkRequired ? `${PENDING.wash} ${PENDING.ink}` : 'bg-sunken text-text/70'}`}
+            >
+              <Icon
+                name={has ? 'check-circle' : checkRequired ? 'alert-circle-outline' : 'circle-outline'}
+                size={16}
+                color="currentColor"
+              />
+              {FOOD_SAFETY_EVIDENCE_LABELS[type]}
+              <span className="sr-only">
+                {has ? ': có' : checkRequired ? ': còn thiếu' : ': không có'}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {lacking.length ? (
+        <p className={`text-body-md font-medium ${PENDING.ink}`}>
+          Còn thiếu {lacking.length} giấy tờ bắt buộc. Yêu cầu bổ sung trước khi chuyển cơ quan
+          kiểm tra.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

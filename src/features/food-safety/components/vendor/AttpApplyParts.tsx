@@ -4,6 +4,7 @@ import { Icon } from '@/components/common';
 import { Skeleton } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
 import {
+  FOOD_SAFETY_EVIDENCE_HINTS,
   FOOD_SAFETY_EVIDENCE_LABELS,
   type FoodSafetyEvidenceType,
 } from '@/core/api/food-safety-api';
@@ -12,7 +13,7 @@ import { categoryIcon } from '@/features/buyer-discovery/category-icons';
 import { FoodImage } from '@/features/buyer-discovery/components/FoodImage';
 import { menuItemPhotos } from '@/features/buyer-discovery/food-photos';
 import { colors } from '@/theme';
-import { RECOMMENDED_EVIDENCE } from '../../view';
+import { REQUIRED_EVIDENCE } from '../../view';
 import { DishFoodSafetyChip } from '../FoodSafetyBits';
 import { playOnce } from '../motion';
 
@@ -272,34 +273,84 @@ export function AddEvidenceSheet({
   );
 }
 
-/** The four documents the ward usually asks for, ticked as they are attached. */
-export function EvidenceChecklist({ types }: { types: FoodSafetyEvidenceType[] }) {
+/** The five documents the decree requires, ticked as they are attached. */
+export function EvidenceChecklist({
+  types,
+  onDownloadForm,
+  downloading,
+}: {
+  types: FoodSafetyEvidenceType[];
+  /** Downloads the prefilled application form (Mẫu số 01) in that format. */
+  onDownloadForm: (format: 'pdf' | 'docx') => void;
+  downloading: 'pdf' | 'docx' | null;
+}) {
   return (
     <div className="flex flex-col gap-xs">
-      <p className="text-label text-text">Giấy nên có</p>
+      <p className="text-label text-text">
+        Giấy tờ bắt buộc{' '}
+        <span className="font-normal text-muted">(Điều 36 NĐ 15/2018/NĐ-CP)</span>
+      </p>
       <ul className="grid gap-1.5 sm:grid-cols-2">
-        {RECOMMENDED_EVIDENCE.map((type) => {
+        {REQUIRED_EVIDENCE.map((type) => {
           const has = types.includes(type);
           return (
-            <li key={type} className="flex items-center gap-xs text-body-md text-text">
+            <li key={type} className="flex items-start gap-xs text-body-md text-text">
               {has ? (
-                <span key="has" className="sb-pop flex text-tertiary">
+                <span key="has" className="sb-pop mt-px flex text-tertiary">
                   <Icon name="check-circle" size={20} color="currentColor" />
                 </span>
               ) : (
-                <span key="missing" className="flex text-muted">
+                <span key="missing" className="mt-px flex text-muted">
                   <Icon name="circle-outline" size={20} color="currentColor" />
                 </span>
               )}
-              <span>
-                {FOOD_SAFETY_EVIDENCE_LABELS[type]}
-                <span className="sr-only">{has ? ': đã có' : ': chưa có'}</span>
+              <span className="flex flex-col">
+                <span>
+                  {FOOD_SAFETY_EVIDENCE_LABELS[type]}
+                  <span className="sr-only">{has ? ': đã có' : ': chưa có'}</span>
+                </span>
+                <span className="text-body-sm text-muted">{FOOD_SAFETY_EVIDENCE_HINTS[type]}</span>
+                {type === 'APPLICATION_FORM' ? (
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-sm gap-y-1 text-body-sm">
+                    <span className="text-text/80">Mẫu đã điền sẵn, in ra ký rồi đính kèm:</span>
+                    {(['pdf', 'docx'] as const).map((format) => (
+                      <button
+                        key={format}
+                        type="button"
+                        disabled={downloading !== null}
+                        onClick={() => onDownloadForm(format)}
+                        className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-60"
+                      >
+                        <Icon name="download" size={16} color="currentColor" />
+                        {downloading === format
+                          ? 'Đang tải…'
+                          : `Tải mẫu đơn (${format === 'pdf' ? 'PDF' : 'Word'})`}
+                      </button>
+                    ))}
+                  </span>
+                ) : null}
               </span>
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+/** How to attach the dossier, in the order the form expects it. */
+export function AttachSteps() {
+  return (
+    <ol
+      aria-label="Cách đính kèm giấy tờ"
+      className="flex list-inside list-decimal flex-col gap-0.5 rounded-[12px] bg-card/80 px-sm py-xs text-body-sm text-text/80"
+    >
+      <li>Chọn loại giấy tờ bên dưới (hệ thống tự chọn giấy còn thiếu).</li>
+      <li>Bấm &quot;Thêm giấy tờ&quot; và chọn ảnh chụp hoặc file PDF của đúng giấy đó.</li>
+      <li>
+        Lặp lại đến khi đủ 5 giấy bắt buộc; giấy sức khoẻ và tập huấn thêm một bản cho mỗi người.
+      </li>
+    </ol>
   );
 }
 
@@ -336,12 +387,15 @@ export function ApplicationSummary({
   dishNames,
   fileCount,
   maxFiles,
+  missingCount,
   uploading,
 }: {
   storeName: string | undefined;
   dishNames: string[];
   fileCount: number;
   maxFiles: number;
+  /** Required documents not attached yet. */
+  missingCount: number;
   uploading: boolean;
 }) {
   return (
@@ -383,7 +437,11 @@ export function ApplicationSummary({
         className="flex flex-col gap-1 border-t border-dashed border-border pt-sm"
       >
         <Condition met={dishNames.length > 0}>Chọn ít nhất 1 món</Condition>
-        <Condition met={fileCount > 0}>Đính kèm ít nhất 1 giấy tờ</Condition>
+        <Condition met={missingCount === 0}>
+          {missingCount === 0
+            ? `Đủ ${REQUIRED_EVIDENCE.length} giấy tờ bắt buộc`
+            : `Còn thiếu ${missingCount}/${REQUIRED_EVIDENCE.length} giấy tờ bắt buộc`}
+        </Condition>
         {uploading ? (
           <li className="flex items-center gap-xs text-body-md text-text/75">
             <span className="sb-shimmer h-1.5 w-8 rounded-full" aria-hidden="true" />

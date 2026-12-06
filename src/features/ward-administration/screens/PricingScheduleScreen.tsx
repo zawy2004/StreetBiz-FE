@@ -9,7 +9,16 @@ import { StatusChip } from '@/components/status';
 import { env } from '@/core/config/env';
 import { useAuthStore } from '@/store/auth-store';
 import { AiSuggestionCard } from '../components/AiSuggestionCard';
-import { DateInput, MoneyInput, PercentInput, TimeInput } from '../components/ConfigFields';
+import {
+  DateInput,
+  MetersInput,
+  MoneyInput,
+  PercentInput,
+  SuggestInput,
+  TimeInput,
+} from '../components/ConfigFields';
+import type { MapPoint } from '../components/SlotGridMap';
+import { namesNear } from '../components/ops/schedule/segment-ends';
 import { WardGate } from '../components/WardGate';
 import {
   ConflictBand,
@@ -38,17 +47,35 @@ import {
   hhmm,
   isConflict,
   toApiTime,
+  todayVn,
   wardConfigApi,
   type UpsertZoneRequest,
   type WardZone,
   type ZoneFeeComponentInput,
   type ZoneImpactPreview,
 } from '../ward-config-api';
+import {
+  areaWidthError,
+  dayPriceError,
+  deadlineError,
+  discountError,
+  eventLengthError,
+  feeAmountError,
+  feeAmountMax,
+  lastEventDay,
+  hoursTooShortError,
+  monthPriceError,
+  ZONE_LIMITS,
+} from '../components/ops/schedule/zone-limits';
+import { formatPercent } from '@/features/sidewalk-slots/slot-format';
 
 const INTRO =
-  'Giá thuê tính theo khu vực. Muốn định giá khác nhau theo vị trí (ví dụ đoạn gần ngã tư và đoạn trong hẻm), hãy chia thành nhiều khu vực nhỏ theo đoạn đường. Mỗi khu vực chỉ được mở khi có văn bản cho phép.';
+  'Giá thuê tính theo khu vực. Muốn định giá khác nhau theo vị trí (ví dụ đoạn gần ngã tư và đoạn trong hẻm), hãy chia thành nhiều khu vực nhỏ theo đoạn đường.';
 
-/** WARD-02: price per day, trading hours, permitting document and reference fees of each zone. */
+const ENDS_TIP =
+  'Gợi ý lấy từ nút giao, số nhà hoặc địa danh gần hai đầu đoạn trên bản đồ. Bấm mũi tên để chọn tên khác, hoặc tự nhập.';
+
+/** WARD-02: price per day, trading hours and reference fees of each zone. */
 export function PricingScheduleScreen() {
   return (
     <WardGate>
@@ -135,7 +162,6 @@ function PricingContent() {
   };
   const slotCount = zones.data.reduce((sum, z) => sum + z.slotCount, 0);
   const activeSlots = zones.data.reduce((sum, z) => sum + z.activeSlotCount, 0);
-  const missingDocs = zones.data.filter((z) => z.regulationRef === null).length;
   const count = zones.data.length;
 
   const editor =
@@ -169,12 +195,7 @@ function PricingContent() {
   return (
     <Screen width="wide">
       <AppHeader title="Giá & khung giờ" subtitle="Giá thuê và giờ bán theo từng khu vực" />
-      <PricingSummaryLine
-        zoneCount={count}
-        slotCount={slotCount}
-        activeSlots={activeSlots}
-        missingDocs={missingDocs}
-      />
+      <PricingSummaryLine zoneCount={count} slotCount={slotCount} activeSlots={activeSlots} />
       {count !== 1 && <IntroNote>{INTRO}</IntroNote>}
 
       <div className="grid items-start gap-lg xl:grid-cols-[420px_minmax(0,1fr)] xl:gap-xl">
@@ -216,7 +237,6 @@ function PricingContent() {
                       to={z.availableTo}
                       overnight={z.isOvernight}
                       occupancy={{ active: z.activeSlotCount, total: z.slotCount }}
-                      regulationRef={z.regulationRef}
                       selected={selected === z.zoneId}
                       onPress={() => choose(z.zoneId)}
                       tags={<ZoneTags zone={z} />}
@@ -255,7 +275,7 @@ function ZoneTags({ zone }: { zone: WardZone }) {
         <SignTag>Theo tháng {formatVnd(zone.pricePerMonth)}</SignTag>
       ) : null}
       {zone.quarterDiscountPercent ? (
-        <SignTag tone="mango">-{zone.quarterDiscountPercent}% theo quý</SignTag>
+        <SignTag tone="mango">-{formatPercent(zone.quarterDiscountPercent)}% theo quý</SignTag>
       ) : null}
       {zone.feeComponents.length > 0 && (
         <SignTag tone="warm">+{zone.feeComponents.length} phụ phí</SignTag>
@@ -279,13 +299,12 @@ type Draft = {
   eventEndDate: string;
   from: string;
   to: string;
-  regulationNumber: string;
-  regulationIssuedOn: string;
-  regulationIssuer: string;
   segmentFrom: string;
   segmentTo: string;
   applicationDeadline: string;
+  feeLegalBasis: string;
   feeComponents: ZoneFeeComponentInput[];
+  areaHalfWidthMeters: number | null;
 };
 
 function draftOf(zone: WardZone | null): Draft {
@@ -301,23 +320,48 @@ function draftOf(zone: WardZone | null): Draft {
     eventEndDate: zone?.eventEndDate ?? '',
     from: hhmm(zone?.availableFrom ?? null),
     to: hhmm(zone?.availableTo ?? null),
-    regulationNumber: '',
-    regulationIssuedOn: '',
-    regulationIssuer: '',
     segmentFrom: zone?.segmentFrom ?? '',
     segmentTo: zone?.segmentTo ?? '',
     applicationDeadline: zone?.applicationDeadline ?? '',
+    feeLegalBasis: zone?.feeLegalBasis ?? '',
+    areaHalfWidthMeters: zone?.areaHalfWidthMeters ?? ZONE_LIMITS.defaultAreaHalfWidth,
     feeComponents:
-      zone?.feeComponents.map(({ componentName, calcBasis, unitAmount }) => ({
+      zone?.feeComponents.map(({ componentName, calcBasis, unitAmount, legalBasis }) => ({
         componentName,
         calcBasis,
         unitAmount,
+        legalBasis: legalBasis ?? '',
       })) ?? [],
   };
 }
 
-function ZoneEditor({
+/** The two ends of a zone's street: those of the line it is made from, else of its stretches. */
+function streetEnds(zone: WardZone | null): readonly [MapPoint, MapPoint] | null {
+  const stretches = zone?.streetSegments ?? [];
+  const first = stretches[0]?.axis;
+  const last = stretches.at(-1)?.axis;
+  return first && last
+    ? [
+        { latitude: first.startLatitude, longitude: first.startLongitude },
+        { latitude: last.endLatitude, longitude: last.endLongitude },
+      ]
+    : null;
+}
+
+/** Names found near one end of the street (none while there is no end to look at). */
+function useEndNames(point: MapPoint | undefined) {
+  return useQuery({
+    queryKey: ['ward', 'segment-end-names', point?.latitude, point?.longitude],
+    queryFn: ({ signal }) => namesNear(point!, signal),
+    enabled: !!point,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+export function ZoneEditor({
   zone,
+  ends = null,
   headingId,
   conflictNotice,
   onClose,
@@ -325,15 +369,16 @@ function ZoneEditor({
   onConflict,
 }: {
   zone: WardZone | null;
+  /** A new zone made from a line picked on the map: its first and last point. */
+  ends?: readonly [MapPoint, MapPoint] | null;
   headingId: string;
   conflictNotice?: boolean;
   onClose: () => void;
-  onSaved: (zoneId: number) => void;
+  onSaved: (zoneId: number, zone: WardZone) => void;
   onConflict: () => void;
 }) {
   const isNew = zone === null;
   const [draft, setDraft] = useState<Draft>(() => draftOf(zone));
-  const [changeDocument, setChangeDocument] = useState(isNew);
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<{ key: string; data: ZoneImpactPreview } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -342,17 +387,41 @@ function ZoneEditor({
   const userId = useAuthStore((state) => state.user?.id);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
+  const endPoints = ends ?? streetEnds(zone);
+  const fromNames = useEndNames(endPoints?.[0]);
+  const toNames = useEndNames(endPoints?.[1]);
+  // A new zone from a line on the map: each end is named after what is found there, unless typed.
+  const firstFrom = fromNames.data?.[0];
+  const firstTo = toNames.data?.[0];
+  useEffect(() => {
+    if (isNew && firstFrom) setDraft((d) => (d.segmentFrom ? d : { ...d, segmentFrom: firstFrom }));
+  }, [isNew, firstFrom]);
+  useEffect(() => {
+    if (isNew && firstTo) setDraft((d) => (d.segmentTo ? d : { ...d, segmentTo: firstTo }));
+  }, [isNew, firstTo]);
 
   const hoursError =
     (draft.from === '') !== (draft.to === '')
       ? 'Nhập đủ giờ bắt đầu và kết thúc, hoặc để trống cả hai.'
       : draft.from && draft.from === draft.to
         ? 'Giờ bắt đầu và kết thúc không được trùng nhau.'
-        : undefined;
+        : hoursTooShortError(draft.from, draft.to);
+  // The same bounds the server holds a zone to (zone-limits.ts), shown under each field.
+  const today = todayVn();
+  const priceError =
+    draft.priceDisplayUnit === 'MONTH'
+      ? monthPriceError(draft.pricePerMonth)
+      : dayPriceError(draft.pricePerDay);
+  const discountProblem =
+    draft.rentalMode === 'STANDARD' ? discountError(draft.quarterDiscountPercent) : undefined;
+  const eventError =
+    draft.rentalMode === 'EVENT'
+      ? eventLengthError(draft.eventStartDate, draft.eventEndDate)
+      : undefined;
+  const areaProblem = areaWidthError(draft.areaHalfWidthMeters);
+  const deadlineProblem = isNew ? deadlineError(draft.applicationDeadline, today) : undefined;
+  const feesWithinLimits = draft.feeComponents.every((c) => !feeAmountError(c));
   const overnight = !!draft.from && !!draft.to && draft.from > draft.to;
-  const documentReady =
-    !changeDocument ||
-    (draft.regulationNumber.trim() && draft.regulationIssuedOn && draft.regulationIssuer.trim());
   const priceReady =
     draft.priceDisplayUnit === 'MONTH'
       ? (draft.pricePerMonth ?? 0) > 0
@@ -366,10 +435,19 @@ function ZoneEditor({
     priceReady &&
     eventReady &&
     !hoursError &&
-    documentReady &&
+    !priceError &&
+    !discountProblem &&
+    !areaProblem &&
+    !eventError &&
+    !deadlineProblem &&
+    feesWithinLimits &&
     draft.feeComponents.every((c) => c.componentName.trim());
   const feeComponentsKey = JSON.stringify(
-    draft.feeComponents.map((c) => ({ ...c, componentName: c.componentName.trim() })),
+    draft.feeComponents.map((c) => ({
+      componentName: c.componentName.trim(),
+      calcBasis: c.calcBasis,
+      unitAmount: c.unitAmount,
+    })),
   );
   const discount = draft.rentalMode === 'STANDARD' ? draft.quarterDiscountPercent : null;
   const monthPrice = draft.priceDisplayUnit === 'MONTH' ? (draft.pricePerMonth ?? 0) : null;
@@ -410,16 +488,20 @@ function ZoneEditor({
     eventEndDate: draft.rentalMode === 'EVENT' ? draft.eventEndDate || null : null,
     availableFrom: toApiTime(draft.from),
     availableTo: toApiTime(draft.to),
-    regulationNumber: changeDocument ? draft.regulationNumber.trim() : null,
-    regulationIssuedOn: changeDocument ? draft.regulationIssuedOn : null,
-    regulationIssuer: changeDocument ? draft.regulationIssuer.trim() : null,
+    // No permitting document is asked for for now: null keeps whatever a zone already has.
+    regulationNumber: null,
+    regulationIssuedOn: null,
+    regulationIssuer: null,
     segmentFrom: draft.segmentFrom.trim() || null,
     segmentTo: draft.segmentTo.trim() || null,
     applicationDeadline: draft.applicationDeadline || null,
     feeComponents: draft.feeComponents.map((c) => ({
       ...c,
       componentName: c.componentName.trim(),
+      legalBasis: c.legalBasis?.trim() || null,
     })),
+    feeLegalBasis: draft.feeLegalBasis.trim(),
+    areaHalfWidthMeters: draft.areaHalfWidthMeters,
     changeReason: reason.trim() || null,
     versionToken: zone?.versionToken ?? null,
   });
@@ -450,7 +532,7 @@ function ZoneEditor({
     onSuccess: (saved) => {
       showToast(isNew ? 'Đã tạo khu vực' : 'Đã lưu thay đổi khu vực');
       void client.invalidateQueries({ queryKey: ['ward', userId] });
-      onSaved(saved.zoneId);
+      onSaved(saved.zoneId, saved);
     },
     onError: (error) => {
       showToast(errorMessage(error));
@@ -515,7 +597,9 @@ function ZoneEditor({
                 <>
                   {overnight && <SignTag tone="mango">QUA ĐÊM</SignTag>}
                   {draft.rentalMode === 'EVENT' && <SignTag tone="mango">Sự kiện</SignTag>}
-                  {discount ? <SignTag tone="mango">-{discount}% theo quý</SignTag> : null}
+                  {discount ? (
+                    <SignTag tone="mango">-{formatPercent(discount)}% theo quý</SignTag>
+                  ) : null}
                   {draft.feeComponents.length > 0 && (
                     <SignTag tone="warm">+{draft.feeComponents.length} phụ phí</SignTag>
                   )}
@@ -573,6 +657,8 @@ function ZoneEditor({
                   label="Ngày kết thúc sự kiện"
                   value={draft.eventEndDate}
                   onChange={(v) => set('eventEndDate', v)}
+                  max={lastEventDay(draft.eventStartDate)}
+                  error={eventError}
                 />
               </div>
             )}
@@ -592,6 +678,8 @@ function ZoneEditor({
                 label="Giá thuê mỗi tháng"
                 value={draft.pricePerMonth}
                 onChange={(v) => set('pricePerMonth', v)}
+                max={ZONE_LIMITS.maxPricePerMonth}
+                error={priceError}
                 helperText={
                   draft.pricePerMonth
                     ? `≈ ${Math.round(draft.pricePerMonth / 30).toLocaleString('vi-VN')}đ/ngày`
@@ -603,6 +691,9 @@ function ZoneEditor({
                 label="Giá thuê mỗi ngày"
                 value={draft.pricePerDay}
                 onChange={(v) => set('pricePerDay', v)}
+                max={ZONE_LIMITS.maxPricePerDay}
+                error={priceError}
+                helperText="Từ 1.000 đ đến 200.000 đ, số tròn nghìn."
               />
             )}
             {!isNew && env.enableAiCompliance && (
@@ -619,6 +710,8 @@ function ZoneEditor({
                 label="Giảm giá khi thuê theo quý (không bắt buộc)"
                 value={draft.quarterDiscountPercent}
                 onChange={(v) => set('quarterDiscountPercent', v)}
+                max={ZONE_LIMITS.maxQuarterDiscountPercent}
+                error={discountProblem}
                 helperText="Trừ vào tiền thuê ô (không trừ phụ phí) khi thuê 3, 6 hoặc 12 tháng. Để trống nếu không giảm."
               />
             )}
@@ -638,75 +731,49 @@ function ZoneEditor({
               <StatusChip label="Ca qua đêm: kết thúc vào sáng hôm sau" tone="pending" />
             )}
             <div className="form-grid grid grid-cols-1 gap-sm sm:grid-cols-2">
-              <TextField
+              <SuggestInput
                 label="Đoạn từ"
                 value={draft.segmentFrom}
-                onChangeText={(v) => set('segmentFrom', v)}
+                onChange={(v) => set('segmentFrom', v)}
+                suggestions={fromNames.data ?? []}
+                loading={fromNames.isFetching}
                 maxLength={150}
+                helperText={endPoints ? ENDS_TIP : undefined}
+                placeholder="Ví dụ: Nút giao Nguyễn Văn Linh"
               />
-              <TextField
+              <SuggestInput
                 label="Đoạn đến"
                 value={draft.segmentTo}
-                onChangeText={(v) => set('segmentTo', v)}
+                onChange={(v) => set('segmentTo', v)}
+                suggestions={toNames.data ?? []}
+                loading={toNames.isFetching}
                 maxLength={150}
+                helperText={endPoints ? ENDS_TIP : undefined}
+                placeholder="Ví dụ: Chợ Hàn"
               />
             </div>
+            <MetersInput
+              label="Bề rộng vùng khu, mỗi bên tim đường"
+              value={draft.areaHalfWidthMeters}
+              onChange={(v) => set('areaHalfWidthMeters', v)}
+              max={ZONE_LIMITS.maxAreaHalfWidth}
+              error={areaProblem}
+              helperText="Chỉ đặt được ô trong vùng này (hình chữ nhật của khu trên bản đồ). Phố thường 15 m; đại lộ rộng thì tăng lên, tối đa 40 m."
+            />
             <DateInput
               label="Hạn nhận đơn (không bắt buộc)"
               value={draft.applicationDeadline}
               onChange={(v) => set('applicationDeadline', v)}
+              min={isNew ? today : undefined}
+              error={deadlineProblem}
             />
-          </EditorGroup>
-
-          <EditorGroup title="Văn bản cho phép mở khu vực" icon="file-document-outline">
-            {!isNew && (
-              <div className="flex flex-wrap items-center justify-between gap-sm">
-                {zone.regulationRef ? (
-                  <p className="min-w-0 text-body-md text-muted">
-                    Hiện tại: <span className="font-semibold text-text">{zone.regulationRef}</span>
-                  </p>
-                ) : (
-                  <p className="flex items-center gap-1 rounded-[6px] bg-[#FDEBEA] px-2 py-1 text-body-md font-semibold text-[#8F1717] dark:bg-[#3A1414] dark:text-[#FF9A90]">
-                    <Icon name="alert-circle-outline" size={17} color="currentColor" />
-                    Hiện tại: chưa có
-                  </p>
-                )}
-                <Button
-                  label={changeDocument ? 'Giữ văn bản hiện tại' : 'Cập nhật văn bản'}
-                  variant="ghost"
-                  fullWidth={false}
-                  onPress={() => setChangeDocument(!changeDocument)}
-                />
-              </div>
-            )}
-            {changeDocument && (
-              <>
-                <TextField
-                  label="Số hiệu văn bản"
-                  value={draft.regulationNumber}
-                  maxLength={50}
-                  onChangeText={(v) => set('regulationNumber', v)}
-                  placeholder="Ví dụ: 15/QĐ-UBND"
-                />
-                <DateInput
-                  label="Ngày ban hành"
-                  value={draft.regulationIssuedOn}
-                  onChange={(v) => set('regulationIssuedOn', v)}
-                />
-                <TextField
-                  label="Cơ quan ban hành"
-                  value={draft.regulationIssuer}
-                  maxLength={80}
-                  onChangeText={(v) => set('regulationIssuer', v)}
-                  placeholder="Ví dụ: UBND phường Hải Châu"
-                />
-              </>
-            )}
           </EditorGroup>
 
           <FeeComponentsEditor
             value={draft.feeComponents}
             onChange={(v) => set('feeComponents', v)}
+            feeLegalBasis={draft.feeLegalBasis}
+            onFeeLegalBasis={(v) => set('feeLegalBasis', v)}
           />
         </div>
 
@@ -874,9 +941,13 @@ function PriceSuggestionBox({
 function FeeComponentsEditor({
   value,
   onChange,
+  feeLegalBasis,
+  onFeeLegalBasis,
 }: {
   value: ZoneFeeComponentInput[];
   onChange: (v: ZoneFeeComponentInput[]) => void;
+  feeLegalBasis: string;
+  onFeeLegalBasis: (v: string) => void;
 }) {
   const update = (i: number, patch: Partial<ZoneFeeComponentInput>) =>
     onChange(value.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
@@ -884,8 +955,15 @@ function FeeComponentsEditor({
     <EditorGroup
       title="Phụ phí cố định"
       icon="receipt-text-outline"
-      description="Các khoản này được cộng thẳng vào hoá đơn chính thức của hộ kinh doanh khi hợp đồng được duyệt — không phải chỉ để tham khảo. Khoản “một lần” và tiền cọc chỉ thu ở hợp đồng đầu, không thu lại khi gia hạn; tiền cọc được hoàn lại khi kết thúc."
+      description="Cộng vào hoá đơn của hộ khi hợp đồng được duyệt."
     >
+      <TextField
+        label="Căn cứ mức thu (nghị quyết HĐND)"
+        value={feeLegalBasis}
+        maxLength={500}
+        onChangeText={onFeeLegalBasis}
+        placeholder="Ví dụ: Nghị quyết số …/NQ-HĐND"
+      />
       {value.map((c, i) => (
         <div
           key={i}
@@ -913,6 +991,19 @@ function FeeComponentsEditor({
             label="Số tiền"
             value={c.unitAmount}
             onChange={(v) => update(i, { unitAmount: v ?? 0 })}
+            max={feeAmountMax(c.calcBasis)}
+            error={feeAmountError(c)}
+          />
+          <TextField
+            label="Căn cứ của khoản này"
+            value={c.legalBasis ?? ''}
+            maxLength={300}
+            onChangeText={(v) => update(i, { legalBasis: v })}
+            placeholder={
+              c.calcBasis === 'DEPOSIT'
+                ? 'Quyết định của UBND phường về tiền cọc'
+                : 'Nghị quyết, quyết định cho phép thu'
+            }
           />
           <div className="flex justify-end">
             <Button

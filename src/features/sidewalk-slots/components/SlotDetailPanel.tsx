@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { Icon, Money } from '@/components/common';
+import { SectionErrorBoundary } from '@/components/feedback';
 import type { IconName } from '@/components/common/Icon';
 import type { SidewalkSlot, SidewalkZone } from '@/core/api/side-api';
 import { reverseGeocode } from '@/services/map/reverse-geocode';
@@ -33,13 +34,19 @@ function Preview3D({ slot }: { slot: SidewalkSlot }) {
         {open ? 'Ẩn mô hình 3D' : 'Xem ô và dãy phố dạng 3D'}
       </button>
       {open && (
-        <Suspense
-          fallback={
-            <div className="sb-shimmer h-[300px] rounded-[16px] ring-1 ring-border md:h-[340px]" />
-          }
+        // A map crash stays in this box: the slot panel and the rest of the page keep working.
+        <SectionErrorBoundary
+          title="Không hiển thị được mô hình 3D"
+          className="h-[300px] md:h-[340px]"
         >
-          <Slot3DPreview slot={slot} />
-        </Suspense>
+          <Suspense
+            fallback={
+              <div className="sb-shimmer h-[300px] rounded-[16px] ring-1 ring-border md:h-[340px]" />
+            }
+          >
+            <Slot3DPreview slot={slot} />
+          </Suspense>
+        </SectionErrorBoundary>
       )}
     </div>
   );
@@ -67,7 +74,7 @@ export function SlotDetailPanel({ slot, zone, variant = 'docked', onBackToPlan }
     queryFn: ({ signal }) => reverseGeocode(slot.latitude, slot.longitude, signal),
     staleTime: Infinity,
   });
-  const size = formatSize(slot.widthMeters, slot.lengthMeters);
+  const size = formatSize(slot.lengthMeters, slot.widthMeters);
   const area = formatAreaSqm(slot.widthMeters, slot.lengthMeters);
   const page = variant === 'page';
 
@@ -265,7 +272,11 @@ function PriceLine({
     <div className="flex items-start justify-between gap-sm">
       <div className="min-w-0">
         <p className="flex flex-wrap items-baseline gap-x-1">
-          <Money amountVnd={price.amount} size={large ? 'lg' : 'md'} className="font-sign font-bold" />
+          <Money
+            amountVnd={price.amount}
+            size={large ? 'lg' : 'md'}
+            className="font-sign font-bold"
+          />
           <span className="text-body-sm text-muted">/ {price.unit}</span>
         </p>
       </div>

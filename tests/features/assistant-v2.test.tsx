@@ -361,6 +361,17 @@ describe('panel v2', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý StreetBiz' }), 'a');
     expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled();
   });
+  it('gives voice mode the whole panel so the composer cannot cover its controls', async () => {
+    mock.capabilities = { ...mock.capabilities, voiceEnabled: true };
+    panel('CUSTOMER');
+    const region = screen.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý StreetBiz' }).closest('.sb-assistant')!;
+    expect(region).not.toHaveClass('is-voice');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Trò chuyện bằng giọng nói' }).at(-1)!);
+    // `.is-voice` hides `.sb-composer` (assistant.css); the controls sit in a pinned footer.
+    expect(region).toHaveClass('is-voice');
+    await userEvent.click(screen.getByRole('button', { name: 'Để sau' }));
+    await waitFor(() => expect(region).not.toHaveClass('is-voice'));
+  });
   it('lets the user remember photo consent and revoke it from the menu', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem('sb-assistant-photo-consent:CUSTOMER', '1');

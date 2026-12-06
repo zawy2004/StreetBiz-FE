@@ -473,14 +473,16 @@ export function RegistrationReviewScreen() {
 
           {kycChecks.length > 0 ? (
             <DossierBlock
-              title="Kết quả eKYC hộ kinh doanh đã thực hiện (FPT.AI)"
+              title="Kết quả eKYC hộ kinh doanh đã thực hiện"
               icon="shield-check-outline"
             >
               <KycCheckBars checks={kycChecks} />
               <p className="text-body-sm text-muted">
-                Đây là kết quả do máy chủ ghi nhận khi hộ kinh doanh nộp hồ sơ. Khớp khuôn mặt chỉ
-                chứng minh hai ảnh cùng một người — <strong>không</strong> chứng minh CCCD là thật
-                hay có trong Cơ sở dữ liệu quốc gia về dân cư.
+                Đây là kết quả do máy chủ ghi nhận khi hộ kinh doanh nộp hồ sơ. Kiểm tra người thật
+                chỉ cho biết ảnh chân dung được chụp từ người thật — <strong>không</strong> so ảnh
+                đó với ảnh trên CCCD, cũng không chứng minh CCCD là thật hay có trong Cơ sở dữ liệu
+                quốc gia về dân cư. Cán bộ so khuôn mặt ở ảnh chân dung với ảnh CCCD mặt trước
+                trong phần giấy tờ bên dưới.
               </p>
             </DossierBlock>
           ) : null}
@@ -579,7 +581,7 @@ export function RegistrationReviewScreen() {
 
           <DossierBlock
             id="reg-owner"
-            title="Chủ hộ kinh doanh (Mẫu số 01 Phụ lục II, TT 68/2025/TT-BTC)"
+            title="Chủ hộ kinh doanh"
             icon="clipboard-text-outline"
           >
             <FactGrid

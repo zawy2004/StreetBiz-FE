@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/feedback';
 import { PermitStamp, VERDICT_TONES } from '@/components/illustrations';
 import { EASE_OUT, PAPER_SHADOW, TEETH_BOTH_MASK, useEntered } from './finance-styles';
 import { INVOICE_PROMISE } from './Ledger';
+import { HelpLine } from '@/components/forms';
 
 /**
  * "Biên lai vừa xé khỏi cuống": a narrow white paper with teeth at both ends,
@@ -100,12 +101,11 @@ export function InvoiceAbout() {
     <aside className="hidden flex-col gap-sm rounded-[20px] bg-card p-md ring-1 ring-border/80 xl:flex">
       <h2 className="text-[16px] font-bold leading-6 text-text">Về hoá đơn này</h2>
       <p className="text-body-md text-text">{INVOICE_PROMISE}</p>
-      <p className="flex items-start gap-xs text-body-md text-muted">
-        <span className="mt-0.5 shrink-0">
-          <Icon name="information-outline" size={18} color="currentColor" />
-        </span>
-        Cần đối chiếu? Chụp màn hình tờ hoá đơn để gửi kế toán hoặc đưa Cán bộ phường xem.
-      </p>
+      <HelpLine
+        label="Cần đối chiếu?"
+        text="Chụp màn hình tờ hoá đơn để gửi kế toán hoặc đưa Cán bộ phường xem."
+        className="text-body-md text-muted"
+      />
     </aside>
   );
 }

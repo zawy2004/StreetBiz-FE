@@ -8,6 +8,7 @@ import { StatusChip } from '@/components/status';
 import { ConfirmDialog, ErrorState, Skeleton, showToast } from '@/components/feedback';
 import { PermitStamp, VERDICT_TONES } from '@/components/illustrations';
 import { sideApi, SideApiError, type SlotTransferRequest } from '@/core/api/side-api';
+import { HelpLine } from '@/components/forms';
 import { Callout } from '@/features/sidewalk-slots/components/Callout';
 import { ContractSummary } from '@/features/sidewalk-slots/components/ContractSummary';
 import { TransferTimeline } from '@/features/sidewalk-slots/components/TransferTimeline';
@@ -220,10 +221,10 @@ export function AcceptTransferScreen() {
             transfer={transfer}
             hasApprovedRegistration={hasApprovedRegistration}
           />
-          <Callout tone="neutral">
-            Nếu bạn chấp nhận, yêu cầu chuyển sang phường duyệt. Việc chuyển nhượng chỉ có hiệu lực
-            khi phường duyệt.
-          </Callout>
+          <HelpLine
+            label="Sau khi bạn chấp nhận"
+            text="Nếu bạn chấp nhận, yêu cầu chuyển sang phường duyệt. Việc chuyển nhượng chỉ có hiệu lực khi phường duyệt."
+          />
           {pending && !hasApprovedRegistration && (
             <Callout tone="pending">
               Bạn cần có hồ sơ đăng ký kinh doanh đã được duyệt trước khi nhận chuyển nhượng.

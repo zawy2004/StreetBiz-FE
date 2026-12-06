@@ -4,12 +4,12 @@ import { kycSource } from '@/features/business-registrations/kyc-source';
 
 describe('kycSource', () => {
   it('uses the provider the server names, not a fixed one', () => {
-    expect(kycSource('[AI - Gemini Vision] FPT.AI không dùng được, Gemini đọc thay.', true)).toEqual({
+    expect(kycSource('[AI - Gemini Vision] VNPT eKYC không đọc được, Gemini đọc thay.', true)).toEqual({
       label: 'AI - Gemini Vision',
-      text: 'FPT.AI không dùng được, Gemini đọc thay.',
+      text: 'VNPT eKYC không đọc được, Gemini đọc thay.',
     });
-    expect(kycSource('[AI - FPT.AI + Gemini Vision] Đã đọc hai mặt.', true).label).toBe(
-      'AI - FPT.AI + Gemini Vision',
+    expect(kycSource('[AI - VNPT eKYC] Ảnh chân dung được chụp từ người thật.', true).label).toBe(
+      'AI - VNPT eKYC',
     );
   });
 

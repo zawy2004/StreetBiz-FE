@@ -86,7 +86,8 @@ describe('image consent and request presentation', () => {
     expect(mock.upload).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý gửi ảnh/ }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Cách trả lời' }), 'steps');
+    await user.click(screen.getByRole('combobox', { name: 'Cách trả lời' }));
+    await user.click(screen.getByRole('option', { name: 'Từng bước' }));
     await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
     await waitFor(() =>
       expect(mock.send).toHaveBeenCalledWith(

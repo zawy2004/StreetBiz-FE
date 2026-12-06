@@ -116,9 +116,18 @@ function violation(ai: Partial<AiLegalSuggestion> = {}): WardViolationDetail {
 }
 
 function setup({ authority = 'Chủ tịch UBND phường' as string | null } = {}) {
-  vi.spyOn(complianceApi, 'listEnrollments').mockResolvedValue([
-    { vendorId: 11, displayName: 'Bánh mì Cô Lan', ownerName: 'Trần Thị Lan' },
-  ] as never);
+  vi.spyOn(complianceApi, 'searchViolationTargets').mockResolvedValue({
+    items: [
+      {
+        vendorId: 11,
+        ownerName: 'Trần Thị Lan',
+        phone: '0905000101',
+        storeNames: ['Bánh mì Cô Lan'],
+        slots: [],
+      },
+    ],
+    total: 1,
+  });
   vi.spyOn(complianceApi, 'listPenaltySchedules').mockResolvedValue(SCHEDULES);
   vi.spyOn(wardApi, 'me').mockResolvedValue({ sanctionAuthorityTitle: authority } as never);
   return {
@@ -150,8 +159,13 @@ async function chooseBehaviour(user: ReturnType<typeof userEvent.setup>) {
   await user.click(behaviour!);
 }
 
+/** Nor is the household: the officer picks it from the search results (Mục 1). */
+async function chooseHousehold(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)' }));
+}
+
 async function fillAndRecord(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)', checked: true });
+  await chooseHousehold(user);
   await chooseBehaviour(user);
   await user.type(
     screen.getByLabelText('Mô tả chi tiết vi phạm tại hiện trường'),
@@ -180,8 +194,12 @@ describe('RecordViolationScreen (live, WARD-12)', { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     renderScreen();
 
-    await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)', checked: true });
+    await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)', checked: false });
     expect(screen.getByRole('button', { name: STEP1 })).toBeDisabled();
+    expect(
+      screen.getByText('Còn thiếu: hộ kinh doanh, hành vi vi phạm, mô tả hiện trường'),
+    ).toBeInTheDocument();
+    await chooseHousehold(user);
     expect(screen.getByText('Còn thiếu: hành vi vi phạm, mô tả hiện trường')).toBeInTheDocument();
     // No behaviour chosen yet, so the fine panel asks for one instead of warning in red.
     expect(
@@ -245,7 +263,10 @@ describe('RecordViolationScreen (live, WARD-12)', { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     renderScreen();
 
-    await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)', checked: true });
+    await screen.findByRole('radio', { name: 'Bánh mì Cô Lan (Trần Thị Lan)' });
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Người vi phạm vắng mặt hoặc không ký biên bản' }),
+    );
     await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn B');
     await user.click(screen.getByRole('radio', { name: /Đại diện chính quyền địa phương/ }));
     await user.click(
@@ -303,13 +324,13 @@ describe('RecordViolationScreen (live, WARD-12)', { timeout: 20_000 }, () => {
       name: 'Tôi xác nhận vẫn ra quyết định xử phạt ngay dù còn thời hạn giải trình.',
     });
     expect(screen.getByRole('alert')).toHaveTextContent('quyền giải trình');
-    expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, false);
+    expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, false, undefined, 10);
 
     await user.click(box);
     await user.click(screen.getByRole('button', { name: ISSUE }));
 
     await waitFor(() =>
-      expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, true),
+      expect(api.sanction).toHaveBeenLastCalledWith(77, 1, '12/QĐ-XPHC', undefined, true, undefined, 10),
     );
     expect(await screen.findByText('patrol home')).toBeInTheDocument();
   });

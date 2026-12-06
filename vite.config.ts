@@ -2,6 +2,8 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
+import { patchGoongLineLabels } from './build/patch-goong-line-labels';
+
 /**
  * A production build without an API address does not fail on its own: the app
  * quietly switches to its built-in demo data (isLiveApi is false), so a missing
@@ -39,7 +41,11 @@ export default defineConfig(({ command, mode }) => {
   if (command === 'build' && mode === 'production') checkProductionEnv(mode);
 
   return {
-    plugins: [react()],
+    plugins: [react(), patchGoongLineLabels()],
+    optimizeDeps: {
+      // The dev server pre-bundles dependencies without the plugins above.
+      rolldownOptions: { plugins: [patchGoongLineLabels()] },
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),

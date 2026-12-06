@@ -1,8 +1,10 @@
-import type { FeeItemDto, InvoiceDto, PaymentTransactionDto } from '@/core/api';
+import type { FeeItemDto, InvoiceDto, PaymentTransactionDto, PenaltyListDto } from '@/core/api';
 import {
   daysFromToday,
   daysSinceLatest,
   feeUrgency,
+  finesToPay,
+  fineUrgency,
   groupByMonth,
   groupFees,
   hcmDay,
@@ -52,6 +54,49 @@ describe('calendar days in Asia/Ho_Chi_Minh', () => {
     expect(daysFromToday('2026-10-04', NOW)).toBe(-6);
     expect(daysFromToday('2026-10-10', NOW)).toBe(0);
     expect(daysFromToday('2026-10-22', NOW)).toBe(12);
+  });
+});
+
+describe('fines to pay', () => {
+  const fine = (over: Partial<PenaltyListDto>): PenaltyListDto => ({
+    penaltyId: 1,
+    violationId: 1,
+    violationType: 'OUTSIDE_SLOT',
+    violationLabel: 'Lấn ô',
+    slotCode: 'NVL-01',
+    amount: 500_000,
+    penaltyStatus: 'UNPAID',
+    issuedAt: '2026-09-30T03:00:00Z',
+    paidAt: null,
+    paymentDueDate: '2026-10-10',
+    ...over,
+  });
+
+  it('says how late or how close a fine is against the date its decision gives', () => {
+    expect(fineUrgency(fine({ paymentDueDate: '2026-10-07' }), NOW)).toEqual({
+      text: 'Quá hạn 3 ngày',
+      tone: 'danger',
+      daysLate: 3,
+    });
+    expect(fineUrgency(fine({}), NOW)?.text).toBe('Hạn nộp hôm nay');
+    expect(fineUrgency(fine({ paymentDueDate: '2026-10-12' }), NOW)?.tone).toBe('pending');
+    expect(fineUrgency(fine({ paymentDueDate: '2026-10-20' }), NOW)).toEqual({
+      text: 'Còn 10 ngày',
+      tone: 'neutral',
+      daysLate: 0,
+    });
+    expect(fineUrgency(fine({ paymentDueDate: null }), NOW)).toBeNull();
+    expect(fineUrgency(fine({ penaltyStatus: 'PAID' }), NOW)).toBeNull();
+  });
+
+  it('keeps only unpaid fines, the earliest date first and undated ones last', () => {
+    const order = finesToPay([
+      fine({ penaltyId: 1, paymentDueDate: '2026-10-20' }),
+      fine({ penaltyId: 2, paymentDueDate: null }),
+      fine({ penaltyId: 3, paymentDueDate: '2026-10-01' }),
+      fine({ penaltyId: 4, penaltyStatus: 'PAID', paymentDueDate: '2026-09-01' }),
+    ]).map((f) => f.penaltyId);
+    expect(order).toEqual([3, 1, 2]);
   });
 });
 

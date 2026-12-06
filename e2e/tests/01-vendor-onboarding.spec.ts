@@ -21,9 +21,8 @@ test('a new household signs up, files its registration and the ward approves it'
     await page.getByRole('radio', { name: /Hộ kinh doanh/ }).check();
     await page.getByRole('textbox', { name: 'Họ và tên' }).fill('Trần Văn Kiểm');
     await page.getByRole('textbox', { name: 'Số điện thoại' }).fill(phone);
-    await page
-      .getByRole('combobox', { name: /Phường\/xã/ })
-      .selectOption({ label: WARD_HAI_CHAU.name });
+    await page.getByRole('combobox', { name: /Phường\/xã/ }).click();
+    await page.getByRole('option', { name: WARD_HAI_CHAU.name, exact: true }).click();
     await page.getByRole('textbox', { name: 'Mật khẩu', exact: true }).fill('Str0ng!Pass');
     await page.getByRole('textbox', { name: 'Nhập lại mật khẩu' }).fill('Str0ng!Pass');
     await page.getByRole('checkbox', { name: /đồng ý/ }).check();
@@ -43,9 +42,8 @@ test('a new household signs up, files its registration and the ward approves it'
     await page.getByRole('button', { name: 'Tiếp tục' }).click();
 
     await page.getByRole('textbox', { name: 'Tên hộ kinh doanh' }).fill(shopName);
-    await page
-      .getByRole('combobox', { name: 'Phường/xã quản lý' })
-      .selectOption({ label: WARD_HAI_CHAU.name });
+    await page.getByRole('combobox', { name: 'Phường/xã quản lý' }).click();
+    await page.getByRole('option', { name: WARD_HAI_CHAU.name, exact: true }).click();
     await page.getByRole('button', { name: 'Tiếp tục' }).click();
 
     await page.getByRole('textbox', { name: 'Ngày sinh' }).fill('1990-05-12');

@@ -13,6 +13,7 @@ import {
 } from '@/features/vendor-map/community-api';
 import { LiveLookupChip } from '@/features/vendor-map/components/scan/ScanParts';
 import { CityFeedbackLink, ComplaintActions } from '../components/ComplaintActions';
+import { FoodSafetyCard } from '../components/FoodSafetyCard';
 import { PermitVerdictCard } from '../components/PermitVerdictCard';
 import { PriceBoardCard } from '../components/PriceBoardCard';
 import { PublicShell } from '../components/PublicShell';
@@ -31,7 +32,7 @@ function complaintTypes(result: PermitVerification): VendorReportType[] {
 /**
  * BUY-06 `/q/:token`: what an ordinary phone camera opens from the QR printed on a stall's
  * price board. Every visit is a live lookup (BR-39: `gcTime` 0, nothing kept for the next
- * scan, the server logs each check). The price board shows only for a VALID permit; the
+ * scan, the server logs each check). The price board and food safety show only for a VALID permit; the
  * printed board's `?v=` is sent along so an outdated paper board is called out.
  */
 export function PublicPermitScreen() {
@@ -175,6 +176,10 @@ export function PublicPermitScreen() {
               <ComplaintActions types={complaintTypes(result)} onPick={pick} bilingual />
             </section>
           )}
+
+          {result.isValid && result.foodSafety ? (
+            <FoodSafetyCard foodSafety={result.foodSafety} bilingual />
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-sm">
             <Button

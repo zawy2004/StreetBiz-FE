@@ -14,7 +14,6 @@ import {
 import {
   daysInMonth,
   periodDays,
-  topLabels,
 } from '@/features/ward-administration/components/ops/report/report-model';
 import { complianceApi } from '@/features/ward-administration/ward-api';
 import { wardConfigApi, type WardSlot } from '@/features/ward-administration/ward-config-api';
@@ -243,14 +242,6 @@ describe('W19 report helpers', () => {
     expect(periodDays('2026-07-08', '2026-10-05')).toBe(90);
     expect(daysInMonth('2026-02-10')).toBe(28);
   });
-
-  it('ranks the most frequent violation labels', () => {
-    const items = ['A', 'B', 'A', 'C', 'B', 'A'].map((violationLabel) => ({ violationLabel }));
-    expect(topLabels(items, 2)).toEqual([
-      { label: 'A', count: 3 },
-      { label: 'B', count: 2 },
-    ]);
-  });
 });
 
 describe('W19 CollectionReportScreen (live)', () => {
@@ -288,7 +279,7 @@ describe('W19 CollectionReportScreen (live)', () => {
     });
   });
 
-  it('shows the period total, overdue fees and the fine status, from one request', async () => {
+  it('shows the period total and overdue fees from one request, and no violation list', async () => {
     const load = vi.spyOn(wardReportApi, 'collectionReport').mockResolvedValue(report);
     renderAt(
       ['/ward/reports'],
@@ -299,7 +290,9 @@ describe('W19 CollectionReportScreen (live)', () => {
     expect(within(hero).getByText('12.540.000 đ')).toBeInTheDocument();
     expect(within(hero).getByText('Phí đã thu')).toBeInTheDocument();
     expect(screen.getByText('Quá hạn: 1.040.000 đ')).toBeInTheDocument();
-    expect(screen.getByText('CHƯA THANH TOÁN')).toBeInTheDocument();
+    // A money report: violations are read in the patrol log, not here.
+    expect(screen.queryByRole('heading', { name: 'Vi phạm gần đây' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Cản trở lối đi bộ')).not.toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(1);
   });
 

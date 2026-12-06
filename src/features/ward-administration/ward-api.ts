@@ -133,6 +133,24 @@ export type WardEnrollmentItem = {
    * above, which is the registration id. */
   vendorId: number;
 };
+/** A contract in force (ACTIVE or SUSPENDED) that a violation can be recorded against. */
+export type WardViolationTargetSlot = {
+  contractId: number;
+  slotId: number;
+  slotCode: string;
+  zoneName: string;
+  contractStatus: string;
+};
+/** One household of the ward, with its store names and the slots it holds now. */
+export type WardViolationTarget = {
+  vendorId: number;
+  ownerName: string;
+  phone: string;
+  storeNames: string[];
+  slots: WardViolationTargetSlot[];
+};
+/** At most 20 households per answer; `total` says how many matched in all. */
+export type WardViolationTargets = { items: WardViolationTarget[]; total: number };
 /** Mẫu số 01 Phụ lục II, Thông tư 68/2025/TT-BTC -- chủ hộ kinh doanh. */
 /**
  * Registration statuses that still wait for the ward. The same three statuses the backend
@@ -175,9 +193,13 @@ export type WardHouseholdMember = {
 /** A server-recorded eKYC check. Scores are written where they are computed, never sent by
  * the applicant's browser, so a client cannot claim a similarity it did not get. */
 export type WardKycCheck = {
-  checkType: 'ID_CARD_OCR' | 'FACE_MATCH';
+  /** FACE_MATCH only on registrations checked before the switch to liveness. */
+  checkType: 'ID_CARD_OCR' | 'LIVENESS' | 'FACE_MATCH';
+  /** Who answered, e.g. "VNPT eKYC" or "Gemini Vision" (older rows name an earlier provider). */
   provider: string;
+  /** LIVENESS: a live person. FACE_MATCH: the faces match. */
   isMatch: boolean | null;
+  /** LIVENESS: VNPT's liveness score. FACE_MATCH: similarity. */
   similarityPercent: number | null;
   confidencePercent: number | null;
   warnings: string | null;
@@ -500,6 +522,12 @@ export const complianceApi = {
       `/ward/enrollments?${new URLSearchParams({ ...(status ? { status } : {}), page: String(page) })}`,
     ),
   getEnrollment: (id: string) => apiGet<WardEnrollmentDetail>(`/ward/enrollments/${id}`),
+  /** Households of the ward for a violation record, searched on the server by store name, owner,
+   * phone or slot code (tone marks ignored). An empty query returns the first 20. */
+  searchViolationTargets: (query: string) =>
+    apiGet<WardViolationTargets>(
+      `/ward/violation-targets${query ? `?${new URLSearchParams({ q: query })}` : ''}`,
+    ),
   /** The action word the API validates (WardComplianceUseCases), not the resulting status. */
   decideEnrollment: (
     id: string,
@@ -640,6 +668,8 @@ export const complianceApi = {
     acknowledgeEarlySanction?: boolean,
     /** Only inside the legal bracket of the chosen rate, with a reason (checked server-side). */
     amountOverride?: { amount: number; reason: string },
+    /** Điều 73 Luật XLVPHC: days the decision gives to pay (10 to 180); omitted = 10. */
+    paymentDueDays?: number,
   ) =>
     apiPost<WardViolationDetail>(`/ward/violations/${id}/sanction`, {
       penaltyScheduleId,
@@ -648,6 +678,7 @@ export const complianceApi = {
       acknowledgeEarlySanction,
       amountOverride: amountOverride?.amount,
       amountReason: amountOverride?.reason,
+      paymentDueDays,
     }),
 
   riskQueue: () => apiGet<WardRiskQueueItem[]>('/ward/insights/risk-queue'),
@@ -742,9 +773,12 @@ export const evidenceLabels: Record<string, string> = {
   IDENTITY_DOCUMENT: 'CCCD mặt trước',
   IDENTITY_DOCUMENT_BACK: 'CCCD mặt sau',
   PORTRAIT_SELFIE: 'Ảnh chân dung',
-  BUSINESS_LICENSE: 'Giấy phép kinh doanh',
+  BUSINESS_LICENSE: 'Giấy phép kinh doanh (ngành có điều kiện)',
   ADDRESS_PROOF: 'Giấy tờ địa chỉ',
   OTHER: 'Giấy tờ khác',
+  HOUSEHOLD_MEMBER_ID: 'Giấy tờ pháp lý của thành viên hộ gia đình',
+  HOUSEHOLD_MEETING_MINUTES: 'Biên bản họp thành viên hộ gia đình',
+  HOUSEHOLD_AUTHORIZATION: 'Văn bản ủy quyền làm chủ hộ kinh doanh',
 };
 
 /**

@@ -4,10 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
 import { EmptyState, ErrorState, showToast } from '@/components/feedback';
-import { SegmentedControl, TextField } from '@/components/forms';
+import { HelpLine, SegmentedControl, TextField } from '@/components/forms';
 import { AppHeader, Screen, Section } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { useAuthStore } from '@/store/auth-store';
+import { wardApi } from '../ward-api';
 import { DateInput, MoneyInput } from '../components/ConfigFields';
 import {
   ContractHero,
@@ -24,7 +25,7 @@ import {
   summariseContracts,
   type ContractFilter,
 } from '../components/finance/finance-model';
-import { PenaltyReceiptsPanel } from '../components/finance/PenaltyReceiptsPanel';
+import { hcmDay } from '@/features/fee-schedules/finance-view';
 import { DecisionDeskCard } from '../components/review/PermitDossierParts';
 import { WardGate } from '../components/WardGate';
 import {
@@ -102,7 +103,7 @@ function ActionPanel({
 
 type Open =
   | { kind: 'ADJUST' | 'WAIVE' | 'PAY'; target: 'FEE'; id: number }
-  | { kind: 'WAIVE' | 'PAY' | 'ANNUL'; target: 'PENALTY'; id: number }
+  | { kind: 'WAIVE' | 'REDUCE' | 'ANNUL'; target: 'PENALTY'; id: number }
   | { kind: 'REFUND' }
   | { kind: 'SLOT_PRICE' }
   | null;
@@ -113,6 +114,15 @@ function ContractDetail({ contractId }: { contractId: number }) {
   const key = ['ward', userId, 'finance', 'contract', contractId];
   const detail = useQuery({ queryKey: key, queryFn: () => wardFinanceApi.getContract(contractId) });
   const [open, setOpen] = useState<Open>(null);
+  // Điều 77 Luật XLVPHC: only the person who may impose a fine (Chairman / Vice-Chairman, or a
+  // written delegate) reduces or waives it, by a decision of their own.
+  const profile = useQuery({
+    queryKey: ['ward', userId, 'me'],
+    queryFn: () => wardApi.me(),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const canRelieve = Boolean(profile.data?.sanctionAuthorityTitle);
 
   const [amount, setAmount] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState('');
@@ -120,6 +130,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
   const [method, setMethod] = useState<OfflineMethod>('CASH');
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
+  const [decisionNumber, setDecisionNumber] = useState('');
 
   const close = () => {
     setOpen(null);
@@ -128,6 +139,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
     setReason('');
     setReference('');
     setNote('');
+    setDecisionNumber('');
     setMethod('CASH');
   };
 
@@ -154,7 +166,13 @@ function ContractDetail({ contractId }: { contractId: number }) {
     ...done,
   });
   const waivePenalty = useMutation({
-    mutationFn: (id: number) => wardFinanceApi.waivePenalty(id, reason.trim()),
+    mutationFn: (id: number) =>
+      wardFinanceApi.waivePenalty(id, reason.trim(), decisionNumber.trim()),
+    ...done,
+  });
+  const reducePenalty = useMutation({
+    mutationFn: (id: number) =>
+      wardFinanceApi.reducePenalty(id, amount ?? 0, decisionNumber.trim(), reason.trim()),
     ...done,
   });
   const annul = useMutation({
@@ -162,7 +180,8 @@ function ContractDetail({ contractId }: { contractId: number }) {
     ...done,
   });
   const pay = useMutation({
-    mutationFn: (v: { target: 'FEE' | 'PENALTY'; id: number }) =>
+    // A fine is paid into the State Treasury: the ward records only fees it took itself.
+    mutationFn: (v: { target: 'FEE'; id: number }) =>
       wardFinanceApi.recordOfflinePayment({
         target: v.target,
         targetId: v.id,
@@ -283,10 +302,19 @@ function ContractDetail({ contractId }: { contractId: number }) {
           title={kind === 'FEE' ? 'Miễn kỳ phí này' : 'Miễn khoản phạt này'}
           confirmLabel="Xác nhận miễn"
           pending={waiveFee.isPending || waivePenalty.isPending}
-          disabled={!hasReason}
+          disabled={!hasReason || (kind === 'PENALTY' && !decisionNumber.trim())}
           onCancel={close}
           onConfirm={submit}
         >
+          {kind === 'PENALTY' ? (
+            <TextField
+              label="Số quyết định miễn tiền phạt *"
+              value={decisionNumber}
+              onChangeText={setDecisionNumber}
+              maxLength={50}
+              helperText="Miễn tiền phạt bằng quyết định của người đã ra quyết định xử phạt."
+            />
+          ) : null}
           <TextField
             label="Lý do miễn *"
             value={reason}
@@ -294,6 +322,45 @@ function ContractDetail({ contractId }: { contractId: number }) {
             multiline
             maxLength={500}
           />
+        </ActionPanel>
+      );
+    }
+    if (open.kind === 'REDUCE') {
+      const current = d.penalties.find((p) => p.penaltyId === id)?.amount ?? 0;
+      return (
+        <ActionPanel
+          title="Giảm tiền phạt"
+          confirmLabel="Xác nhận giảm"
+          pending={reducePenalty.isPending}
+          disabled={
+            !hasReason || !decisionNumber.trim() || amount == null || amount <= 0 || amount >= current
+          }
+          onCancel={close}
+          onConfirm={() => reducePenalty.mutate(id)}
+        >
+          <MoneyInput
+            label="Số tiền phạt sau khi giảm"
+            value={amount}
+            onChange={setAmount}
+            helperText={`Hiện tại ${formatVnd(current)}. Phải nhỏ hơn số hiện tại.`}
+          />
+          <TextField
+            label="Số quyết định giảm tiền phạt *"
+            value={decisionNumber}
+            onChangeText={setDecisionNumber}
+            maxLength={50}
+          />
+          <TextField
+            label="Lý do giảm *"
+            value={reason}
+            onChangeText={setReason}
+            multiline
+            maxLength={500}
+          />
+          <p className="text-body-sm text-muted">
+            Hộ kinh doanh được thông báo số tiền mới và nộp số đó vào Kho bạc. Không giảm được khi đang
+            có biên lai chờ kiểm tra.
+          </p>
         </ActionPanel>
       );
     }
@@ -328,7 +395,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
         pending={pay.isPending}
         disabled={!reference.trim()}
         onCancel={close}
-        onConfirm={() => pay.mutate({ target: kind, id })}
+        onConfirm={() => pay.mutate({ target: 'FEE', id })}
       >
         {paymentFields}
       </ActionPanel>
@@ -349,25 +416,35 @@ function ContractDetail({ contractId }: { contractId: number }) {
         />
       </div>
     ) : p.status === 'UNPAID' ? (
-      <div className="flex flex-wrap gap-xs">
-        <Button
-          label="Ghi nhận đã thu"
-          variant="outline"
-          fullWidth={false}
-          onPress={() => {
-            close();
-            setOpen({ kind: 'PAY', target: 'PENALTY', id: p.penaltyId });
-          }}
-        />
-        <Button
-          label="Miễn khoản phạt"
-          variant="ghost"
-          fullWidth={false}
-          onPress={() => {
-            close();
-            setOpen({ kind: 'WAIVE', target: 'PENALTY', id: p.penaltyId });
-          }}
-        />
+      <div className="flex flex-col gap-xs">
+        <HelpLine label="Tiền phạt nộp vào Kho bạc" text={"Tiền phạt nộp vào Kho bạc Nhà nước, phường không thu. Hộ gửi biên lai ở mục Biên lai nộp phạt; phường kiểm tra rồi đối chiếu bảng kê của Kho bạc."} className="text-body-sm text-muted" />
+        {canRelieve ? (
+          <div className="flex flex-wrap gap-xs">
+            <Button
+              label="Giảm tiền phạt"
+              variant="outline"
+              fullWidth={false}
+              onPress={() => {
+                close();
+                setAmount(p.amount);
+                setOpen({ kind: 'REDUCE', target: 'PENALTY', id: p.penaltyId });
+              }}
+            />
+            <Button
+              label="Miễn khoản phạt"
+              variant="ghost"
+              fullWidth={false}
+              onPress={() => {
+                close();
+                setOpen({ kind: 'WAIVE', target: 'PENALTY', id: p.penaltyId });
+              }}
+            />
+          </div>
+        ) : (
+          <p className="text-body-xs text-muted">
+            Chỉ Chủ tịch, Phó Chủ tịch UBND phường (hoặc người được giao) mới giảm hoặc miễn tiền phạt.
+          </p>
+        )}
       </div>
     ) : null;
 
@@ -418,7 +495,10 @@ function ContractDetail({ contractId }: { contractId: number }) {
             )}
           </Section>
 
-          <Section title="Tiền phạt của hộ kinh doanh">
+          <Section
+            title="Tiền phạt của hộ kinh doanh"
+            description="Mọi khoản phạt của hộ trong phường. Hộ nộp vào Kho bạc Nhà nước, không cộng vào phí thuê ô."
+          >
             {d.penalties.length === 0 ? (
               <LedgerEmpty icon="shield-check-outline" title="Không có khoản phạt nào" />
             ) : (
@@ -431,13 +511,26 @@ function ContractDetail({ contractId }: { contractId: number }) {
                     amount={p.amount}
                     status={<StatusPill status={p.status} penalty />}
                     notes={
-                      p.decisionNumber || p.waiverReason ? (
-                        <p className="text-body-sm text-muted">
-                          {p.decisionNumber ? `QĐ số ${p.decisionNumber}` : ''}
-                          {p.decisionNumber && p.waiverReason ? ' · ' : ''}
-                          {p.waiverReason ? `Lý do miễn: ${p.waiverReason}` : ''}
-                        </p>
-                      ) : null
+                      <>
+                        {p.decisionNumber || p.waiverReason ? (
+                          <p className="text-body-sm text-muted">
+                            {p.decisionNumber ? `QĐ số ${p.decisionNumber}` : ''}
+                            {p.decisionNumber && p.waiverReason ? ' · ' : ''}
+                            {p.waiverReason ? `Lý do miễn: ${p.waiverReason}` : ''}
+                          </p>
+                        ) : null}
+                        {p.status === 'UNPAID' && p.paymentDueDate ? (
+                          <p className="text-body-sm text-muted">
+                            Hạn nộp Kho bạc: {formatDateVn(p.paymentDueDate)}
+                          </p>
+                        ) : null}
+                        {p.amountBeforeRelief ? (
+                          <p className="text-body-sm text-muted">
+                            Đã giảm từ {formatVnd(p.amountBeforeRelief)} theo QĐ số{' '}
+                            {p.reliefDecisionNumber}
+                          </p>
+                        ) : null}
+                      </>
                     }
                   >
                     {penaltyActions(p)}
@@ -601,6 +694,11 @@ function ContractList() {
     queryKey: ['ward', userId, 'finance', 'contracts'],
     queryFn: wardFinanceApi.listContracts,
   });
+  // Shares its cache with the fines page: only the count of receipts waiting is shown here.
+  const receipts = useQuery({
+    queryKey: ['ward', userId, 'finance', 'penalty-receipts'],
+    queryFn: () => wardFinanceApi.penaltyReceipts(),
+  });
 
   if (list.isPending) return <FinanceSkeleton />;
   if (list.error) {
@@ -624,14 +722,33 @@ function ContractList() {
 
   const counts = countByFilter(list.data);
   const shown = filterContracts(list.data, filter, query);
+  const waitingReceipts = (receipts.data ?? []).filter((r) => r.receipt.status === 'SUBMITTED').length;
 
   return (
     <div className="flex flex-col gap-lg">
-      <div className="sb-pop">
-        <WardOwedHero summary={summariseContracts(list.data)} />
-      </div>
+      {waitingReceipts > 0 ? (
+        <button
+          type="button"
+          onClick={() => navigate('/ward/penalties')}
+          className="flex min-h-12 items-center justify-between gap-sm rounded-[16px] bg-[#FFF4DB] px-md py-sm text-left text-body-md text-[#7A4D00] ring-1 ring-[#C98A04]/30 dark:bg-[#3A2A0A] dark:text-[#FFD27A]"
+        >
+          <span className="flex items-center gap-xs">
+            <Icon name="receipt-text-outline" size={20} color="currentColor" />
+            <span>
+              <b>{waitingReceipts} biên lai nộp phạt</b> đang chờ phường kiểm tra
+            </span>
+          </span>
+          <Icon name="chevron-right" size={18} color="currentColor" />
+        </button>
+      ) : null}
 
-      <PenaltyReceiptsPanel />
+      <div className="sb-pop">
+        <WardOwedHero
+          summary={summariseContracts(list.data, hcmDay(new Date()))}
+          onShowOverdue={() => setFilter('OVERDUE')}
+          onOpenFines={() => navigate('/ward/penalties')}
+        />
+      </div>
 
       <div className="flex flex-col gap-sm md:flex-row md:items-center md:justify-between">
         <SegmentedControl
@@ -668,36 +785,19 @@ function ContractList() {
 }
 
 export function WardFinanceScreen() {
-  const navigate = useNavigate();
   const { contractId } = useParams();
   const id = contractId ? Number(contractId) : null;
   return (
     <WardGate>
       <Screen width="wide">
         <AppHeader
-          title="Thu phí & điều chỉnh"
-          subtitle="Sửa tay các khoản tiền: kỳ phí, tiền phạt, tiền cọc, giá riêng của ô"
-          back={Boolean(id)}
-          right={
-            id ? undefined : (
-              <>
-                <Button
-                  label="Lịch sử thu"
-                  variant="outline"
-                  fullWidth={false}
-                  icon={<Icon name="receipt-text-outline" size={18} color="currentColor" />}
-                  onPress={() => navigate('/ward/finance/receipts')}
-                />
-                <Button
-                  label="Tài khoản nhận phí"
-                  variant="outline"
-                  fullWidth={false}
-                  icon={<Icon name="bank" size={18} color="currentColor" />}
-                  onPress={() => navigate('/ward/finance/payout-account')}
-                />
-              </>
-            )
+          title={id ? 'Hợp đồng thuê ô' : 'Công nợ thuê ô'}
+          subtitle={
+            id
+              ? 'Sửa kỳ phí, ghi nhận đã thu, hoàn cọc, đặt giá riêng của ô'
+              : 'Ai còn nợ phí thuê ô và quá hạn bao nhiêu. Mở một hợp đồng để điều chỉnh.'
           }
+          back={Boolean(id)}
         />
         {id ? <ContractDetail contractId={id} /> : <ContractList />}
       </Screen>

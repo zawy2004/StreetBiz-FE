@@ -74,8 +74,9 @@ export function SlotBayDrawing({ slot, state, variant = 'page', className = '' }
   const { w: W, h: H } = BOX[variant];
   const small = variant === 'mini';
   const measured = slot.widthMeters != null && slot.lengthMeters != null;
-  const along = measured ? slot.widthMeters! : PLACEHOLDER.along;
-  const across = measured ? slot.lengthMeters! : PLACEHOLDER.across;
+  // Length runs along the street, width is the depth (as the ward's plan draws it).
+  const along = measured ? slot.lengthMeters! : PLACEHOLDER.along;
+  const across = measured ? slot.widthMeters! : PLACEHOLDER.across;
   const paint = BAY_PAINT[state];
 
   // Sidewalk between the building line (top) and the kerb (bottom).
@@ -261,8 +262,8 @@ export function SlotBayDrawing({ slot, state, variant = 'page', className = '' }
                 className="font-sign fill-text"
                 style={{ opacity: drawn ? 1 : 0, transition: 'opacity 200ms 120ms' }}
               >
-                <DimLabel x={bx + bw / 2} y={dimY} text={metres(slot.widthMeters!)} />
-                <DimLabel x={dimX} y={by + bh / 2} text={metres(slot.lengthMeters!)} vertical />
+                <DimLabel x={bx + bw / 2} y={dimY} text={metres(slot.lengthMeters!)} />
+                <DimLabel x={dimX} y={by + bh / 2} text={metres(slot.widthMeters!)} vertical />
                 <text x={bx + bw} y={by - 8} textAnchor="end" fontSize="14" className="fill-muted">
                   {area} m²
                 </text>

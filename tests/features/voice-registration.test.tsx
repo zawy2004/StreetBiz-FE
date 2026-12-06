@@ -301,7 +301,7 @@ describe('voice interview screen', () => {
     mount();
 
     const voiceBox = await screen.findByRole('checkbox', { name: /Ghi âm giọng nói/ });
-    const biometricBox = screen.getByRole('checkbox', { name: /Đọc ảnh CCCD và so khuôn mặt/ });
+    const biometricBox = screen.getByRole('checkbox', { name: /Đọc ảnh CCCD và kiểm tra người thật/ });
     expect(voiceBox).not.toBeChecked();
     expect(biometricBox).not.toBeChecked();
 
@@ -508,7 +508,8 @@ describe('confirm card', () => {
       wardName: 'Phường Hải Châu',
       edited: ['laborCount'],
     });
-    expect(missingRows(groups).map((r) => r.key)).toEqual(['declaredAddress', 'capitalAmount', 'license']);
+    // A storefront's licence is optional: the household business certificate is what filing issues.
+    expect(missingRows(groups).map((r) => r.key)).toEqual(['declaredAddress', 'capitalAmount']);
     const rows = groups.flatMap((g) => g.rows);
     expect(rows.find((r) => r.key === 'laborCount')?.source).toBe('EDITED');
     expect(rows.find((r) => r.key === 'businessLine')).toMatchObject({ source: 'VOICE', warn: true });

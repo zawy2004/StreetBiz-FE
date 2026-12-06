@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button, Icon, type IconName } from '@/components/common';
-import { PhotoPicker, TextField } from '@/components/forms';
+import { HelpLine, PhotoPicker, TextField } from '@/components/forms';
 import { AppHeader, Screen, Section } from '@/components/layout';
 import { AiHint } from '@/components/status';
 import { showToast } from '@/components/feedback';
@@ -354,10 +354,11 @@ export function PermitScanScreen() {
                   onChange={(preview, file) => setPhoto({ file, preview })}
                   onRemove={() => setPhoto(null)}
                 />
-                <p className="min-w-0 flex-1 text-body-sm text-muted">
-                  Không bắt buộc. AI xem ảnh để gợi ý có lấn vạch kẻ ô hay không; cán bộ là người
-                  kết luận.
-                </p>
+                <HelpLine
+                  className="min-w-0 flex-1 text-body-sm text-muted"
+                  label="Ảnh hiện trường, không bắt buộc"
+                  text="AI xem ảnh để gợi ý có lấn vạch kẻ ô hay không; cán bộ là người kết luận."
+                />
               </div>
             ) : (
               <SampleChip icon="tag-outline" onPress={() => setCode('SB-HC1-2026-0815')}>

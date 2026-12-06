@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { EmptySlotArt } from '@/components/illustrations';
 
 import { ROLE_HOME_ROUTE } from '@/core/auth/role-routes';
+import { env } from '@/core/config/env';
 import { AuthGuard, RoleGuard } from '@/core/auth/RoleGuard';
 import { useAuthStore } from '@/store/auth-store';
 import { RoleShell } from '@/layouts/RoleShell';
@@ -310,6 +311,10 @@ const VendorOrderDetailScreen = lazyScreen(
   () => import('@/features/orders/screens'),
   'VendorOrderDetailScreen',
 );
+const VendorRefundsScreen = lazyScreen(
+  () => import('@/features/orders/screens'),
+  'VendorRefundsScreen',
+);
 const AddressConflictReviewScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/AddressConflictReviewScreen'),
   'AddressConflictReviewScreen',
@@ -321,6 +326,10 @@ const CollectionReportScreen = lazyScreen(
 const WardFinanceScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardFinanceScreen'),
   'WardFinanceScreen',
+);
+const WardPenaltiesScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/WardPenaltiesScreen'),
+  'WardPenaltiesScreen',
 );
 const WardReceiptsScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardReceiptsScreen'),
@@ -357,6 +366,14 @@ const PermitScanScreen = lazyScreen(
 const PricingScheduleScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/PricingScheduleScreen'),
   'PricingScheduleScreen',
+);
+const ViolationRecordScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ViolationRecordScreen'),
+  'ViolationRecordScreen',
+);
+const ViolationLogScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ViolationLogScreen'),
+  'ViolationLogScreen',
 );
 const RecordViolationScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/RecordViolationScreen'),
@@ -414,6 +431,18 @@ const CategoriesScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
   'CategoriesScreen',
 );
+const OfficersScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'OfficersScreen',
+);
+const RefundsScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'RefundsScreen',
+);
+const AuditLogsScreen = lazyScreen(
+  () => import('@/features/platform-administration/screens'),
+  'AuditLogsScreen',
+);
 const ModerationScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
   'ModerationScreen',
@@ -432,10 +461,17 @@ const PlatformDashboardScreen = lazyScreen(
 );
 
 const TaxHomeScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxHomeScreen');
-const RevenueLedgerScreen = lazyScreen(() => import('@/features/tax/screens'), 'RevenueLedgerScreen');
+const RevenueLedgerScreen = lazyScreen(
+  () => import('@/features/tax/screens'),
+  'RevenueLedgerScreen',
+);
 const TaxFilingsScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxFilingsScreen');
 const TaxEstimateScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxEstimateScreen');
 const TaxSettingsScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxSettingsScreen');
+const TaxFilingGuideScreen = lazyScreen(
+  () => import('@/features/tax/screens'),
+  'TaxFilingGuideScreen',
+);
 const WardTaxScreen = lazyScreen(() => import('@/features/tax/screens'), 'WardTaxScreen');
 const TaxPoliciesScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
@@ -604,7 +640,10 @@ export function AppRouter() {
           <Route path="assistant" element={<VendorAssistantScreen />} />
           <Route path="registrations" element={<RegistrationsListScreen />} />
           <Route path="registrations/new/type" element={<NewRegistrationTypeScreen />} />
-          <Route path="registrations/new/voice" element={<VoiceRegistrationScreen />} />
+          <Route
+            path="registrations/new/voice"
+            element={env.enableVoiceRegistration ? <VoiceRegistrationScreen /> : <Navigate to="/vendor/registrations/new/type" replace />}
+          />
           <Route path="registrations/new/details" element={<NewRegistrationDetailsScreen />} />
           <Route path="registrations/new/owner" element={<NewRegistrationOwnerScreen />} />
           <Route path="registrations/new/evidence" element={<NewRegistrationEvidenceScreen />} />
@@ -639,6 +678,7 @@ export function AppRouter() {
           <Route path="tax/filings" element={<TaxFilingsScreen />} />
           <Route path="tax/estimate" element={<TaxEstimateScreen />} />
           <Route path="tax/settings" element={<TaxSettingsScreen />} />
+          <Route path="tax/guide" element={<TaxFilingGuideScreen />} />
           <Route path="chat" element={<ConversationsScreen />} />
           <Route path="chat/:conversationId" element={<ChatThreadScreen />} />
           <Route path="store" element={<StoreScreen />} />
@@ -652,6 +692,7 @@ export function AppRouter() {
           <Route path="orders" element={<VendorOrdersScreen />} />
           <Route path="orders/sales-summary" element={<SalesSummaryScreen />} />
           <Route path="orders/scan" element={<VendorPickupScanScreen />} />
+          <Route path="orders/refunds" element={<VendorRefundsScreen />} />
           <Route path="orders/:orderId" element={<VendorOrderDetailScreen />} />
         </Route>
 
@@ -664,6 +705,7 @@ export function AppRouter() {
           <Route path="finance" element={<WardFinanceScreen />} />
           <Route path="finance/payout-account" element={<WardPayoutAccountScreen />} />
           <Route path="finance/receipts" element={<WardReceiptsScreen />} />
+          <Route path="penalties" element={<WardPenaltiesScreen />} />
           <Route path="finance/:contractId" element={<WardFinanceScreen />} />
           <Route path="tax" element={<WardTaxScreen />} />
           <Route path="reports/debtors" element={<WardDebtorsScreen />} />
@@ -684,7 +726,9 @@ export function AppRouter() {
           <Route path="slots/editor" element={<SlotGridEditorScreen />} />
           <Route path="slots/:slotId" element={<SlotEditScreen />} />
           <Route path="patrol" element={<PermitScanScreen />} />
+          <Route path="patrol/violations" element={<ViolationLogScreen />} />
           <Route path="patrol/violations/new" element={<RecordViolationScreen />} />
+          <Route path="patrol/violations/:violationId" element={<ViolationRecordScreen />} />
           <Route path="patrol/permits/:permitId/action" element={<PermitActionScreen />} />
           <Route path="settings/pricing" element={<PricingScheduleScreen />} />
           <Route path="settings/penalties" element={<PenaltyScheduleScreen />} />
@@ -698,6 +742,9 @@ export function AppRouter() {
         >
           <Route path="dashboard" element={<PlatformDashboardScreen />} />
           <Route path="accounts" element={<AccountsScreen />} />
+          <Route path="officers" element={<OfficersScreen />} />
+          <Route path="refunds" element={<RefundsScreen />} />
+          <Route path="audit-logs" element={<AuditLogsScreen />} />
           <Route path="categories" element={<CategoriesScreen />} />
           <Route path="moderation" element={<ModerationScreen />} />
           <Route path="tax-policies" element={<TaxPoliciesScreen />} />

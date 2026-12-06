@@ -64,8 +64,19 @@ import {
 
 export type MapPoint = { latitude: number; longitude: number };
 
-/** Bump `key` to move the view onto `point` (address search, GPS fix); a plain map tap never moves it. */
-export type MapFocus = { point: MapPoint; key: number };
+/**
+ * Bump `key` to move the view: onto `point` (address search, GPS fix), or to fit `area` (a zone
+ * picked). A plain map tap never moves it.
+ */
+export type MapFocus = { key: number } & ({ point: MapPoint } | { area: readonly MapPoint[] });
+
+/** A zone's area on the map: one rectangle per centre line, and where its name is written. */
+export type ZoneAreaShape = {
+  zoneId: number;
+  zoneName: string;
+  rectangles: MapPoint[][];
+  labelAt: MapPoint;
+};
 
 export type { SlotDraft };
 
@@ -88,6 +99,16 @@ type Props = {
   streetBearings?: ReadonlyMap<number, number>;
   /** The selected slot's unsaved move or turn, drawn in place of its saved footprint. */
   draft?: SlotDraft | null;
+  /**
+   * The stretch of sidewalk being worked on, drawn as a line through its points (several for a
+   * street that bends). Without it, two pins are taken as the stretch (batch mode's two taps).
+   */
+  segment?: readonly MapPoint[] | null;
+  /** Every zone's area, so the officer sees where each zone is; the active one stands out. */
+  zoneAreas?: readonly ZoneAreaShape[];
+  activeZoneId?: number | null;
+  /** A zone's name on the map was pressed. */
+  onPickZone?: (zoneId: number) => void;
   /** The zone street's centre line the slot plan is laid out along, start to end. */
   axisLine?: readonly [MapPoint, MapPoint] | null;
   /**
@@ -104,6 +125,7 @@ type Props = {
 };
 
 const NO_BEARINGS: ReadonlyMap<number, number> = new Map();
+const NO_AREAS: readonly ZoneAreaShape[] = [];
 
 /** What a tap in 3D can hit: a block or its pin (one constant, not a new list each render). */
 const SLOT_TAP_LAYERS = [SLOT_BLOCK_LAYER, SLOT_PIN_LAYER];
@@ -348,6 +370,10 @@ export function SlotGridMap({
   ruler,
   streetBearings = NO_BEARINGS,
   draft,
+  segment: segmentProp,
+  zoneAreas = NO_AREAS,
+  activeZoneId = null,
+  onPickZone,
   axisLine,
   unprojectRef,
   onMapClick,
@@ -370,7 +396,10 @@ export function SlotGridMap({
   const [tilesFailed, setTilesFailed] = useState(false);
 
   const mapRef = useRef<{
-    getMap: () => { unproject: (p: [number, number]) => { lng: number; lat: number } } | null;
+    getMap: () => {
+      unproject: (p: [number, number]) => { lng: number; lat: number };
+      getContainer?: () => HTMLElement;
+    } | null;
   } | null>(null);
   useEffect(() => {
     if (!unprojectRef) return;
@@ -388,16 +417,32 @@ export function SlotGridMap({
   const focusKey = focus?.key;
   useEffect(() => {
     if (!focus) return;
+    if ('area' in focus) {
+      const box = mapRef.current?.getMap()?.getContainer?.();
+      camera.showArea(focus.area, box?.clientWidth ?? 800, box?.clientHeight ?? 500);
+      return;
+    }
     camera.centreOn(focus.point, 18);
     // Only a new key re-centres; the point object itself is recreated on every parent render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
 
   // The line between two batch pins runs from the first to the second, then the tape label pops.
-  const segment = pins.length === 2 ? ([pins[0]!, pins[1]!] as const) : null;
-  const segmentKey = segment
-    ? `${segment[0].latitude},${segment[0].longitude},${segment[1].latitude},${segment[1].longitude}`
-    : null;
+  const segment: readonly MapPoint[] | null =
+    segmentProp !== undefined
+      ? segmentProp && segmentProp.length >= 2
+        ? segmentProp
+        : null
+      : pins.length === 2
+        ? pins
+        : null;
+  // The piece that runs is the last one added; the pieces before it are drawn whole.
+  const lastFrom = segment ? segment[segment.length - 2]! : null;
+  const lastTo = segment ? segment[segment.length - 1]! : null;
+  const segmentKey =
+    lastFrom && lastTo
+      ? `${segment!.length}|${lastFrom.latitude},${lastFrom.longitude},${lastTo.latitude},${lastTo.longitude}`
+      : null;
   const animate = !prefersReducedMotion() && typeof requestAnimationFrame === 'function';
   const [run, setRun] = useState<{ key: string | null; t: number }>({ key: null, t: 1 });
   useEffect(() => {
@@ -584,18 +629,37 @@ export function SlotGridMap({
     [gpsLat, gpsLng, gpsAccuracy],
   );
   const eased = 1 - (1 - lineRun) ** 3;
-  const lineEnd = segment
-    ? {
-        latitude: segment[0].latitude + (segment[1].latitude - segment[0].latitude) * eased,
-        longitude: segment[0].longitude + (segment[1].longitude - segment[0].longitude) * eased,
-      }
-    : null;
-  const midpoint = segment
-    ? {
-        latitude: (segment[0].latitude + segment[1].latitude) / 2,
-        longitude: (segment[0].longitude + segment[1].longitude) / 2,
-      }
-    : null;
+  const lineEnd =
+    lastFrom && lastTo
+      ? {
+          latitude: lastFrom.latitude + (lastTo.latitude - lastFrom.latitude) * eased,
+          longitude: lastFrom.longitude + (lastTo.longitude - lastFrom.longitude) * eased,
+        }
+      : null;
+  // The tape label measures one straight stretch (batch mode): halfway along it.
+  const midpoint =
+    segment && segment.length === 2
+      ? {
+          latitude: (segment[0]!.latitude + segment[1]!.latitude) / 2,
+          longitude: (segment[0]!.longitude + segment[1]!.longitude) / 2,
+        }
+      : null;
+  const areaData = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: zoneAreas.flatMap((zone) =>
+        zone.rectangles.map((corners) => ({
+          type: 'Feature' as const,
+          properties: { active: zone.zoneId === activeZoneId },
+          geometry: {
+            type: 'Polygon' as const,
+            coordinates: [[...corners, corners[0]!].map((p) => [p.longitude, p.latitude])],
+          },
+        })),
+      ),
+    }),
+    [zoneAreas, activeZoneId],
+  );
   const accuracy = myLocation?.accuracy;
   const axisData = useMemo(
     () =>
@@ -641,6 +705,29 @@ export function SlotGridMap({
         }}
       >
         {heat && <OccupancyHeat data={heatData} />}
+
+        {zoneAreas.length > 0 && (
+          <Source id="ward-zone-areas" type="geojson" data={areaData}>
+            <Layer
+              id="ward-zone-areas-fill"
+              type="fill"
+              paint={{
+                'fill-color': palette.light.primary,
+                'fill-opacity': ['case', ['get', 'active'], 0.14, 0.05],
+              }}
+            />
+            <Layer
+              id="ward-zone-areas-line"
+              type="line"
+              paint={{
+                'line-color': palette.light.primary,
+                'line-width': ['case', ['get', 'active'], 2, 1],
+                'line-opacity': ['case', ['get', 'active'], 0.9, 0.45],
+                'line-dasharray': [3, 2],
+              }}
+            />
+          </Source>
+        )}
 
         {clearanceFeatures.length > 0 && (
           <Source id="ward-clearance" type="geojson" data={clearanceData}>
@@ -701,7 +788,7 @@ export function SlotGridMap({
               geometry: {
                 type: 'LineString',
                 coordinates: [
-                  [segment[0].longitude, segment[0].latitude],
+                  ...segment.slice(0, -1).map((p) => [p.longitude, p.latitude]),
                   [lineEnd.longitude, lineEnd.latitude],
                 ],
               },
@@ -719,6 +806,35 @@ export function SlotGridMap({
             />
           </Source>
         )}
+
+        {!raised &&
+          zoneAreas.map((zone) => (
+            <Marker
+              key={`zone-${zone.zoneId}`}
+              {...GOONG_MARKER_DEFAULT_PROPS}
+              latitude={zone.labelAt.latitude}
+              longitude={zone.labelAt.longitude}
+              offsetLeft={0}
+              offsetTop={0}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPickZone?.(zone.zoneId);
+                }}
+                aria-pressed={zone.zoneId === activeZoneId}
+                title={`Khu ${zone.zoneName}: bấm để chọn khu này`}
+                className={`-translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-sm py-0.5 text-body-xs font-semibold shadow-card ring-1 ${
+                  zone.zoneId === activeZoneId
+                    ? 'bg-primary text-on-primary ring-primary'
+                    : 'bg-card/90 text-primary ring-primary/40 hover:bg-card'
+                }`}
+              >
+                {zone.zoneName}
+              </button>
+            </Marker>
+          ))}
 
         {!raised &&
           features.map((f) => (

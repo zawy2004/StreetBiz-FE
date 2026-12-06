@@ -70,6 +70,7 @@ describe('phone tab bar', () => {
       '/ward/finance',
       '/ward/finance/receipts',
       '/ward/finance/payout-account',
+      '/ward/penalties',
       '/ward/tax',
       '/ward/reports',
       '/ward/reports/debtors',
@@ -85,11 +86,13 @@ describe('phone tab bar', () => {
   it("puts the vendor's daily tabs first on the phone, whatever the sidebar order", () => {
     const bar = mountBar(VENDOR_TABS, '/vendor/home');
 
+    // Thuế has its own tab: the revenue book is filled in every day and the notices are the
+    // household's own duty. Rented slots (and the map) sit behind "Thêm".
     expect(bar.getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Trang chủ',
-      'Ô thuê',
-      'Tài chính',
       'Đơn hàng',
+      'Thuế',
+      'Tài chính',
     ]);
   });
 
@@ -97,7 +100,21 @@ describe('phone tab bar', () => {
     const bar = mountBar(VENDOR_TABS, '/vendor/finance/invoices/3');
 
     expect(bar.getByRole('link', { name: 'Tài chính' })).toHaveAttribute('aria-current', 'page');
-    expect(bar.getByRole('link', { name: 'Ô thuê' })).not.toHaveAttribute('aria-current');
+    expect(bar.getByRole('link', { name: 'Thuế' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('lights the Thuế tab on every tax page, including the filing guide', () => {
+    for (const path of ['/vendor/tax', '/vendor/tax/ledger', '/vendor/tax/guide', '/vendor/tax/settings']) {
+      const bar = mountBar(VENDOR_TABS, path);
+      expect(bar.getByRole('link', { name: 'Thuế' })).toHaveAttribute('aria-current', 'page');
+      cleanup();
+    }
+  });
+
+  it('lights "Thêm" on the pages of a tab that moved behind it (rented slots)', () => {
+    const bar = mountBar(VENDOR_TABS, '/vendor/slots/mine');
+
+    expect(bar.getByRole('button', { name: /Thêm/ }).querySelector('.bg-primary')).not.toBeNull();
   });
 
   it('lights "Thêm" when the officer is on a page that lives behind it', () => {

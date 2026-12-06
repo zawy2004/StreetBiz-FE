@@ -41,7 +41,7 @@ const SHORTCUTS: Shortcut[] = [
     to: '/ward/patrol/violations/new',
     icon: 'gavel',
     title: 'Lập biên bản vi phạm',
-    description: 'Biên bản hiện trường và quyết định xử phạt (NĐ 168/2024)',
+    description: 'Biên bản hiện trường và quyết định xử phạt',
   },
 ];
 

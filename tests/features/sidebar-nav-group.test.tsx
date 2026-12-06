@@ -87,10 +87,12 @@ describe('ward sidebar by job', () => {
 
   it.each([
     ['/ward/finance/receipts', 'Thu phí', 'Lịch sử thu'],
-    ['/ward/finance/12', 'Thu phí', 'Thu phí & điều chỉnh'],
+    ['/ward/finance/12', 'Thu phí', 'Công nợ thuê ô'],
     ['/ward/slots/editor', 'Lưới ô', 'Vẽ & sửa lưới ô'],
     ['/ward/slots/7', 'Lưới ô', 'Bảng ô & lấp đầy'],
     ['/ward/patrol/violations/new', 'Tuần tra', 'Ghi nhận vi phạm'],
+    ['/ward/patrol/violations', 'Tuần tra', 'Nhật ký vi phạm'],
+    ['/ward/patrol/violations/31', 'Tuần tra', 'Nhật ký vi phạm'],
     ['/ward/settings/penalties', 'Quy định & mức thu', 'Mức phạt vi phạm'],
     ['/ward/reports/debtors', 'Báo cáo', 'Hộ nợ phí quá hạn'],
     ['/ward/inbox/vendor-reports/4', 'Hộp duyệt', 'Phản ánh về hộ kinh doanh'],

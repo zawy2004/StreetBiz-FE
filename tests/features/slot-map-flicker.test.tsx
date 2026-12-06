@@ -11,7 +11,10 @@ vi.mock('@/core/api/side-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/core/api/side-api')>();
   return { ...actual, sideApi: { ...actual.sideApi, searchSlots } };
 });
-vi.mock('@/features/sidewalk-slots/useHolds', () => ({ useHolds: () => ({ holds: [] }) }));
+vi.mock('@/features/sidewalk-slots/useHolds', () => ({
+  useHolds: () => ({ holds: [] }),
+  useApprovedRegistration: () => null,
+}));
 
 // Stands in for the Goong map: like the real one, it reports its own viewport once mounted,
 // and that viewport is never exactly the screen's default box.

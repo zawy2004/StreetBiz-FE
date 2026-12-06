@@ -15,6 +15,7 @@ import {
 import { CASE_KIND_NOTES, caseTone } from '../components/review/helpers';
 import { formatWaitVi } from '../components/review/format';
 import { caseLabels, statusLabel, wardApi, wardReviewRoot, type CaseKind } from '../ward-api';
+import { HelpLine } from '@/components/forms';
 
 export function WardCasesScreen() {
   return (
@@ -137,15 +138,11 @@ function CasesContent() {
         </ul>
       ) : null}
       {items.length > 0 && items.length <= 2 && !records.data?.hasMore && page === 1 ? (
-        <p className="flex items-start gap-xs rounded-[16px] bg-[#FFF3E8] px-md py-sm text-body-md text-[#8A3200] dark:bg-[#2A2420] dark:text-[#FFB98A]">
-          <Icon
-            name="information-outline"
-            size={18}
-            color="currentColor"
-            className="mt-0.5 shrink-0"
-          />
-          {CASE_KIND_NOTES[kind]}.
-        </p>
+        <HelpLine
+          label="Về loại hồ sơ này"
+          text={`${CASE_KIND_NOTES[kind]}.`}
+          className="text-body-md text-muted"
+        />
       ) : null}
       {page > 1 || records.data?.hasMore ? (
         <Pagination

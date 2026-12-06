@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from './client';
+import { apiGet, apiGetBlob, apiPost, apiPut } from './client';
 
 /**
  * ATTP (food-safety) certificates for some dishes of a stall. The vendor submits, the ward
@@ -13,7 +13,19 @@ export type FoodSafetyStatus =
   | 'REJECTED'
   | 'WITHDRAWN';
 
-export type FoodSafetyEvidenceType = 'CERTIFICATE' | 'HEALTH_CHECK' | 'TRAINING' | 'PREMISES_PHOTO' | 'OTHER';
+/**
+ * The dossier of Điều 36 NĐ 15/2018/NĐ-CP (sửa bởi NĐ 155/2018): the first five are required,
+ * the server refuses a file without them; the last three are optional.
+ */
+export type FoodSafetyEvidenceType =
+  | 'APPLICATION_FORM'
+  | 'BUSINESS_REGISTRATION'
+  | 'PREMISES_DESCRIPTION'
+  | 'HEALTH_CHECK'
+  | 'TRAINING'
+  | 'PREMISES_PHOTO'
+  | 'CERTIFICATE'
+  | 'OTHER';
 
 export type FoodSafetyDecision =
   | 'FORWARD'
@@ -63,12 +75,25 @@ export type FoodSafetyDecisionInput = {
   expiresOn?: string | null;
 };
 
+/** Required documents first, in the order the decree lists them. */
 export const FOOD_SAFETY_EVIDENCE_LABELS: Record<FoodSafetyEvidenceType, string> = {
-  CERTIFICATE: 'Giấy chứng nhận / cam kết ATTP',
-  HEALTH_CHECK: 'Giấy khám sức khoẻ',
-  TRAINING: 'Xác nhận tập huấn ATTP',
+  APPLICATION_FORM: 'Đơn đề nghị cấp giấy ATTP',
+  BUSINESS_REGISTRATION: 'Bản sao giấy đăng ký hộ kinh doanh',
+  PREMISES_DESCRIPTION: 'Thuyết minh cơ sở vật chất',
+  HEALTH_CHECK: 'Giấy xác nhận đủ sức khoẻ',
+  TRAINING: 'Xác nhận tập huấn kiến thức ATTP',
   PREMISES_PHOTO: 'Ảnh khu chế biến',
+  CERTIFICATE: 'Giấy chứng nhận ATTP đã có',
   OTHER: 'Giấy tờ khác',
+};
+
+/** What each required document must contain, shown under its name. */
+export const FOOD_SAFETY_EVIDENCE_HINTS: Partial<Record<FoodSafetyEvidenceType, string>> = {
+  APPLICATION_FORM: 'Theo Mẫu số 01, Phụ lục I NĐ 155/2018/NĐ-CP',
+  BUSINESS_REGISTRATION: 'Có ngành nghề kinh doanh thực phẩm',
+  PREMISES_DESCRIPTION: 'Trang thiết bị, dụng cụ; kèm sơ đồ mặt bằng, quy trình chế biến/bảo quản',
+  HEALTH_CHECK: 'Của chủ cơ sở và từng người trực tiếp chế biến, bán hàng',
+  TRAINING: 'Chủ cơ sở tự xác nhận hoặc danh sách người đã tập huấn',
 };
 
 export const foodSafetyApi = {
@@ -78,6 +103,15 @@ export const foodSafetyApi = {
   resubmit: (id: number, input: FoodSafetySubmitInput) =>
     apiPut<FoodSafetyApplication>(`/vendor/food-safety/${id}`, input),
   withdraw: (id: number) => apiPost<FoodSafetyApplication>(`/vendor/food-safety/${id}/withdraw`),
+  /**
+   * Đơn đề nghị (Mẫu số 01, Phụ lục I NĐ 155/2018/NĐ-CP) prefilled for the stall and the picked
+   * dishes (all dishes needing a certificate when none are picked), to sign and attach.
+   */
+  applicationForm: (storefrontId: number, menuItemIds: number[], format: 'pdf' | 'docx') => {
+    const query = new URLSearchParams({ storefrontId: String(storefrontId), format });
+    menuItemIds.forEach((id) => query.append('menuItemIds', String(id)));
+    return apiGetBlob(`/vendor/food-safety/application-form?${query.toString()}`);
+  },
 
   wardList: (status?: FoodSafetyStatus) =>
     apiGet<FoodSafetyApplication[]>(`/ward/food-safety${status ? `?status=${status}` : ''}`),

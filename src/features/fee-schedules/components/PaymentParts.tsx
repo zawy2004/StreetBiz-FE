@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 
 import { formatVnd, Icon, KerbTag, type IconName } from '@/components/common';
+import { HelpTip } from '@/components/forms';
 import { StatusChip } from '@/components/status';
 import type { PayeeDto, PaymentProvider } from '@/core/api';
 import { feeUrgency } from '../finance-view';
@@ -43,12 +44,15 @@ export function WalletPicker({
   disabled,
   providers,
   payee,
+  testProviders,
 }: {
   value: PaymentProvider | undefined;
   onChange: (provider: PaymentProvider) => void;
   disabled?: boolean;
   providers?: readonly PaymentProvider[];
   payee?: PayeeDto | null;
+  /** Platform wallets that run against a test environment: labelled so nobody takes them for real money. */
+  testProviders?: readonly PaymentProvider[];
 }) {
   const offered = providers ? WALLETS.filter((wallet) => providers.includes(wallet.value)) : WALLETS;
   return (
@@ -83,9 +87,18 @@ export function WalletPicker({
                   className="h-5 w-5 shrink-0 accent-[rgb(var(--c-primary))]"
                 />
                 {wallet.label}
+                {testProviders?.includes(wallet.value) ? (
+                  <span className="rounded-full bg-[#FFF4DB] px-2 py-0.5 font-body text-[11px] font-bold uppercase tracking-[0.06em] text-[#8A5A00] dark:bg-[#3A2A0A] dark:text-[#FFD27A]">
+                    Thử nghiệm
+                  </span>
+                ) : null}
               </span>
               <span className={`text-body-sm text-muted ${disabled ? 'opacity-50' : ''}`}>
-                {wallet.value === 'PAYOS' && payee ? `Trả thẳng cho ${payee.name}` : wallet.description}
+                {wallet.value === 'PAYOS' && payee
+                  ? `Trả thẳng cho ${payee.name}`
+                  : testProviders?.includes(wallet.value)
+                    ? 'Môi trường thử nghiệm, không trừ tiền thật'
+                    : wallet.description}
               </span>
               {chosen ? (
                 <span
@@ -341,13 +354,10 @@ export function SafePaySteps() {
 /** "Về biên bản này": who decides the fine, and why StreetBiz does not collect it. */
 export function PenaltyNote() {
   return (
-    <SideNote title="Về biên bản này" icon="information-outline">
-      <p className="text-body-md text-text">
-        Mức phạt do Cán bộ phường quyết định theo biểu mức phạt của phường. Tiền phạt là khoản thu
-        của Nhà nước nên nộp vào Kho bạc, StreetBiz không thu hộ. Biên bản chuyển sang Đã thanh toán
-        sau khi phường đối chiếu biên lai của bạn với Kho bạc.
-      </p>
-    </SideNote>
+    <p className="relative flex items-center gap-1 text-body-md text-muted">
+      Về biên bản này
+      <HelpTip text="Mức phạt do Cán bộ phường quyết định theo biểu mức phạt của phường. Tiền phạt là khoản thu của Nhà nước nên nộp vào Kho bạc, StreetBiz không thu hộ. Biên bản chuyển sang Đã thanh toán sau khi phường đối chiếu biên lai của bạn với Kho bạc." />
+    </p>
   );
 }
 

@@ -148,6 +148,28 @@ describe('NotificationBell', () => {
     await waitFor(() => expect(markAll).toHaveBeenCalledTimes(1));
   });
 
+  it('filters by what the notices are about, offering only the groups received', async () => {
+    vi.spyOn(notificationsApi, 'unreadCount').mockResolvedValue({ unreadCount: 2 });
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue({
+      items: [
+        dto({ notificationId: 1, type: 'WARD_REVIEW', relatedEntityType: 'RentalApplication' }),
+        dto({ notificationId: 2, type: 'VIOLATION_RECORDED', relatedEntityType: 'Violation' }),
+      ],
+      hasMore: false,
+    });
+    vi.spyOn(notificationsApi, 'markRead').mockResolvedValue(undefined);
+
+    mount('WARD_AUTHORITY');
+
+    fireEvent.click(await screen.findByLabelText('Thông báo, 2 chưa đọc'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Vi phạm & phản ánh, 1 chưa đọc' }));
+    expect(screen.queryByText('Thông báo 1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Đơn hàng/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Thông báo 2'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/ward/patrol/violations/2');
+  });
+
   it('closes on Escape and hands focus back to the bell', async () => {
     vi.spyOn(notificationsApi, 'unreadCount').mockResolvedValue({ unreadCount: 0 });
     vi.spyOn(notificationsApi, 'list').mockResolvedValue({ items: [], hasMore: false });
