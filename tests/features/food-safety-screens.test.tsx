@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { foodSafetyApi, type FoodSafetyApplication } from '@/core/api/food-safety-api';
 import { sellerStoreApi, type SellerMenuItem } from '@/core/api/seller-store-api';
 import { WardFoodSafetyReviewScreen } from '@/features/food-safety/screens/WardFoodSafetyReviewScreen';
+import { REQUIRED_EVIDENCE } from '@/features/food-safety/view';
 import { LiveMenuScreen } from '@/features/storefronts/screens/LiveMenuScreen';
 
 vi.mock('@/core/config/env', () => ({
@@ -131,8 +132,44 @@ describe('ward ATTP review', () => {
     vi.restoreAllMocks();
   });
 
+  const dossier = REQUIRED_EVIDENCE.map((evidenceType) => ({
+    evidenceType,
+    fileUrl: `/api/uploads/evidence/5/${evidenceType.toLowerCase()}.pdf`,
+    uploadedAt: '2026-09-28T01:00:00Z',
+  }));
+
+  it('cannot forward a file short of a required document and says what to do instead', async () => {
+    vi.spyOn(foodSafetyApi, 'wardGet').mockResolvedValue(application({
+      evidence: dossier.filter((e) => e.evidenceType !== 'PREMISES_DESCRIPTION'),
+    }));
+    mount('/ward/inbox/food-safety/3', '/ward/inbox/food-safety/:id', <WardFoodSafetyReviewScreen />);
+
+    const forward = await screen.findByRole('button', { name: 'Chuyển cơ quan ATTP kiểm tra' });
+    fireEvent.change(screen.getByLabelText('Ghi chú / lý do *'), { target: { value: 'Thiếu thuyết minh' } });
+    expect(forward).toBeDisabled();
+    expect(screen.getByText('Chưa chuyển được: hồ sơ còn thiếu 1 giấy tờ bắt buộc.')).toBeInTheDocument();
+    expect(screen.getByText(/Yêu cầu bổ sung trước khi chuyển cơ quan/)).toBeInTheDocument();
+    const checklist = screen.getByRole('list', { name: 'Loại giấy tờ trong hồ sơ' });
+    expect(within(checklist).getByText('Thuyết minh cơ sở vật chất').parentElement).toHaveTextContent(': còn thiếu');
+    expect(screen.getByRole('button', { name: 'Yêu cầu bổ sung' })).toBeEnabled();
+  });
+
+  it('lists an older decided file without flagging what it lacks', async () => {
+    vi.spyOn(foodSafetyApi, 'wardGet').mockResolvedValue(application({
+      status: 'APPROVED',
+      actions: [],
+      evidence: [{ evidenceType: 'CERTIFICATE', fileUrl: '/api/uploads/evidence/5/c.pdf', uploadedAt: '2026-09-28T01:00:00Z' }],
+    }));
+    mount('/ward/inbox/food-safety/3', '/ward/inbox/food-safety/:id', <WardFoodSafetyReviewScreen />);
+
+    const checklist = await screen.findByRole('list', { name: 'Loại giấy tờ trong hồ sơ' });
+    expect(within(checklist).getByText('Giấy chứng nhận ATTP đã có')).toBeInTheDocument();
+    expect(checklist).not.toHaveTextContent('còn thiếu');
+    expect(screen.queryByText(/Yêu cầu bổ sung trước khi chuyển/)).not.toBeInTheDocument();
+  });
+
   it('forwards a submitted file to the department only with a reason', async () => {
-    vi.spyOn(foodSafetyApi, 'wardGet').mockResolvedValue(application());
+    vi.spyOn(foodSafetyApi, 'wardGet').mockResolvedValue(application({ evidence: dossier }));
     const decide = vi
       .spyOn(foodSafetyApi, 'decide')
       .mockResolvedValue(application({ status: 'FORWARDED', actions: ['RECORD_APPROVED', 'RECORD_REJECTED'] }));
