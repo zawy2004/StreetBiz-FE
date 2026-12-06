@@ -366,6 +366,10 @@ const ViolationRecordScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/ViolationRecordScreen'),
   'ViolationRecordScreen',
 );
+const ViolationLogScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ViolationLogScreen'),
+  'ViolationLogScreen',
+);
 const RecordViolationScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/RecordViolationScreen'),
   'RecordViolationScreen',
@@ -452,11 +456,17 @@ const PlatformDashboardScreen = lazyScreen(
 );
 
 const TaxHomeScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxHomeScreen');
-const RevenueLedgerScreen = lazyScreen(() => import('@/features/tax/screens'), 'RevenueLedgerScreen');
+const RevenueLedgerScreen = lazyScreen(
+  () => import('@/features/tax/screens'),
+  'RevenueLedgerScreen',
+);
 const TaxFilingsScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxFilingsScreen');
 const TaxEstimateScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxEstimateScreen');
 const TaxSettingsScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxSettingsScreen');
-const TaxFilingGuideScreen = lazyScreen(() => import('@/features/tax/screens'), 'TaxFilingGuideScreen');
+const TaxFilingGuideScreen = lazyScreen(
+  () => import('@/features/tax/screens'),
+  'TaxFilingGuideScreen',
+);
 const WardTaxScreen = lazyScreen(() => import('@/features/tax/screens'), 'WardTaxScreen');
 const TaxPoliciesScreen = lazyScreen(
   () => import('@/features/platform-administration/screens'),
@@ -707,6 +717,7 @@ export function AppRouter() {
           <Route path="slots/editor" element={<SlotGridEditorScreen />} />
           <Route path="slots/:slotId" element={<SlotEditScreen />} />
           <Route path="patrol" element={<PermitScanScreen />} />
+          <Route path="patrol/violations" element={<ViolationLogScreen />} />
           <Route path="patrol/violations/new" element={<RecordViolationScreen />} />
           <Route path="patrol/violations/:violationId" element={<ViolationRecordScreen />} />
           <Route path="patrol/permits/:permitId/action" element={<PermitActionScreen />} />

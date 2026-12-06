@@ -157,6 +157,8 @@ export const WARD_TABS: RoleTabItem[] = [
     children: [
       { to: '/ward/patrol', label: 'Quét giấy phép' },
       { to: '/ward/patrol/violations/new', label: 'Ghi nhận vi phạm', match: [] },
+      // The log lights for the records it opens too (/ward/patrol/violations/:id).
+      { to: '/ward/patrol/violations', label: 'Nhật ký vi phạm', match: [] },
     ],
   },
   {
@@ -206,5 +208,10 @@ export const PLATFORM_TABS: RoleTabItem[] = [
   { to: '/platform/refunds', label: 'Hoàn tiền', icon: 'cash-multiple' },
   { section: 'Cấu hình', to: '/platform/categories', label: 'Danh mục', icon: 'shape-outline' },
   { to: '/platform/tax-policies', label: 'Chính sách thuế', icon: 'calculator' },
-  { section: 'Giám sát', to: '/platform/audit-logs', label: 'Nhật ký hệ thống', icon: 'receipt-text-outline' },
+  {
+    section: 'Giám sát',
+    to: '/platform/audit-logs',
+    label: 'Nhật ký hệ thống',
+    icon: 'receipt-text-outline',
+  },
 ];
