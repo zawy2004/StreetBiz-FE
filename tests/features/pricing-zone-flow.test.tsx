@@ -100,7 +100,7 @@ describe('pricing zones', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it('creates an event zone with a fee component and its permitting document', async () => {
+  it('creates an event zone with a fee component, asking for no permitting document', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([]);
     const create = vi.spyOn(wardConfigApi, 'createZone').mockResolvedValue(zone({ zoneId: 9 }));
     mount();
@@ -118,9 +118,7 @@ describe('pricing zones', () => {
     type('Đoạn từ', 'Bạch Đằng');
     type('Đoạn đến', 'Trần Phú');
     type('Hạn nhận đơn (không bắt buộc)', '2026-12-15');
-    type('Số hiệu văn bản', '12/QĐ-UBND');
-    type('Ngày ban hành', '2026-11-01');
-    type('Cơ quan ban hành', 'UBND phường');
+    expect(screen.queryByLabelText('Số hiệu văn bản')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thêm khoản phí' }));
     type('Tên khoản phí', ' Vệ sinh ');
@@ -142,8 +140,9 @@ describe('pricing zones', () => {
       segmentFrom: 'Bạch Đằng',
       segmentTo: 'Trần Phú',
       applicationDeadline: '2026-12-15',
-      regulationNumber: '12/QĐ-UBND',
-      regulationIssuer: 'UBND phường',
+      regulationNumber: null,
+      regulationIssuedOn: null,
+      regulationIssuer: null,
       feeComponents: [{ componentName: 'Vệ sinh', unitAmount: 5000 }],
     });
     await waitFor(() => expect(toast()).toBe('Đã tạo khu vực'));

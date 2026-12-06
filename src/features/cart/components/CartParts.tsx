@@ -9,6 +9,7 @@ import type { FoodPhoto } from '@/features/buyer-discovery/food-photos';
 import { IllustrativeTag } from '@/features/orders/components/OrderShapes';
 import { SCALLOP_BOTTOM } from '@/features/orders/components/order-display';
 import { cartLineNameId } from './cart-display';
+import { HelpLine } from '@/components/forms';
 
 /**
  * C10 parts. The cart is drawn as a tray seen from above (the dishes fanned out,
@@ -388,9 +389,11 @@ export function CartDraftList({
 }) {
   return (
     <section aria-label="Giỏ nháp theo quán" className="flex flex-col gap-sm">
-      <p className="text-body-md text-muted">
-        Mỗi quán có một giỏ riêng. Chọn giỏ để xem hoặc thanh toán.
-      </p>
+      <HelpLine
+        label="Giỏ theo từng quán"
+        text={'Mỗi quán có một giỏ riêng. Chọn giỏ để xem hoặc thanh toán.'}
+        className="text-body-md text-muted"
+      />
       <ul className="flex flex-col gap-sm">
         {carts.map((cart) => {
           const count = cart.items.reduce((sum, item) => sum + item.quantity, 0);

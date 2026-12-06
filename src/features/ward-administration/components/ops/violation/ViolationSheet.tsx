@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { Icon, type IconName } from '@/components/common';
+import { HelpTip } from '@/components/forms';
+import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
 import { PermitStamp, VERDICT_TONES } from '@/components/illustrations';
 import { prefersReducedMotion } from './violation-utils';
 
@@ -39,8 +41,9 @@ export function ViolationSheet({ recordNumber, headDetails, decided, busy, child
             <p className="font-sign text-[26px] font-extrabold leading-[1.08] tracking-[-0.01em] text-text [font-stretch:88%] md:text-[28px]">
               Biên bản vi phạm hành chính
             </p>
-            <p className="mt-1 text-body-md text-muted">
-              Mẫu 01, Nghị định 118/2021/NĐ-CP · Trật tự hè phố
+            <p className="mt-1 flex flex-wrap items-center gap-x-sm text-body-md text-muted">
+              Trật tự hè phố
+              <LegalBasisLink anchor="xu-phat" />
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-sm">
@@ -146,7 +149,7 @@ export function SheetSection({
           >
             {icon ? <Icon name={icon} size={16} color="currentColor" weight="fill" /> : index}
           </span>
-          <div className="min-w-0">
+          <div className="relative flex min-w-0 items-start gap-1">
             <h2
               id={id}
               className="font-heading text-[19px] font-bold leading-[1.25] tracking-[-0.01em] text-text md:text-[20px]"
@@ -154,7 +157,7 @@ export function SheetSection({
               {index !== undefined ? <span className="sr-only">Mục {index}. </span> : null}
               {title}
             </h2>
-            {description ? <p className="mt-0.5 text-body-md text-muted">{description}</p> : null}
+            {description ? <HelpTip text={description} /> : null}
           </div>
         </div>
         {action}

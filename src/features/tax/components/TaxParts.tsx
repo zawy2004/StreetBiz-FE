@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from 'react';
 
-import { Icon, formatVnd } from '@/components/common';
+import { formatVnd } from '@/components/common';
 import { EmptyState } from '@/components/feedback';
-import { Field, TextField, inputShellClass, SegmentedControl } from '@/components/forms';
+import { Field, HelpTip, TextField, inputShellClass, SegmentedControl } from '@/components/forms';
 import { BottomSheet } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import type { TaxMonthRevenueDto, ThresholdLevel } from '@/core/api';
@@ -28,12 +28,18 @@ export function TaxNeedsServer() {
   );
 }
 
-/** The standing reminder that StreetBiz computes references, never filings. */
-export function Disclaimer({ text }: { text: string }) {
+/**
+ * The standing reminder that StreetBiz computes references, never filings: a short line, with the
+ * full text in an "i". `link` sits beside it (the "Căn cứ pháp lý" link of the screen).
+ */
+export function Disclaimer({ text, link }: { text: string; link?: ReactNode }) {
   return (
-    <p className="flex gap-xs rounded-[14px] bg-sunken px-md py-sm text-body-sm text-muted">
-      <Icon name="information-outline" size={18} color={colors.muted} className="mt-0.5 shrink-0" />
-      <span>{text}</span>
+    <p className="relative flex flex-wrap items-center gap-x-sm gap-y-0 text-body-sm text-muted">
+      <span className="inline-flex items-center gap-1">
+        Số liệu chỉ để tham khảo
+        <HelpTip text={text} />
+      </span>
+      {link}
     </p>
   );
 }
@@ -271,6 +277,7 @@ export function Toggle({ label, description, checked, onChange }: ToggleProps) {
         id={id}
         aria-checked={checked}
         aria-labelledby={`${id}-label`}
+        aria-describedby={description ? `${id}-tip` : undefined}
         onClick={() => onChange(!checked)}
         className={[
           'relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors',
@@ -285,11 +292,11 @@ export function Toggle({ label, description, checked, onChange }: ToggleProps) {
           ].join(' ')}
         />
       </button>
-      <div className="min-w-0">
+      <div className="relative flex min-w-0 items-center gap-1">
         <p id={`${id}-label`} className="text-body-lg font-medium text-text">
           {label}
         </p>
-        {description ? <p className="text-body-sm text-muted">{description}</p> : null}
+        {description ? <HelpTip text={description} id={`${id}-tip`} /> : null}
       </div>
     </div>
   );
@@ -311,8 +318,10 @@ export function FormSheet({
 }) {
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <h2 className="text-headline-md text-text">{title}</h2>
-      {description ? <p className="text-body-md text-muted">{description}</p> : null}
+      <div className="relative flex items-center gap-1">
+        <h2 className="text-headline-md text-text">{title}</h2>
+        {description ? <HelpTip text={description} /> : null}
+      </div>
       {children}
     </BottomSheet>
   );
@@ -332,9 +341,9 @@ export function FactRow({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-md py-1.5">
-      <div className="min-w-0">
+      <div className="relative flex min-w-0 items-center gap-1">
         <p className={`text-body-md ${strong ? 'font-semibold text-text' : 'text-muted'}`}>{label}</p>
-        {hint ? <p className="text-body-xs text-muted">{hint}</p> : null}
+        {hint ? <HelpTip text={hint} /> : null}
       </div>
       <span
         className={`shrink-0 text-right font-tabular ${strong ? 'text-money text-text' : 'text-body-md text-text'}`}

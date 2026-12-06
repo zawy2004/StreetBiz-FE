@@ -2,7 +2,7 @@ import { useId, useSyncExternalStore, type Ref } from 'react';
 
 import { Icon, Spinner, type IconName } from '@/components/common';
 import { Skeleton } from '@/components/feedback';
-import { Field, inputShellClass } from '@/components/forms';
+import { Field, HelpLine, inputShellClass } from '@/components/forms';
 import { PermitStamp, VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
 import { formatDistance } from '@/features/buyer-discovery/discovery-format';
@@ -146,9 +146,11 @@ export function ScanIdle() {
             <p className="font-editorial text-[28px] font-semibold leading-tight text-text">
               Quán này có giấy phép không?
             </p>
-            <p className="text-body-md text-muted">
-              Mỗi quán có giấy phép đều treo một tấm giấy phép có mã QR của phường.
-            </p>
+            <HelpLine
+              label="Cách nhận biết giấy phép"
+              text={'Mỗi quán có giấy phép đều treo một tấm giấy phép có mã QR của phường.'}
+              className="text-body-md text-muted"
+            />
           </div>
           <ol className="flex flex-col gap-sm">
             {STEPS.map((step, i) => (

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { Button, Icon, Money, Pagination, rangeCaption } from '@/components/common';
 import { ErrorState } from '@/components/feedback';
-import { SegmentedControl } from '@/components/forms';
+import { HelpLine, SegmentedControl } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { errorMessage } from '@/core/api';
@@ -180,15 +180,11 @@ function LiveCustomerOrdersScreen() {
             />
           ) : null}
           {active && rest.length === 0 ? (
-            <p className="flex items-start gap-xs rounded-[16px] bg-sunken/70 px-md py-sm text-body-md text-muted">
-              <Icon
-                name="information-outline"
-                size={18}
-                color="currentColor"
-                className="mt-0.5 shrink-0"
-              />
-              Đơn đã thanh toán sẽ hiện ở đây cho tới khi bạn nhận món tại quầy.
-            </p>
+            <HelpLine
+              className="rounded-[16px] bg-sunken/70 px-md py-sm text-body-md text-muted"
+              label="Đơn đã thanh toán nằm ở trên"
+              text="Đơn đã thanh toán sẽ hiện ở đây cho tới khi bạn nhận món tại quầy."
+            />
           ) : null}
           {days.map((day) => (
             <section key={day.key} className="flex flex-col gap-sm">

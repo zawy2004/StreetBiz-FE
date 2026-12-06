@@ -142,6 +142,8 @@ export type WardZone = {
   eventEndDate: string | null;
   /** STANDARD only: % off the rent of a 3/6/12-month term; null = no discount. */
   quarterDiscountPercent: number | null;
+  /** How far either side of the zone's centre lines its area reaches: slots may only stand inside. */
+  areaHalfWidthMeters?: number;
   /**
    * The stretches of street the slot plan is drawn along, one plan each, in order (a zone on a
    * street that bends, or in two places, has several). Empty = none drawn yet.
@@ -189,6 +191,8 @@ export type UpsertZoneRequest = {
   eventStartDate: string | null;
   eventEndDate: string | null;
   quarterDiscountPercent: number | null;
+  /** Null keeps what is stored (the default on a new zone). */
+  areaHalfWidthMeters?: number | null;
 };
 
 export type ZoneImpactItem = {
@@ -370,6 +374,12 @@ export const wardConfigApi = {
   /** A new stretch at the end of the zone's list; the zone comes back with it. */
   addStreetSegment: (zoneId: number, axis: ZoneStreetAxis, versionToken: string) =>
     apiPost<WardZone>(`/ward/pricing-zones/${zoneId}/street-segments`, { axis, versionToken }),
+  /** The pieces of one picked line as stretches of the zone, in order: all saved or none. */
+  addStreetSegments: (zoneId: number, axes: readonly ZoneStreetAxis[], versionToken: string) =>
+    apiPost<WardZone>(`/ward/pricing-zones/${zoneId}/street-segments/batch`, {
+      axes,
+      versionToken,
+    }),
   /** Redraws a stretch and sets its positions per side (send the current ones to keep them). */
   updateStreetSegment: (
     zoneId: number,

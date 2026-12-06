@@ -6,6 +6,7 @@ import { ErrorState, LoadingState, showToast } from '@/components/feedback';
 import { AppHeader, Screen, Section } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { errorMessage, taxApi, type TaxObligationDto, type TaxOverviewDto } from '@/core/api';
+import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
 import { isLiveApi } from '@/core/config/env';
 import { saveFile } from '@/core/utils/save-file';
 import { colors } from '@/theme';
@@ -20,6 +21,7 @@ import {
   formatDay,
 } from '../tax-format';
 import { useTaxOverview } from '../useTax';
+import { HelpLine } from '@/components/forms';
 
 function Standing({ overview }: { overview: TaxOverviewDto }) {
   const { revenue, policy, level, projection } = overview;
@@ -88,9 +90,11 @@ function Forecast({ overview }: { overview: TaxOverviewDto }) {
               Dự kiến vượt ngưỡng vào {formatDay(projection.crossingDate)}.
             </p>
           ) : null}
-          <p className="mt-xs text-body-xs text-muted">
-            Tính từ {projection.daysOfData} ngày có bán hàng. Chỉ là dự đoán theo mức bán hiện tại.
-          </p>
+          <HelpLine
+            label="Dự đoán theo mức bán hiện tại"
+            text={`Tính từ ${projection.daysOfData} ngày có bán hàng. Chỉ là dự đoán theo mức bán hiện tại.`}
+            className="mt-xs text-body-xs text-muted"
+          />
         </>
       ) : (
         <p className="mt-xs text-body-md text-muted">
@@ -132,9 +136,11 @@ function NextDeadline({ overview }: { overview: TaxOverviewDto }) {
         </div>
         <StatusChip label={PERIOD_STATUS_LABEL[deadline.status]} tone={PERIOD_STATUS_TONE[deadline.status]} />
       </div>
-      <p className="mt-xs text-body-sm text-muted">
-        Bạn tự nộp trên cổng của cơ quan thuế; sau đó xác nhận ở đây để StreetBiz ngừng nhắc.
-      </p>
+      <HelpLine
+        label="Bạn tự nộp thuế"
+        text="Bạn tự nộp trên cổng của cơ quan thuế; sau đó xác nhận ở đây để StreetBiz ngừng nhắc."
+        className="mt-xs text-body-sm text-muted"
+      />
       <div className="mt-sm">
         <div className="flex flex-wrap gap-xs">
           <Button
@@ -357,11 +363,14 @@ export function TaxHomeScreen() {
               <Links />
               <Exports year={data.taxYear} />
 
-              <Disclaimer text={data.disclaimer} />
+              <Disclaimer
+                text={data.disclaimer}
+                link={<LegalBasisLink anchor="thue" title={data.policy.legalBasis} />}
+              />
               <p className="text-body-xs text-muted">
-                Căn cứ áp dụng: {data.policy.legalBasis} · phiên bản {data.policy.versionNo}
-                {data.policy.inherited ? ` (quy định năm ${data.policy.taxYear}, chưa có quy định riêng cho năm ${data.taxYear})` : ''}
-                . Ngưỡng không chịu thuế {formatCompactVnd(data.policy.revenueThreshold)}/năm.
+                Ngưỡng không chịu thuế {formatCompactVnd(data.policy.revenueThreshold)}/năm
+                {data.policy.inherited ? `, theo quy định năm ${data.policy.taxYear} (chưa có quy định riêng cho năm ${data.taxYear})` : ''}
+                .
               </p>
             </>
           )}

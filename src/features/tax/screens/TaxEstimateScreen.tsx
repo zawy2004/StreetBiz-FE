@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 
 import { Card, formatVnd } from '@/components/common';
 import { ErrorState, LoadingState } from '@/components/feedback';
-import { SegmentedControl, TextField } from '@/components/forms';
+import { HelpLine, SegmentedControl, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import { errorMessage, type TaxEstimateDto } from '@/core/api';
+import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
 import { isLiveApi } from '@/core/config/env';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Disclaimer, FactRow, MoneyInput, TaxNeedsServer, YearTabs } from '../components/TaxParts';
@@ -57,9 +58,10 @@ function ProfitMethod({ estimate }: { estimate: TaxEstimateDto }) {
   return (
     <Card>
       <h2 className="text-headline-sm text-text">Tính theo lợi nhuận</h2>
-      <p className="text-body-sm text-muted">
-        Có sổ sách đầy đủ thì thuế TNCN tính trên lợi nhuận (doanh thu trừ chi phí) thay vì trên doanh thu.
-      </p>
+      <HelpLine
+        label="Khi có sổ sách đầy đủ"
+        text="Có sổ sách đầy đủ thì thuế TNCN tính trên lợi nhuận (doanh thu trừ chi phí) thay vì trên doanh thu."
+      />
       <div className="mt-xs divide-y divide-border">
         <FactRow label={`Chi phí giả định (${formatPercent(estimate.costRatio, 0)})`} value={formatVnd(estimate.revenue - estimate.profit)} />
         <FactRow label="Lợi nhuận" value={formatVnd(estimate.profit)} />
@@ -120,8 +122,10 @@ function Result({ estimate, asked }: { estimate: TaxEstimateDto; asked: Basis })
           <ProfitMethod estimate={estimate} />
         </div>
       ) : null}
-      <p className="text-body-xs text-muted">Căn cứ: {estimate.legalBasis}</p>
-      <Disclaimer text={estimate.disclaimer} />
+      <Disclaimer
+        text={estimate.disclaimer}
+        link={<LegalBasisLink anchor="thue" title={estimate.legalBasis} />}
+      />
     </>
   );
 }

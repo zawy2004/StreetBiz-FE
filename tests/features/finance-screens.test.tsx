@@ -459,7 +459,7 @@ describe('V27 Nộp phạt vào Kho bạc', () => {
     expect(within(facts).getByText('Tiền chậm nộp (0,05%/ngày)')).toBeInTheDocument();
     expect(within(facts).getByText('1.002.000 đ')).toBeInTheDocument();
     // The household also sees what it may ask for: postponing, reducing or paying in instalments.
-    expect(screen.getByRole('region', { name: 'Quyền của bạn' })).toHaveTextContent('Điều 76, 77, 79');
+    expect(screen.getByRole('region', { name: 'Quyền của bạn' })).toHaveTextContent('Hoàn cảnh khó khăn');
   });
 
   it('while a receipt waits shows where it stands and offers no second one', async () => {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '@/components/common';
 import { PASSWORD_RULES } from '@/core/auth/password-policy';
 import { passedCount } from './account-format';
+import { HelpLine } from '@/components/forms';
 
 /** Short marks painted inside each slot; the full rule text is always listed too. */
 const SLOT_MARK: Record<string, string> = {
@@ -145,9 +146,13 @@ export function AfterChangeNote() {
       <div className="flex min-w-0 flex-col gap-xs">
         <p className="text-headline-sm text-text">Sau khi đổi</p>
         <p className="text-body-md text-text/80">Các thiết bị khác sẽ phải đăng nhập lại.</p>
-        <p className="text-body-sm text-muted">
-          Dùng mật khẩu riêng cho StreetBiz, không dùng lại mật khẩu ngân hàng hay mạng xã hội.
-        </p>
+        <HelpLine
+          label="Nên dùng mật khẩu riêng"
+          text={
+            'Dùng mật khẩu riêng cho StreetBiz, không dùng lại mật khẩu ngân hàng hay mạng xã hội.'
+          }
+          className="text-body-sm text-muted"
+        />
         <Link
           to="/account/sessions"
           className="mt-1 inline-flex min-h-11 w-fit items-center gap-1 rounded-[10px] text-label font-semibold text-primary-pressed underline-offset-4 hover:underline"

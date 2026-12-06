@@ -1,6 +1,7 @@
 import { Icon } from '@/components/common';
 import { ModeGlyph } from './ModePalette';
 import type { GridMode } from './placement';
+import { HelpLine } from '@/components/forms';
 
 /** The ward has no official boundary yet: always visible while that holds, on a mango wash. */
 export function BoundaryStrip() {
@@ -51,10 +52,13 @@ export function GuidanceCard({
           {text}
         </p>
       </div>
-      <p className="text-body-sm text-text/75">
-        Điểm đỏ: chướng ngại vật cấm kinh doanh; điểm vàng: chướng ngại vật khác; vòng xanh dương:
-        vị trí của bạn.
-      </p>
+      <HelpLine
+        label="Chú giải điểm trên bản đồ"
+        text={
+          'Điểm đỏ: chướng ngại vật cấm kinh doanh; điểm vàng: chướng ngại vật khác; vòng xanh dương: vị trí của bạn.'
+        }
+        className="text-body-sm text-text/75"
+      />
       <p className="flex items-start gap-1.5 text-body-sm text-muted">
         <Icon name="magnify" size={15} color="currentColor" className="mt-0.5 shrink-0" />
         Tìm địa chỉ chỉ để di chuyển bản đồ tới gần khu vực, không tự đặt ô.
@@ -127,10 +131,13 @@ export function IdleInspector() {
         <p className="font-sign text-[19px] font-extrabold leading-tight text-text [font-stretch:90%]">
           Chưa chọn ô nào
         </p>
-        <p className="text-body-sm text-muted">
-          Chạm hai đầu một đoạn vỉa hè để đặt ô trên đoạn đó, hoặc chạm một ô (trên bản đồ hay trong
-          danh sách bên dưới) để sửa.
-        </p>
+        <HelpLine
+          label="Cách chọn"
+          text={
+            'Chạm hai đầu một đoạn vỉa hè để đặt ô trên đoạn đó, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
+          }
+          className="text-body-sm text-muted"
+        />
       </div>
     </div>
   );

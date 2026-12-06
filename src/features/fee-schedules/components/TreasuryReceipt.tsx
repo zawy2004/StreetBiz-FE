@@ -158,7 +158,7 @@ export function PenaltyRights() {
         Quyền của bạn
       </h2>
       <ul className="flex list-disc flex-col gap-1 pl-md text-body-sm text-text">
-        <li>Hoàn cảnh khó khăn: làm đơn đề nghị hoãn thi hành, giảm hoặc miễn tiền phạt, hoặc nộp nhiều lần (Điều 76, 77, 79) gửi người đã ra quyết định.</li>
+        <li>Hoàn cảnh khó khăn: làm đơn đề nghị hoãn thi hành, giảm hoặc miễn tiền phạt, hoặc nộp nhiều lần gửi người đã ra quyết định.</li>
         <li>Không đồng ý với quyết định: khiếu nại hoặc khởi kiện theo quy định. Vẫn nộp phạt trong thời gian chờ giải quyết, trừ khi được hoãn.</li>
         <li>Quyết định bị huỷ sau khi đã nộp: Kho bạc Nhà nước hoàn lại tiền, phường ghi nhận trên StreetBiz.</li>
       </ul>

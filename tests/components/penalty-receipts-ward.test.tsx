@@ -199,7 +199,7 @@ describe('Ward fines page: every unpaid fine of the ward in one list', () => {
 
     const late = screen.getByText('Xe bánh mì Hai · Lấn ô').closest('li') as HTMLElement;
     expect(within(late).getByText('QUÁ HẠN 10 NGÀY')).toBeInTheDocument();
-    expect(within(late).getByText('20/09/2026')).toBeInTheDocument();
+    expect(within(late).getByText('Hạn 20/09/2026')).toBeInTheDocument();
     expect(within(late).getByText(/Tiền chậm nộp đến hôm nay: 2.500 đ/)).toBeInTheDocument();
     expect(within(late).getByRole('link', { name: /Mở hợp đồng ô NVL-01/ })).toHaveAttribute(
       'href',

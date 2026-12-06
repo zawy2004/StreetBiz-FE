@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
-import { FilterChips, PhotoPicker, TextField } from '@/components/forms';
+import { FilterChips, HelpLine, PhotoPicker, TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { EmptyState, LoadingState, Skeleton, showToast } from '@/components/feedback';
 import { errorMessage, vendorRegistrationApi } from '@/core/api';
@@ -370,9 +370,7 @@ export function SlotProposalScreen() {
               </div>
               <ProposedBayPreview width={width} length={length} />
             </div>
-            <p className="text-body-sm text-muted">
-              Không bắt buộc. Phường sẽ xác nhận kích thước khi khảo sát.
-            </p>
+            <HelpLine label="Không bắt buộc" text="Phường sẽ xác nhận kích thước khi khảo sát." />
           </FormSection>
 
           <FormSection
@@ -406,9 +404,10 @@ export function SlotProposalScreen() {
           </FormSection>
 
           {error ? <Callout tone="danger">{error}</Callout> : null}
-          <Callout tone="neutral">
-            Phường sẽ xem xét và khảo sát vị trí bạn đề xuất trước khi thêm vào lưới ô.
-          </Callout>
+          <HelpLine
+            label="Sau khi gửi đề xuất"
+            text="Phường sẽ xem xét và khảo sát vị trí bạn đề xuất trước khi thêm vào lưới ô."
+          />
         </div>
 
         <aside className="flex flex-col gap-md xl:sticky xl:top-0">

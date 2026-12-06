@@ -1,13 +1,13 @@
 import { expect } from 'vitest';
 
 import {
+  areaWidthError,
   dayPriceError,
   deadlineError,
   discountError,
   eventLengthError,
   feeAmountError,
   hoursTooShortError,
-  issuedOnError,
   monthPriceError,
 } from '@/features/ward-administration/components/ops/schedule/zone-limits';
 
@@ -35,14 +35,21 @@ describe('zone limits (same bounds as the server)', () => {
     expect(feeAmountError({ calcBasis: 'DEPOSIT', unitAmount: 6_000_001 })).toMatch(/6.000.000/);
   });
 
+  it("keeps a zone's area 5 to 40 m either side of its centre lines", () => {
+    expect(areaWidthError(15)).toBeUndefined();
+    expect(areaWidthError(5)).toBeUndefined();
+    expect(areaWidthError(40)).toBeUndefined();
+    expect(areaWidthError(4.9)).toMatch(/từ 5 m đến 40 m/);
+    expect(areaWidthError(40.5)).toMatch(/từ 5 m đến 40 m/);
+    expect(areaWidthError(null)).toBe('Nhập bề rộng vùng khu.');
+  });
+
   it('allows a quarterly discount of at most half', () => {
     expect(discountError(50)).toBeUndefined();
     expect(discountError(51)).toMatch(/50%/);
   });
 
   it('keeps dates sensible for today', () => {
-    expect(issuedOnError('2026-12-05', '2026-12-05')).toBeUndefined();
-    expect(issuedOnError('2026-12-06', '2026-12-05')).toMatch(/tương lai/);
     expect(deadlineError('2026-12-05', '2026-12-05')).toBeUndefined();
     expect(deadlineError('2026-12-04', '2026-12-05')).toMatch(/quá khứ/);
   });

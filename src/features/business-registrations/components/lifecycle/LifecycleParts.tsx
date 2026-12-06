@@ -7,6 +7,7 @@ import { hkdCode } from '@/features/sidewalk-slots/slot-format';
 import { vendorTypeLabel } from '../../labels';
 import { DocCheckArt, PermitMiniArt } from '../registration-art';
 import { useMounted } from '../ui-motion';
+import { HelpLine, HelpTip } from '@/components/forms';
 
 /* ------------------------------------------------------------- the file */
 
@@ -236,10 +237,13 @@ export function NextStepsAfterAddress() {
           </li>
         ))}
       </ol>
-      <p className="text-body-md text-muted">
-        Phường sẽ kiểm tra ô liền kề tại địa chỉ mới. Ô hiện tại được giữ trong thời gian ân hạn nếu
-        còn phí chưa thanh toán.
-      </p>
+      <HelpLine
+        label="Khi đổi địa chỉ"
+        text={
+          'Phường sẽ kiểm tra ô liền kề tại địa chỉ mới. Ô hiện tại được giữ trong thời gian ân hạn nếu còn phí chưa thanh toán.'
+        }
+        className="text-body-md text-muted"
+      />
     </section>
   );
 }
@@ -485,12 +489,16 @@ export function RentalProcessStrip() {
       className="flex flex-col gap-sm rounded-[24px] bg-card p-md shadow-card ring-1 ring-border md:p-lg"
     >
       <div>
-        <h2 id={headingId} className="text-headline-md text-text">
-          Đơn thuê ô xét riêng
-        </h2>
-        <p className="mt-0.5 text-body-md text-muted">
-          Hồ sơ kinh doanh đã duyệt chưa phải là đã có ô. Đơn thuê ô được phường xét riêng.
-        </p>
+        <div className="relative flex items-center gap-1">
+          <h2 id={headingId} className="text-headline-md text-text">
+            Đơn thuê ô xét riêng
+          </h2>
+          <HelpTip
+            text={
+              'Hồ sơ kinh doanh đã duyệt chưa phải là đã có ô. Đơn thuê ô được phường xét riêng.'
+            }
+          />
+        </div>
       </div>
       <ol className="relative grid grid-cols-3 gap-xs pt-xs">
         <span

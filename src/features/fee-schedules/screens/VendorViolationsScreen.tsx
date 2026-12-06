@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 
-import { Icon } from '@/components/common';
 import { AppHeader, Screen } from '@/components/layout';
 import { EmptyState, ErrorState, Skeleton } from '@/components/feedback';
 import { errorMessage } from '@/core/api';
@@ -15,6 +14,7 @@ import {
   PenaltyTotals,
   ViolationSheet,
 } from '../components/ViolationParts';
+import { HelpLine } from '@/components/forms';
 
 /**
  * V31 Lịch sử vi phạm. What the household has to do comes first: the fines still unpaid, by
@@ -82,13 +82,11 @@ export function VendorViolationsScreen() {
               <ViolationSheet key={v.violationId} violation={v} />
             ))}
           </div>
-          <p className="flex items-start gap-xs rounded-[16px] bg-card px-md py-sm text-body-md text-text ring-1 ring-border/80">
-            <span className="mt-0.5 shrink-0 text-tertiary">
-              <Icon name="information-outline" size={18} color="currentColor" />
-            </span>
-            Biên bản do Cán bộ phường lập. Tiền phạt nộp vào Kho bạc Nhà nước theo quyết định xử phạt,
-            rồi gửi biên lai trên StreetBiz để phường ghi nhận.
-          </p>
+          <HelpLine
+            label="Biên bản do Cán bộ phường lập"
+            text="Tiền phạt nộp vào Kho bạc Nhà nước theo quyết định xử phạt, rồi gửi biên lai trên StreetBiz để phường ghi nhận."
+            className="text-body-md text-muted"
+          />
         </>
       )}
       {rates.isLoading ? (

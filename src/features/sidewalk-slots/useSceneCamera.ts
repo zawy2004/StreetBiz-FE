@@ -37,6 +37,49 @@ export function overviewBearing(streetBearing: number | null): number {
   return (streetBearing + 90) % 360;
 }
 
+const AREA_MS = 700;
+const AREA_MIN_ZOOM = 14;
+const AREA_MAX_ZOOM = 19;
+/** A map tile is 512 px wide at zoom 0 (Web Mercator, as goong-js draws it). */
+const TILE_PX = 512;
+
+const mercatorX = (lng: number) => (lng + 180) / 360;
+const mercatorY = (lat: number) => {
+  const phi = (lat * Math.PI) / 180;
+  return (1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2;
+};
+const latitudeOf = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
+
+/**
+ * The centre and zoom that fit every point inside a map of `widthPx` x `heightPx`, `paddingPx`
+ * clear of each edge; kept between a street-level zoom and a whole-ward one. One point (or none
+ * apart) is shown close up.
+ */
+export function areaView(
+  points: readonly GeoPoint[],
+  widthPx: number,
+  heightPx: number,
+  paddingPx = 48,
+): Pick<SceneViewport, 'latitude' | 'longitude' | 'zoom'> | null {
+  if (points.length === 0) return null;
+  const xs = points.map((p) => mercatorX(p.longitude));
+  const ys = points.map((p) => mercatorY(p.latitude));
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
+  const fit = (spanPx: number, span: number) =>
+    span > 0 ? Math.log2(Math.max(spanPx - 2 * paddingPx, 1) / (TILE_PX * span)) : AREA_MAX_ZOOM;
+  const zoom = Math.min(fit(widthPx, maxX - minX), fit(heightPx, maxY - minY));
+  return {
+    latitude: latitudeOf((minY + maxY) / 2),
+    longitude: ((minX + maxX) / 2) * 360 - 180,
+    zoom: Math.min(AREA_MAX_ZOOM, Math.max(AREA_MIN_ZOOM, zoom)),
+  };
+}
+
 export function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -82,6 +125,18 @@ export function useSceneCamera(initial: Pick<SceneViewport, 'latitude' | 'longit
     setTransitionMs(0);
     setViewport((v) => ({ ...v, ...point, zoom: Math.max(v.zoom, minZoom) }));
   }, []);
+
+  /** Bring every point into view (a zone's area), keeping tilt and rotation. */
+  const showArea = useCallback(
+    (points: readonly GeoPoint[], widthPx: number, heightPx: number) => {
+      const view = areaView(points, widthPx, heightPx);
+      if (!view) return;
+      stopFlight();
+      setTransitionMs(prefersReducedMotion() ? 0 : AREA_MS);
+      setViewport((v) => ({ ...v, ...view }));
+    },
+    [stopFlight],
+  );
 
   /**
    * Fly along the street the points stand on, facing the way of travel, then stop at the far
@@ -163,6 +218,7 @@ export function useSceneCamera(initial: Pick<SceneViewport, 'latitude' | 'longit
     fly,
     stopFlight,
     centreOn,
+    showArea,
     zoomBy,
     resetNorth,
     onUserMove,

@@ -16,6 +16,10 @@ export const ZONE_LIMITS = {
   maxQuarterDiscountPercent: 50,
   maxEventDays: 90,
   minOpenMinutes: 60,
+  /** A zone's area either side of its centre lines; a slot may only stand inside it. */
+  defaultAreaHalfWidth: 15,
+  minAreaHalfWidth: 5,
+  maxAreaHalfWidth: 40,
 } as const;
 
 const L = ZONE_LIMITS;
@@ -54,6 +58,13 @@ export function feeAmountError(fee: Pick<ZoneFeeComponentInput, 'calcBasis' | 'u
   return fee.unitAmount > L.maxFeeComponent ? 'Mỗi khoản phụ phí không quá 200.000 đ.' : undefined;
 }
 
+export function areaWidthError(meters: number | null): string | undefined {
+  if (meters == null) return 'Nhập bề rộng vùng khu.';
+  return meters < L.minAreaHalfWidth || meters > L.maxAreaHalfWidth
+    ? 'Bề rộng vùng khu phải từ 5 m đến 40 m mỗi bên tim đường.'
+    : undefined;
+}
+
 export function discountError(percent: number | null): string | undefined {
   return percent != null && percent > L.maxQuarterDiscountPercent
     ? 'Mức giảm khi thuê theo quý không quá 50%.'
@@ -68,10 +79,6 @@ export function eventLengthError(start: string, end: string): string | undefined
   return dayNumber(end) - dayNumber(start) + 1 > L.maxEventDays
     ? 'Khu vực sự kiện kéo dài tối đa 90 ngày.'
     : undefined;
-}
-
-export function issuedOnError(date: string, today: string): string | undefined {
-  return date && date > today ? 'Ngày ban hành văn bản không được ở tương lai.' : undefined;
 }
 
 /** Only for a new zone: an existing one may keep a deadline that has since passed. */

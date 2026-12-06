@@ -1,10 +1,11 @@
 import { lazy, Suspense, useMemo } from 'react';
 
-import { Button, Icon } from '@/components/common';
+import { Button } from '@/components/common';
 import { LoadingState } from '@/components/feedback';
 import { zoneStreetBearings } from '@/features/sidewalk-slots/slot-3d';
 import type { WardSlot, WardStreetFeature } from '../../../ward-config-api';
 import { MapLoading } from './GridWorkbench';
+import { HelpLine } from '@/components/forms';
 
 // The map bundle loads only when the officer asks to see the slot.
 const SlotGridMap = lazy(() =>
@@ -91,10 +92,11 @@ export function SlotLocationMap({
           />
         </Suspense>
       </div>
-      <p className="flex items-center gap-xs px-md py-xs text-body-sm text-muted">
-        <Icon name="information-outline" size={16} color="currentColor" className="shrink-0" />Ô
-        đang mở có viền nổi bật. Chạm một ô khác trên bản đồ để mở ô đó.
-      </p>
+      <HelpLine
+        label="Ô đang mở có viền nổi bật"
+        text="Chạm một ô khác trên bản đồ để mở ô đó."
+        className="px-md py-xs text-body-sm text-muted"
+      />
     </section>
   );
 }

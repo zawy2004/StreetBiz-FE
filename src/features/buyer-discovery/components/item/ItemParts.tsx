@@ -92,7 +92,7 @@ export function NoteSlip({ note, onChange }: { note: string; onChange: (value: s
         value={note}
         onChangeText={onChange}
         placeholder="VD: không ớt, ít đá..."
-        helperText={`${note.length}/300`}
+        counter={`${note.length}/300`}
       />
     </div>
   );

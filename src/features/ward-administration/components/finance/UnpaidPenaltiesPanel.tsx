@@ -104,7 +104,7 @@ export function UnpaidPenaltiesPanel() {
                 return (
                   <LedgerRow
                     key={fine.penaltyId}
-                    lead={fine.paymentDueDate ? formatDateVn(fine.paymentDueDate) : 'Chưa có hạn'}
+                    lead={fine.paymentDueDate ? `Hạn ${formatDateVn(fine.paymentDueDate)}` : 'Chưa có hạn'}
                     title={`${fine.payerName ?? 'Hộ kinh doanh'} · ${fine.violationType}`}
                     amount={fine.amount}
                     status={<StatusChip label={state.label} tone={state.tone} />}

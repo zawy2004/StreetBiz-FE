@@ -16,6 +16,7 @@ import { useDebouncedValue, useNow } from '../useNow';
 import { HOLD_WARNING_SECONDS } from '../plan-labels';
 import { HoldRing } from './HoldRing';
 import { RentalEligibilityMissing, RentalEligibilityOk } from './RentalEligibility';
+import { HelpTip } from '@/components/forms';
 
 const DEFAULT_TERM_DAYS = '90';
 const MAX_TERM_DAYS = 365;
@@ -314,9 +315,9 @@ export function SlotApplyForm({ slot }: Props) {
               />
             </span>
           </div>
-          <p className="flex items-center gap-1 text-body-sm text-muted">
-            <Icon name="information-outline" size={15} color="currentColor" />
-            Ước tính, chốt khi phường duyệt ·
+          <p className="relative flex items-center gap-1 text-body-sm text-muted">
+            Ước tính
+            <HelpTip text="Số tiền chốt khi phường duyệt." />·
             <Link
               to={`${LEGAL_ROUTES.slotRules}#bao-gia`}
               target="_blank"

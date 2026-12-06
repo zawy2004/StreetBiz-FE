@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Button, Icon } from '@/components/common';
-import { FormGrid, SegmentedControl, SelectField, TextField } from '@/components/forms';
+import { FormGrid, HelpTip, SegmentedControl, SelectField, TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { showToast } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
@@ -472,7 +472,7 @@ export function RecordViolationScreen({
 
     const dueDays = Number(paymentDays);
     if (!Number.isInteger(dueDays) || dueDays < 10 || dueDays > 180) {
-      showToast('Thời hạn nộp phạt từ 10 đến 180 ngày (Điều 73 Luật XLVPHC: tối thiểu 10 ngày).');
+      showToast('Thời hạn nộp phạt từ 10 đến 180 ngày.');
       return;
     }
 
@@ -714,7 +714,7 @@ export function RecordViolationScreen({
       : {
           state: 'unknown' as const,
           amount: null,
-          legalBasis: schedules.length === 0 ? 'Căn cứ Nghị định 168/2024/NĐ-CP' : null,
+          legalBasis: null,
           caption: 'Biểu mức phạt của phường chưa tải được.',
         };
 
@@ -1076,9 +1076,9 @@ export function RecordViolationScreen({
                       <p className="mt-0.5 font-tabular font-sign text-[22px] font-extrabold text-text [font-stretch:86%]">
                         {zoneHoursText}
                       </p>
-                      <p className="mt-0.5 text-body-sm text-muted">
-                        Chỉ để tham khảo — hệ thống không tự kiểm tra giờ, cán bộ vẫn quyết định dựa
-                        trên hiện trường.
+                      <p className="relative mt-0.5 flex items-center gap-1 text-body-sm text-muted">
+                        Chỉ để tham khảo
+                        <HelpTip text="Hệ thống không tự kiểm tra giờ, cán bộ vẫn quyết định dựa trên hiện trường." />
                       </p>
                     </div>
                   </div>
@@ -1220,12 +1220,7 @@ export function RecordViolationScreen({
                 ) : null}
               </SheetSection>
 
-              <SheetSection
-                index={6}
-                id={ids.explanation}
-                title="Quyền giải trình"
-                description="Điều 61 Luật Xử lý vi phạm hành chính"
-              >
+              <SheetSection index={6} id={ids.explanation} title="Quyền giải trình">
                 <OptionToggle checked={explanationRequired} onChange={setExplanationRequired}>
                   Hành vi này thuộc trường hợp người vi phạm có quyền giải trình trước khi ra quyết
                   định xử phạt.
@@ -1288,11 +1283,7 @@ export function RecordViolationScreen({
               </SheetSection>
 
               {createdViolation.explanationRequired ? (
-                <SheetSection
-                  icon="chat-outline"
-                  id={ids.explanation2}
-                  title="Quyền giải trình (Điều 61 Luật XLVPHC)"
-                >
+                <SheetSection icon="chat-outline" id={ids.explanation2} title="Quyền giải trình">
                   <ExplanationPanel
                     violation={createdViolation}
                     content={explanationContent}
@@ -1369,7 +1360,7 @@ export function RecordViolationScreen({
                           value={fineReason}
                           onChangeText={setFineReason}
                           multiline
-                          placeholder="Tình tiết giảm nhẹ hoặc tăng nặng theo Điều 9, 10 Luật XLVPHC..."
+                          placeholder="Tình tiết giảm nhẹ hoặc tăng nặng..."
                         />
                       ) : null}
                     </>
@@ -1380,9 +1371,9 @@ export function RecordViolationScreen({
                       Cấu hình Biểu mức phạt trước khi ra quyết định.
                     </Outcome>
                   )}
-                  <p className="text-body-sm text-muted">
-                    Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng (Luật XLVPHC Điều 23 khoản
-                    4).
+                  <p className="relative flex items-center gap-1 text-body-sm text-muted">
+                    Mức áp dụng chuẩn
+                    <HelpTip text="Mức áp dụng khi không có tình tiết giảm nhẹ hoặc tăng nặng." />
                   </p>
 
                   <SignerBlock title={sanctionAuthorityTitle} />
@@ -1393,7 +1384,7 @@ export function RecordViolationScreen({
                     onChangeText={(value) => setPaymentDays(value.replace(/[^0-9]/g, ''))}
                     keyboardType="number-pad"
                     maxLength={3}
-                    helperText="Tối thiểu 10 ngày kể từ ngày nhận quyết định (Điều 73). Nộp chậm bị tính 0,05% mỗi ngày. Tài khoản Kho bạc của phường tự ghi trên quyết định."
+                    helperText="Tối thiểu 10 ngày kể từ ngày nhận quyết định. Nộp chậm bị tính 0,05% mỗi ngày. Tài khoản Kho bạc của phường tự ghi trên quyết định."
                   />
 
                   <TextField

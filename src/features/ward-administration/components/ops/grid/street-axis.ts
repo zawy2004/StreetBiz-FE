@@ -131,6 +131,25 @@ export function suggestAxis(points: readonly MapPoint[]): ZoneStreetAxis | null 
   };
 }
 
+/**
+ * A zone's area along one of its centre lines: the rectangle from start to end, `halfWidthMeters`
+ * either side. The server places slots only inside it (outside_zone_area), so the map draws this.
+ * Corners go round: start-left, end-left, end-right, start-right.
+ */
+export function zoneAreaPolygon(axis: ZoneStreetAxis, halfWidthMeters: number): MapPoint[] {
+  const frame = axisFrame(axis);
+  return [
+    frame.toPoint(0, halfWidthMeters),
+    frame.toPoint(frame.lengthMeters, halfWidthMeters),
+    frame.toPoint(frame.lengthMeters, -halfWidthMeters),
+    frame.toPoint(0, -halfWidthMeters),
+  ];
+}
+
+/** The straight pieces of a picked line of points: each pair of neighbours. */
+export const pathPieces = (path: readonly MapPoint[]): [MapPoint, MapPoint][] =>
+  path.slice(1).map((end, i) => [path[i]!, end]);
+
 export const axisFromPins = (start: MapPoint, end: MapPoint): ZoneStreetAxis => ({
   startLatitude: start.latitude,
   startLongitude: start.longitude,

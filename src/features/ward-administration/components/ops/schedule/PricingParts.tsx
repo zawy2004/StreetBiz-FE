@@ -1,24 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { Icon, type IconName } from '@/components/common';
+import { HelpTip } from '@/components/forms';
 import type { ZoneImpactPreview } from '../../../ward-config-api';
 import { vndInline } from './schedule-format';
 import { useArrived, useCountUp } from './schedule-motion';
 
 /**
- * The page's at-a-glance line: how many zones, how many slots (and how many are
- * let), and how many zones still lack a permitting document.
+ * The page's at-a-glance line: how many zones and how many slots (and how many are let).
  */
 export function PricingSummaryLine({
   zoneCount,
   slotCount,
   activeSlots,
-  missingDocs,
 }: {
   zoneCount: number;
   slotCount: number;
   activeSlots: number;
-  missingDocs: number;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-lg gap-y-sm">
@@ -34,46 +32,17 @@ export function PricingSummaryLine({
         </span>
         ô<span className="text-body-sm">({activeSlots} đang cho thuê)</span>
       </p>
-      {missingDocs > 0 ? (
-        <p className="flex min-h-9 items-center gap-1.5 rounded-[8px] bg-[#FDEBEA] px-sm text-body-md font-semibold text-[#8F1717] dark:bg-[#3A1414] dark:text-[#FF9A90]">
-          <Icon name="alert-circle-outline" size={18} color="currentColor" />
-          {missingDocs} khu vực chưa có văn bản cho phép
-        </p>
-      ) : zoneCount > 0 ? (
-        <p className="flex min-h-9 items-center gap-1.5 rounded-[8px] bg-[#E6F6EC] px-sm text-body-md font-semibold text-[#0B5D33] dark:bg-[#10301F] dark:text-[#8BE3B0]">
-          <Icon name="check-circle-outline" size={18} color="currentColor" />
-          Mọi khu vực đã có văn bản cho phép
-        </p>
-      ) : null}
     </div>
   );
 }
 
-/** The baseline introduction, one line by default with a toggle to read it all. */
-export function IntroNote({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+/** The baseline introduction: a short line, the explanation in an "i". */
+export function IntroNote({ children }: { children: string }) {
   return (
-    <div className="flex items-start gap-sm rounded-[16px] bg-[#FFF3E8] px-md py-xs dark:bg-[#2A2420]">
-      <Icon
-        name="information-outline"
-        size={20}
-        color="currentColor"
-        className="mt-[13px] shrink-0 text-primary"
-      />
-      <p
-        className={`min-w-0 flex-1 py-[11px] text-body-md text-text ${open ? '' : 'line-clamp-2 md:line-clamp-1'}`}
-      >
-        {children}
-      </p>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="min-h-12 shrink-0 rounded-sm px-xs text-body-sm font-semibold text-primary hover:underline"
-      >
-        {open ? 'Thu gọn' : 'Xem thêm'}
-      </button>
-    </div>
+    <p className="relative flex items-center gap-1 text-body-md text-muted">
+      Cách định giá theo khu vực
+      <HelpTip text={children} />
+    </p>
   );
 }
 

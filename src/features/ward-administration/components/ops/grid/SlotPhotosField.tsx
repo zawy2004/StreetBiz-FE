@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { Icon } from '@/components/common';
+import { HelpTip } from '@/components/forms';
 import { showToast } from '@/components/feedback';
 import { apiAssetUrl } from '@/core/api/asset-url';
 import { errorMessage, wardConfigApi } from '../../../ward-config-api';
@@ -105,7 +106,12 @@ export function SlotPhotosField({ value, onChange, disabled = false }: Props) {
             aria-label="Đang tải ảnh"
             className="flex aspect-square animate-pulse items-center justify-center rounded-[12px] bg-sunken ring-1 ring-border"
           >
-            <Icon name="camera-plus-outline" size={22} color="currentColor" className="text-muted" />
+            <Icon
+              name="camera-plus-outline"
+              size={22}
+              color="currentColor"
+              className="text-muted"
+            />
           </li>
         ))}
         {!full ? (
@@ -131,8 +137,9 @@ export function SlotPhotosField({ value, onChange, disabled = false }: Props) {
         data-testid="slot-photo-input"
         onChange={(event) => void add(event.target.files)}
       />
-      <p className="text-body-sm text-muted">
-        {value.length}/{MAX_SLOT_PHOTOS} ảnh · Ảnh đầu là ảnh bìa, hộ kinh doanh bấm vào để xem hết.
+      <p className="relative flex items-center gap-1 text-body-sm text-muted">
+        {value.length}/{MAX_SLOT_PHOTOS} ảnh
+        <HelpTip text="Ảnh đầu là ảnh bìa, hộ kinh doanh bấm vào để xem hết." />
       </p>
     </div>
   );
