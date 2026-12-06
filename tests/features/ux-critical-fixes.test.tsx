@@ -70,6 +70,7 @@ describe('phone tab bar', () => {
       '/ward/finance',
       '/ward/finance/receipts',
       '/ward/finance/payout-account',
+      '/ward/penalties',
       '/ward/tax',
       '/ward/reports',
       '/ward/reports/debtors',

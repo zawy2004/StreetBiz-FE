@@ -198,15 +198,14 @@ describe('Ward receipt history', () => {
     expect(receipts).toHaveBeenCalledTimes(2);
   });
 
-  it('opens from the ward finance screen', async () => {
+  it('is reached from the sidebar, not from a second button on the rent list', async () => {
     vi.spyOn(wardFinanceApi, 'listContracts').mockResolvedValue([]);
     vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([]);
     answer([]);
     mount('/ward/finance');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Lịch sử thu' }));
-
-    expect(await screen.findByRole('heading', { name: 'Lịch sử thu' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Công nợ thuê ô' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lịch sử thu' })).not.toBeInTheDocument();
   });
 });
 

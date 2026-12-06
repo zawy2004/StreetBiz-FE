@@ -18,8 +18,6 @@ import {
   InvoiceLine,
   PeriodRuler,
   ReportSkeleton,
-  TopViolations,
-  ViolationLedger,
 } from '../components/ops/report/ReportParts';
 import { ReportSummaryCard } from '../components/ops/report/ReportSummaryCard';
 import {
@@ -44,7 +42,8 @@ const percent = (rate: number) => `${Math.round(rate * 1000) / 10}`.replace('.',
 /**
  * W19: the ward's collection book. One large figure for what the period took
  * in, beside it what is owed right now (a snapshot, not tied to the period),
- * then recent violations as receipt lines. Read-only; one request per period.
+ * then the monthly trend, the longest debtors and the figures by zone. Money
+ * only: violations live in the patrol log ("Nhật ký vi phạm"). Read-only.
  */
 export function CollectionReportScreen() {
   const navigate = useNavigate();
@@ -200,7 +199,6 @@ export function CollectionReportScreen() {
     );
   }
 
-  const violations = report.recentViolations;
   const perf = performance.data;
   const debtorRows = debtors.data ?? [];
 
@@ -338,19 +336,6 @@ export function CollectionReportScreen() {
           </Card>
         </Section>
       ) : null}
-
-      <div
-        className={`grid items-start gap-lg ${violations.length >= 2 ? 'xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''}`}
-      >
-        <Section title="Vi phạm gần đây">
-          <ViolationLedger items={violations} />
-        </Section>
-        {violations.length >= 2 ? (
-          <Section title="Hành vi hay gặp" description="Đếm trong danh sách vi phạm gần đây.">
-            <TopViolations items={violations} />
-          </Section>
-        ) : null}
-      </div>
     </Screen>
   );
 }

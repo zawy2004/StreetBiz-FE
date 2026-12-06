@@ -7,6 +7,7 @@ import { BottomSheet } from '@/components/layout';
 import { StatusChip } from '@/components/status';
 import type { TaxMonthRevenueDto, ThresholdLevel } from '@/core/api';
 import { colors } from '@/theme';
+import { compactVnd, niceTicks } from '@/features/ward-administration/components/chart-scale';
 import {
   LEVEL_LABEL,
   LEVEL_TONE,
@@ -118,39 +119,76 @@ export function ThresholdGauge({ revenue, threshold, level, projected }: GaugePr
   );
 }
 
-/** Twelve stacked bars: StreetBiz orders under, sales the household recorded on top. */
+/**
+ * Twelve stacked bars: StreetBiz orders under, sales the household recorded on top, against a
+ * money axis of round ticks ("0", "5 tr", "10 tr") with hairline gridlines, so a bar's height
+ * reads as an amount. Each month also names its figures on hover and to a screen reader.
+ */
 export function MonthBars({ months }: { months: TaxMonthRevenueDto[] }) {
-  const max = Math.max(1, ...months.map((month) => month.total));
+  const ticks = niceTicks(Math.max(0, ...months.map((month) => month.total)));
+  const top = ticks[ticks.length - 1] ?? 0;
+  const share = (value: number) => (top > 0 ? `${(value / top) * 100}%` : '0%');
   const summary = months
     .filter((month) => month.total > 0)
     .map((month) => `tháng ${month.month}: ${formatVnd(month.total)}`)
     .join('; ');
   return (
     <div className="flex flex-col gap-xs">
-      <div
-        role="img"
-        aria-label={`Doanh thu theo tháng. ${summary || 'Chưa có doanh thu.'}`}
-        className="flex h-32 items-end gap-1"
-      >
-        {months.map((month) => (
-          <div key={month.month} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+      <div className="flex gap-2xs pt-xs">
+        {/* Y axis: round ticks in muted ink, centred on their gridline. */}
+        <div aria-hidden="true" className="relative h-32 w-10 shrink-0">
+          {ticks.map((tick) => (
             <span
-              className="w-full rounded-t-[3px] bg-accent"
-              style={{ height: `${(month.recorded / max) * 100}%` }}
-            />
+              key={tick}
+              className="absolute right-0 translate-y-1/2 text-body-xs tabular-nums text-muted"
+              style={{ bottom: share(tick) }}
+            >
+              {compactVnd(tick)}
+            </span>
+          ))}
+        </div>
+        <div className="relative h-32 min-w-0 flex-1">
+          {ticks.map((tick) => (
             <span
-              className={`w-full bg-primary ${month.recorded > 0 ? '' : 'rounded-t-[3px]'}`}
-              style={{ height: `${(month.online / max) * 100}%` }}
+              key={tick}
+              aria-hidden="true"
+              className="absolute inset-x-0 h-px bg-border"
+              style={{ bottom: share(tick) }}
             />
+          ))}
+          <div
+            role="img"
+            aria-label={`Doanh thu theo tháng. ${summary || 'Chưa có doanh thu.'}`}
+            className="absolute inset-0 flex items-end gap-1"
+          >
+            {months.map((month) => (
+              <div
+                key={month.month}
+                title={`Tháng ${month.month}: ${formatVnd(month.total)} (đơn StreetBiz ${formatVnd(month.online)}, hộ tự ghi ${formatVnd(month.recorded)})`}
+                className="relative flex h-full min-w-0 flex-1 flex-col justify-end"
+              >
+                <span
+                  className="w-full rounded-t-[3px] bg-accent"
+                  style={{ height: share(month.recorded) }}
+                />
+                <span
+                  className={`w-full bg-primary ${month.recorded > 0 ? '' : 'rounded-t-[3px]'}`}
+                  style={{ height: share(month.online) }}
+                />
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
       </div>
-      <div aria-hidden="true" className="flex gap-1">
-        {months.map((month) => (
-          <span key={month.month} className="min-w-0 flex-1 text-center text-body-xs text-muted">
-            {month.month}
-          </span>
-        ))}
+      <div aria-hidden="true" className="flex gap-2xs">
+        <span className="w-10 shrink-0" />
+        <div className="flex min-w-0 flex-1 gap-1">
+          {months.map((month) => (
+            <span key={month.month} className="min-w-0 flex-1 text-center text-body-xs text-muted">
+              {month.month}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="flex flex-wrap gap-x-md gap-y-2xs text-body-sm text-muted">
         <span className="inline-flex items-center gap-xs">

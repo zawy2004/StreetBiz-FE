@@ -46,8 +46,14 @@ const contract = (over: Partial<WardFinanceContractItem>): WardFinanceContractIt
 });
 
 const LIST: WardFinanceContractItem[] = [
-  contract({ contractId: 1, slotCode: 'NVL-01', vendorName: 'Xe bánh mì Hai', outstanding: 1_800_000, overdueCount: 1 }),
-  contract({ contractId: 2, slotCode: 'NVL-08', vendorName: 'Bún chả Hải Châu', outstanding: 5_400_000 }),
+  contract({
+    contractId: 1, slotCode: 'NVL-01', vendorName: 'Xe bánh mì Hai', outstanding: 1_800_000, overdueCount: 1,
+    overdueAmount: 900_000, nextDueDate: '2026-10-20', nextDueAmount: 900_000,
+  }),
+  contract({
+    contractId: 2, slotCode: 'NVL-08', vendorName: 'Bún chả Hải Châu', outstanding: 5_400_000,
+    nextDueDate: '2027-01-15', nextDueAmount: 900_000,
+  }),
   contract({
     contractId: 3, slotCode: 'NVL-05', vendorName: 'Lê Văn Đức', outstanding: 500_000,
     unpaidPenalties: 500_000, contractStatus: 'EXPIRED',
@@ -57,13 +63,26 @@ const LIST: WardFinanceContractItem[] = [
 
 describe('finance model', () => {
   it('totals what is owed and what needs someone to act', () => {
-    expect(summariseContracts(LIST)).toEqual({
+    // On 26/09/2026 only contract 1's next instalment (20/10) is within 30 days.
+    expect(summariseContracts(LIST, '2026-09-26')).toEqual({
       contracts: 4,
       outstanding: 7_700_000,
+      overdueAmount: 900_000,
       overdueContracts: 1,
+      dueSoonAmount: 900_000,
+      dueSoonContracts: 1,
       unpaidPenalties: 500_000,
       awaitingRefund: 1,
     });
+  });
+
+  it('puts the nearest instalment first among contracts with nothing overdue', () => {
+    const list = [
+      contract({ contractId: 7, slotCode: 'A', outstanding: 9_000_000, nextDueDate: '2026-12-20', nextDueAmount: 1 }),
+      contract({ contractId: 8, slotCode: 'B', outstanding: 1_000_000, nextDueDate: '2026-10-01', nextDueAmount: 1 }),
+      contract({ contractId: 9, slotCode: 'C', outstanding: 0 }),
+    ];
+    expect(filterContracts(list, 'ALL', '').map((c) => c.contractId)).toEqual([8, 7, 9]);
   });
 
   it('waits to refund a deposit only once the contract is over and it has not been given back', () => {
@@ -128,6 +147,7 @@ describe('ward finance list', () => {
     });
     vi.spyOn(wardApi, 'me').mockResolvedValue({ userId: '1', wardId: 1, name: 'Ward', sanctionAuthorityTitle: null });
     vi.spyOn(wardFinanceApi, 'listContracts').mockResolvedValue(LIST);
+    vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([]);
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={['/ward/finance']}>
@@ -140,19 +160,25 @@ describe('ward finance list', () => {
     );
   }
 
-  it('leads with what the whole ward is owed and the three things to act on', async () => {
+  it('leads with the overdue money, then what is coming, with fines kept apart from rent', async () => {
     mount();
 
-    const hero = await screen.findByRole('region', { name: 'Còn phải thu toàn phường' });
-    expect(within(hero).getByText('7.700.000 đ', { selector: '.sr-only' })).toBeInTheDocument();
-    expect(within(hero).getByText('4 hợp đồng thuê ô', { exact: false })).toBeInTheDocument();
-    expect(within(hero).getByText('Hợp đồng có kỳ quá hạn')).toBeInTheDocument();
+    const hero = await screen.findByRole('region', { name: 'Công nợ phí thuê ô' });
+    expect(within(hero).getByText('Phí quá hạn, cần đôn đốc')).toBeInTheDocument();
+    expect(within(hero).getByText('900.000 đ', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(hero).getByText('7.700.000 đ')).toBeInTheDocument();
+    expect(within(hero).getByText('4 hợp đồng thuê ô')).toBeInTheDocument();
     expect(within(hero).getByText('Chờ hoàn cọc')).toBeInTheDocument();
+    expect(within(hero).getByText(/không cộng vào phí thuê ô/)).toBeInTheDocument();
+
+    await userEvent.click(within(hero).getByRole('button', { name: /Xem các hợp đồng quá hạn/ }));
+    expect(screen.getByRole('tab', { name: 'Quá hạn (1)' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('button', { name: /NVL-/ })).toHaveLength(1);
   });
 
   it('narrows the list by filter and by search, with the counts on the tabs', async () => {
     mount();
-    await screen.findByRole('region', { name: 'Còn phải thu toàn phường' });
+    await screen.findByRole('region', { name: 'Công nợ phí thuê ô' });
 
     expect(screen.getByRole('tab', { name: 'Quá hạn (1)' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /NVL-/ })).toHaveLength(4);

@@ -167,11 +167,13 @@ export const WARD_TABS: RoleTabItem[] = [
     label: 'Thu phí',
     icon: 'cash-multiple',
     children: [
-      { to: '/ward/finance', label: 'Thu phí & điều chỉnh' },
+      { to: '/ward/finance', label: 'Công nợ thuê ô' },
       { to: '/ward/finance/receipts', label: 'Lịch sử thu', match: [] },
-      { to: '/ward/finance/payout-account', label: 'Tài khoản nhận tiền', match: [] },
+      { to: '/ward/finance/payout-account', label: 'Tài khoản nhận phí', match: [] },
     ],
   },
+  // Fines are paid into the State Treasury, not to the ward: their own entry, apart from rent.
+  { to: '/ward/penalties', label: 'Tiền phạt & Kho bạc', icon: 'gavel' },
   { to: '/ward/tax', label: 'Thuế', icon: 'calculator' },
   {
     to: '/ward/reports',

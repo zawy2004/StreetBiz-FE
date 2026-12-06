@@ -25,8 +25,7 @@ import {
   summariseContracts,
   type ContractFilter,
 } from '../components/finance/finance-model';
-import { PenaltyReceiptsPanel } from '../components/finance/PenaltyReceiptsPanel';
-import { TreasuryPanel } from '../components/finance/TreasuryPanel';
+import { hcmDay } from '@/features/fee-schedules/finance-view';
 import { DecisionDeskCard } from '../components/review/PermitDossierParts';
 import { WardGate } from '../components/WardGate';
 import {
@@ -496,7 +495,10 @@ function ContractDetail({ contractId }: { contractId: number }) {
             )}
           </Section>
 
-          <Section title="Tiền phạt của hộ kinh doanh">
+          <Section
+            title="Tiền phạt của hộ kinh doanh"
+            description="Mọi khoản phạt của hộ trong phường. Hộ nộp vào Kho bạc Nhà nước, không cộng vào phí thuê ô."
+          >
             {d.penalties.length === 0 ? (
               <LedgerEmpty icon="shield-check-outline" title="Không có khoản phạt nào" />
             ) : (
@@ -692,6 +694,11 @@ function ContractList() {
     queryKey: ['ward', userId, 'finance', 'contracts'],
     queryFn: wardFinanceApi.listContracts,
   });
+  // Shares its cache with the fines page: only the count of receipts waiting is shown here.
+  const receipts = useQuery({
+    queryKey: ['ward', userId, 'finance', 'penalty-receipts'],
+    queryFn: () => wardFinanceApi.penaltyReceipts(),
+  });
 
   if (list.isPending) return <FinanceSkeleton />;
   if (list.error) {
@@ -715,16 +722,33 @@ function ContractList() {
 
   const counts = countByFilter(list.data);
   const shown = filterContracts(list.data, filter, query);
+  const waitingReceipts = (receipts.data ?? []).filter((r) => r.receipt.status === 'SUBMITTED').length;
 
   return (
     <div className="flex flex-col gap-lg">
+      {waitingReceipts > 0 ? (
+        <button
+          type="button"
+          onClick={() => navigate('/ward/penalties')}
+          className="flex min-h-12 items-center justify-between gap-sm rounded-[16px] bg-[#FFF4DB] px-md py-sm text-left text-body-md text-[#7A4D00] ring-1 ring-[#C98A04]/30 dark:bg-[#3A2A0A] dark:text-[#FFD27A]"
+        >
+          <span className="flex items-center gap-xs">
+            <Icon name="receipt-text-outline" size={20} color="currentColor" />
+            <span>
+              <b>{waitingReceipts} biên lai nộp phạt</b> đang chờ phường kiểm tra
+            </span>
+          </span>
+          <Icon name="chevron-right" size={18} color="currentColor" />
+        </button>
+      ) : null}
+
       <div className="sb-pop">
-        <WardOwedHero summary={summariseContracts(list.data)} />
+        <WardOwedHero
+          summary={summariseContracts(list.data, hcmDay(new Date()))}
+          onShowOverdue={() => setFilter('OVERDUE')}
+          onOpenFines={() => navigate('/ward/penalties')}
+        />
       </div>
-
-      <PenaltyReceiptsPanel />
-
-      <TreasuryPanel />
 
       <div className="flex flex-col gap-sm md:flex-row md:items-center md:justify-between">
         <SegmentedControl
@@ -761,36 +785,19 @@ function ContractList() {
 }
 
 export function WardFinanceScreen() {
-  const navigate = useNavigate();
   const { contractId } = useParams();
   const id = contractId ? Number(contractId) : null;
   return (
     <WardGate>
       <Screen width="wide">
         <AppHeader
-          title="Thu phí & điều chỉnh"
-          subtitle="Sửa tay các khoản tiền: kỳ phí, tiền phạt, tiền cọc, giá riêng của ô"
-          back={Boolean(id)}
-          right={
-            id ? undefined : (
-              <>
-                <Button
-                  label="Lịch sử thu"
-                  variant="outline"
-                  fullWidth={false}
-                  icon={<Icon name="receipt-text-outline" size={18} color="currentColor" />}
-                  onPress={() => navigate('/ward/finance/receipts')}
-                />
-                <Button
-                  label="Tài khoản nhận phí"
-                  variant="outline"
-                  fullWidth={false}
-                  icon={<Icon name="bank" size={18} color="currentColor" />}
-                  onPress={() => navigate('/ward/finance/payout-account')}
-                />
-              </>
-            )
+          title={id ? 'Hợp đồng thuê ô' : 'Công nợ thuê ô'}
+          subtitle={
+            id
+              ? 'Sửa kỳ phí, ghi nhận đã thu, hoàn cọc, đặt giá riêng của ô'
+              : 'Ai còn nợ phí thuê ô và quá hạn bao nhiêu. Mở một hợp đồng để điều chỉnh.'
           }
+          back={Boolean(id)}
         />
         {id ? <ContractDetail contractId={id} /> : <ContractList />}
       </Screen>

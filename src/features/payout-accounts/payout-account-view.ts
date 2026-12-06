@@ -81,5 +81,5 @@ export function keyErrors(values: { clientId: string; apiKey: string; checksumKe
 export const GUIDE_STEPS = [
   'Đăng nhập my.payos.vn bằng tài khoản của chủ tài khoản ngân hàng nhận tiền và tạo một kênh thanh toán.',
   'Mở kênh vừa tạo và sao chép Client ID, API Key, Checksum Key.',
-  'Dán ba khoá vào các ô bên dưới. StreetBiz kiểm tra với payOS rồi tự đăng ký nhận báo tiền về.',
+  'Dán ba khoá vào mục Kết nối payOS ở trên. StreetBiz kiểm tra với payOS rồi tự đăng ký nhận báo tiền về.',
 ] as const;

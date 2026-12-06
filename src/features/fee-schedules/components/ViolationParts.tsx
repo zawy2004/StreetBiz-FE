@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
 
-import { formatVnd, Icon, KerbTag, type IconName } from '@/components/common';
+import { Button, formatVnd, Icon, KerbTag, type IconName } from '@/components/common';
 import { HelpLine, HelpTip } from '@/components/forms';
 import { StatusChip } from '@/components/status';
-import type { VendorViolationDto, VendorWardPenaltyScheduleDto } from '@/core/api';
-import { SOURCE_LABEL, weekRangeLabel, type WeekBucket } from '../finance-view';
+import type { PenaltyListDto, VendorViolationDto, VendorWardPenaltyScheduleDto } from '@/core/api';
+import { fineUrgency, hcmDay, SOURCE_LABEL, weekRangeLabel, type WeekBucket } from '../finance-view';
 import { EASE_OUT, INK, RULE } from './finance-styles';
 
 type BoardProps = {
@@ -12,6 +12,8 @@ type BoardProps = {
   latestDate: string;
   weeks: WeekBucket[];
   entered: boolean;
+  /** Smaller, when a fine to pay leads the page and the streak is only context. */
+  compact?: boolean;
 };
 
 /**
@@ -19,10 +21,11 @@ type BoardProps = {
  * in words and large figures (never counted up), with the last twelve weeks
  * as tiles. The wash brightens to green after thirty clean days.
  */
-export function CleanDaysBoard({ days, latestDate, weeks, entered }: BoardProps) {
+export function CleanDaysBoard({ days, latestDate, weeks, entered, compact = false }: BoardProps) {
   const titleId = useId();
-  const wash =
-    days >= 30
+  const wash = compact
+    ? 'bg-card ring-border/80'
+    : days >= 30
       ? 'bg-[#E6F6EC] ring-[#0B7F43]/20 dark:bg-[#10301F]'
       : days >= 7
         ? 'bg-[#FFF3E8] ring-[#FF6A1F]/20 dark:bg-[#2A2018]'
@@ -30,23 +33,27 @@ export function CleanDaysBoard({ days, latestDate, weeks, entered }: BoardProps)
   return (
     <section
       aria-labelledby={titleId}
-      className={`relative min-h-[200px] overflow-hidden rounded-[28px] ring-1 ${wash}`}
+      className={`relative overflow-hidden ring-1 ${compact ? 'rounded-[20px]' : 'min-h-[200px] rounded-[28px]'} ${wash}`}
     >
-      {days >= 30 ? (
+      {days >= 30 && !compact ? (
         <CleanSlot className="pointer-events-none absolute -right-2 -top-2 hidden h-[110px] w-[150px] sm:block xl:hidden" />
       ) : null}
-      <div className="flex flex-col gap-lg p-md md:p-lg xl:flex-row xl:items-center xl:justify-between">
+      <div
+        className={`flex flex-col p-md xl:flex-row xl:items-center xl:justify-between ${compact ? 'gap-sm' : 'gap-lg md:p-lg'}`}
+      >
         <div className="relative min-w-0">
           {days === 0 ? (
             <h2
               id={titleId}
-              className="font-sign text-[30px] font-bold leading-tight text-text md:text-[36px]"
+              className={`font-sign font-bold leading-tight text-text ${compact ? 'text-[22px]' : 'text-[30px] md:text-[36px]'}`}
             >
               Biên bản mới nhất: hôm nay
             </h2>
           ) : (
             <h2 id={titleId} className="text-text">
-              <span className="font-sign text-[56px] font-bold leading-none tabular-nums [font-stretch:88%] md:text-[64px] xl:text-[80px]">
+              <span
+                className={`font-sign font-bold leading-none tabular-nums [font-stretch:88%] ${compact ? 'text-[36px]' : 'text-[56px] md:text-[64px] xl:text-[80px]'}`}
+              >
                 {days}
               </span>{' '}
               <span className="text-[20px] font-semibold">ngày</span>{' '}
@@ -101,6 +108,98 @@ function WeekStrip({ weeks, entered }: { weeks: WeekBucket[]; entered: boolean }
         ))}
       </ul>
     </div>
+  );
+}
+
+/** "11/12/2026" for a calendar day, without letting `Date` move it across a time zone. */
+function dayLabel(value: string): string {
+  const [y, m, d] = hcmDay(value).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/**
+ * "Tiền phạt cần nộp": what the household still has to pay, by when, and the way to pay it,
+ * ahead of the clean-days streak. Fines go to the State Treasury under the sanction decision,
+ * not to the ward; each line opens the payment screen with the Treasury account and the
+ * receipt form. A receipt already sent and waiting for the ward is said so, not asked again.
+ */
+export function PenaltyDueBoard({
+  fines,
+  now,
+  onPay,
+}: {
+  fines: PenaltyListDto[];
+  now: Date;
+  onPay: (penaltyId: number) => void;
+}) {
+  const titleId = useId();
+  const total = fines.reduce((sum, fine) => sum + fine.amount, 0);
+  const late = fines.some((fine) => (fineUrgency(fine, now)?.daysLate ?? 0) > 0);
+  return (
+    <section
+      aria-labelledby={titleId}
+      className={`overflow-hidden rounded-[28px] ring-1 ${late ? 'bg-[#FDEBEA] ring-[#B42318]/25 dark:bg-[#3A1414]' : 'bg-[#FFF3D1] ring-[#FFB703]/40 dark:bg-[#3A2A08]'}`}
+    >
+      <div className="flex flex-col gap-1 p-md md:p-lg">
+        <h2 id={titleId} className="text-[17px] font-semibold text-text/80">
+          Tiền phạt cần nộp
+        </h2>
+        <p
+          className={`font-sign text-[44px] font-bold leading-none tabular-nums [font-stretch:88%] md:text-[56px] ${late ? INK.danger : 'text-text'}`}
+        >
+          {formatVnd(total)}
+        </p>
+        <p className="text-body-md text-text/80">
+          {fines.length} khoản · nộp vào Kho bạc Nhà nước theo quyết định xử phạt, không nộp cho phường.
+        </p>
+      </div>
+      <ul className="flex flex-col gap-xs px-xs pb-xs md:px-sm md:pb-sm">
+        {fines.map((fine) => {
+          const urgency = fineUrgency(fine, now);
+          const waiting = fine.receiptWaiting === true;
+          return (
+            <li
+              key={fine.penaltyId}
+              className="flex flex-col gap-sm rounded-[20px] bg-card p-md shadow-card ring-1 ring-border/80 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0">
+                <p className="font-sign text-[17px] font-semibold leading-6 text-text">
+                  {fine.violationLabel}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-sm gap-y-1 text-body-md text-muted">
+                  {fine.slotCode ? <KerbTag code={fine.slotCode} /> : null}
+                  <span>
+                    {fine.paymentDueDate ? `Hạn nộp ${dayLabel(fine.paymentDueDate)}` : 'Chưa ghi hạn nộp'}
+                  </span>
+                  {urgency ? <StatusChip label={urgency.text} tone={urgency.tone} /> : null}
+                </p>
+                {waiting ? (
+                  <p className={`mt-1 text-body-md font-semibold ${INK.pending}`}>
+                    Đã gửi biên lai, phường đang kiểm tra.
+                  </p>
+                ) : urgency && urgency.daysLate > 0 ? (
+                  <p className={`mt-1 text-body-sm ${INK.danger}`}>
+                    Nộp sau hạn phải nộp thêm 0,05% tiền phạt mỗi ngày chậm (Điều 78 Luật XLVPHC).
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex shrink-0 items-center justify-between gap-sm sm:flex-col sm:items-end">
+                <span className="whitespace-nowrap font-sign text-[20px] font-bold tabular-nums text-text">
+                  {formatVnd(fine.amount)}
+                </span>
+                <Button
+                  label={waiting ? 'Xem biên lai đã gửi' : 'Nộp phạt'}
+                  variant={waiting ? 'outline' : 'primary'}
+                  size="sm"
+                  fullWidth={false}
+                  onPress={() => onPay(fine.penaltyId)}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

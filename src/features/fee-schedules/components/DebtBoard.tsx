@@ -10,6 +10,13 @@ type Props = {
   summary: FinanceSummaryDto | undefined;
   isLoading: boolean;
   isError: boolean;
+  /**
+   * Rent overdue or falling due within `soonDays`, once the instalments are loaded. The board
+   * then leads with it (plus unpaid fines) instead of every instalment left on the contracts,
+   * which can run a year ahead; that total moves to a line underneath.
+   */
+  soonFee?: number;
+  soonDays?: number;
 };
 
 /**
@@ -18,11 +25,15 @@ type Props = {
  * while it is loading or failed (it only appears once the server answered) and
  * it never counts up: it is right from its first frame.
  */
-export function DebtBoard({ summary, isLoading, isError }: Props) {
+export function DebtBoard({ summary, isLoading, isError, soonFee, soonDays = 30 }: Props) {
   const titleId = useId();
   const loaded = !isLoading && !isError && !!summary;
   const entered = useEntered(loaded);
-  const clear = loaded && summary.totalDue === 0;
+  const scoped = loaded && soonFee !== undefined;
+  const feeShown = scoped ? soonFee : (summary?.feeDue ?? 0);
+  const shownTotal = feeShown + (summary?.penaltyDue ?? 0);
+  const clear = loaded && shownTotal === 0;
+  const later = loaded && scoped ? summary.feeDue - soonFee : 0;
   const nextDue = summary?.nextDueDate
     ? new Date(summary.nextDueDate).toLocaleDateString('vi-VN')
     : null;
@@ -43,7 +54,7 @@ export function DebtBoard({ summary, isLoading, isError }: Props) {
 
       <div className="relative flex flex-col gap-sm p-md md:p-lg">
         <h2 id={titleId} className="text-body-lg font-semibold text-text/80">
-          Tổng cần thanh toán
+          {scoped ? `Cần thanh toán trong ${soonDays} ngày tới` : 'Tổng cần thanh toán'}
         </h2>
 
         <div aria-live="polite" className="min-h-[56px]">
@@ -69,7 +80,7 @@ export function DebtBoard({ summary, isLoading, isError }: Props) {
               className="whitespace-nowrap font-sign text-[clamp(34px,11vw,44px)] font-bold leading-none tracking-[-0.01em] tabular-nums text-text transition-opacity duration-200 [font-stretch:88%] md:text-[56px] xl:text-[72px]"
               style={{ opacity: entered ? 1 : 0 }}
             >
-              {formatVnd(summary.totalDue)}
+              {formatVnd(shownTotal)}
             </p>
           )}
         </div>
@@ -77,24 +88,26 @@ export function DebtBoard({ summary, isLoading, isError }: Props) {
         {loaded && clear ? (
           <p className={`flex items-center gap-xs text-body-lg font-semibold ${INK.ok}`}>
             <Icon name="check-circle" size={20} color="currentColor" />
-            Không còn khoản nào cần thanh toán
+            {scoped && later > 0
+              ? `Không có khoản nào đến hạn trong ${soonDays} ngày tới`
+              : 'Không còn khoản nào cần thanh toán'}
           </p>
         ) : null}
 
-        {loaded && !clear && summary.feeDue + summary.penaltyDue > 0 ? (
+        {loaded && !clear ? (
           <div className="flex max-w-[640px] flex-col gap-xs">
             <SplitBar
-              fee={summary.feeDue}
+              fee={feeShown}
               penalty={summary.penaltyDue}
               entered={entered}
-              label={`Phí thuê ô ${formatVnd(summary.feeDue)}, tiền phạt ${formatVnd(summary.penaltyDue)}`}
+              label={`Phí thuê ô ${formatVnd(feeShown)}, tiền phạt ${formatVnd(summary.penaltyDue)}`}
             />
             <div className="flex flex-col gap-1 text-body-md text-text sm:flex-row sm:justify-between">
               <span className="flex items-center gap-xs">
                 <SplitSwatch kind="fee" />
                 Phí thuê ô
                 <span className="font-sign font-bold tabular-nums">
-                  {formatVnd(summary.feeDue)}
+                  {formatVnd(feeShown)}
                 </span>
               </span>
               <span className="flex items-center gap-xs">
@@ -127,6 +140,14 @@ export function DebtBoard({ summary, isLoading, isError }: Props) {
               </span>
             ) : null}
           </div>
+        ) : null}
+
+        {later > 0 ? (
+          <p className="text-body-md text-text/80">
+            Các kỳ phí sau đó của hợp đồng:{' '}
+            <span className="font-semibold tabular-nums">{formatVnd(later)}</span>
+            <span className="text-muted"> · chưa phải nộp bây giờ</span>
+          </p>
         ) : null}
       </div>
     </section>
