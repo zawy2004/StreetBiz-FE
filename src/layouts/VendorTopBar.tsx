@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueries } from '@tanstack/react-query';
 
 import { Avatar, Icon } from '@/components/common';
+import { Dropdown } from '@/components/forms';
 import { sideApi, type SidewalkSlot, type SlotHold } from '@/core/api/side-api';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { formatCountdown, hkdCode, secondsUntil } from '@/features/sidewalk-slots/slot-format';
@@ -30,8 +39,10 @@ export function VendorTopBar() {
   const zones = useWorkspaceStore((s) => s.zones);
   const onWorkspace = zones.length > 0;
 
+  // relative z-30: the blur makes the bar its own layer, and without a z-index the page
+  // (painted after it) covered its slot-search results. Overlays stay above: z-50 and up.
   return (
-    <header className="flex shrink-0 flex-col border-b border-border bg-card/95 backdrop-blur">
+    <header className="relative z-30 flex shrink-0 flex-col border-b border-border bg-card/95 backdrop-blur">
       <div className="flex h-16 items-center gap-sm px-md lg:px-lg">
         {onWorkspace && <RouteSelect />}
         {onWorkspace && isDesktop && <SlotSearch />}
@@ -75,22 +86,18 @@ function RouteSelect() {
   const selectZone = useWorkspaceStore((s) => s.selectZone);
 
   return (
-    <label className="flex h-11 min-w-0 flex-1 items-center gap-xs rounded-full lg:max-w-[280px] lg:flex-none bg-card px-sm text-label font-semibold text-text shadow-card ring-1 ring-border transition-colors hover:ring-text/25">
-      <Icon name="map-marker" size={18} color={colors.primary} weight="fill" />
-      <span className="sr-only">Tuyến</span>
-      <select
-        aria-label="Tuyến"
-        value={zoneId ?? ''}
-        onChange={(e) => selectZone(Number(e.target.value))}
-        className="min-w-0 flex-1 cursor-pointer self-stretch truncate bg-transparent outline-none"
-      >
-        {zones.map((z) => (
-          <option key={z.zoneId} value={z.zoneId}>
-            {z.zoneName}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Dropdown
+      ariaLabel="Tuyến"
+      value={zoneId == null ? '' : String(zoneId)}
+      options={zones.map((z) => ({ value: String(z.zoneId), label: z.zoneName }))}
+      onChange={(v) => selectZone(Number(v))}
+      placeholder="Chọn tuyến"
+      searchPlaceholder="Tìm tuyến, không cần dấu…"
+      menuMinWidth={260}
+      leading={<Icon name="map-marker" size={18} color={colors.primary} weight="fill" />}
+      triggerClassName="flex h-11 min-w-0 flex-1 items-center gap-xs rounded-full bg-card px-sm text-label font-semibold text-text shadow-card outline-none ring-1 ring-border transition-colors hover:ring-text/25 focus-visible:ring-2 focus-visible:ring-primary lg:max-w-[280px] lg:flex-none"
+      chevronClassName="text-muted"
+    />
   );
 }
 
@@ -186,6 +193,19 @@ function HoldBasket({ compact = false }: { compact?: boolean }) {
   const focusSlot = useWorkspaceStore((s) => s.focusSlot);
   const { holds, release } = useHolds();
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const placement = useTrayPlacement(anchorRef, open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      anchorRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   // Holds carry only ids; the slot code and zone come from the slot itself
   // (same cache key as the detail screen, so an open detail shares the fetch).
@@ -213,6 +233,7 @@ function HoldBasket({ compact = false }: { compact?: boolean }) {
   return (
     <div className="relative">
       <button
+        ref={anchorRef}
         type="button"
         aria-label={`Giỏ giữ chỗ (${holds.length})`}
         title="Giỏ giữ chỗ: các ô bạn đang giữ trong lúc hoàn tất đơn thuê"
@@ -238,70 +259,107 @@ function HoldBasket({ compact = false }: { compact?: boolean }) {
         )}
       </button>
 
-      {open && (
-        <>
-          <button
-            type="button"
-            aria-label="Đóng giỏ giữ chỗ"
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div className="sb-pop absolute right-0 top-14 z-50 w-[22rem] max-w-[90vw] overflow-hidden rounded-[20px] bg-card shadow-sheet ring-1 ring-border">
-            <div aria-hidden="true" className="sb-kerb sb-kerb-thin" />
-            <div className="p-sm">
-              <p className="mb-sm font-sign text-[17px] font-bold text-text [font-stretch:92%]">
-                Giỏ giữ chỗ
-              </p>
-              {holds.length === 0 ? (
-                <p className="rounded-[14px] border-2 border-dashed border-brand/40 bg-tint-primary/40 px-sm py-md text-center text-body-sm text-muted">
-                  Bạn chưa giữ chỗ ô nào.
+      {open &&
+        createPortal(
+          <>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Đóng giỏ giữ chỗ"
+              className="fixed inset-0 z-[59] cursor-default"
+              onClick={() => setOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-label="Giỏ giữ chỗ"
+              style={placement}
+              className="sb-pop fixed z-[60] max-h-[min(78vh,560px)] overflow-y-auto rounded-[20px] bg-card shadow-sheet ring-1 ring-border"
+            >
+              <div aria-hidden="true" className="sb-kerb sb-kerb-thin" />
+              <div className="p-sm">
+                <p className="mb-sm font-sign text-[17px] font-bold text-text [font-stretch:92%]">
+                  Giỏ giữ chỗ
                 </p>
-              ) : (
-                <ul className="flex flex-col gap-xs">
-                  {holds.map((hold) => {
-                    const slot = slotById.get(hold.slotId);
-                    return (
-                      <li
-                        key={hold.slotId}
-                        className="flex items-center justify-between gap-xs rounded-[14px] bg-bg p-xs pl-sm ring-1 ring-border"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate">
-                            <span className="kerb-tag">
-                              {slot?.slotCode ?? `Ô #${hold.slotId}`}
-                            </span>
-                          </p>
-                          <p className="mt-1 truncate text-body-sm font-medium text-text/80">
-                            Còn {formatCountdown(secondsUntil(hold.expiresAt, nowMs))}
-                            {slot ? ` · ${slot.zoneName}` : ''}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 gap-1">
-                          <button
-                            type="button"
-                            disabled={!slot}
-                            className="h-9 rounded-full bg-primary px-sm text-label font-semibold text-on-primary transition-colors hover:bg-primary-pressed disabled:opacity-50"
-                            onClick={() => openHold(hold)}
-                          >
-                            Nộp hồ sơ
-                          </button>
-                          <button
-                            type="button"
-                            className="h-9 rounded-full px-sm text-label font-semibold text-error ring-1 ring-error/30 transition-colors hover:bg-tint-error"
-                            onClick={() => release.mutate(hold.slotId)}
-                          >
-                            Bỏ giữ
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+                {holds.length === 0 ? (
+                  <p className="rounded-[14px] border-2 border-dashed border-brand/40 bg-tint-primary/40 px-sm py-md text-center text-body-sm text-muted">
+                    Bạn chưa giữ chỗ ô nào.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-xs">
+                    {holds.map((hold) => {
+                      const slot = slotById.get(hold.slotId);
+                      return (
+                        <li
+                          key={hold.slotId}
+                          className="flex items-center justify-between gap-xs rounded-[14px] bg-bg p-xs pl-sm ring-1 ring-border"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate">
+                              <span className="kerb-tag">
+                                {slot?.slotCode ?? `Ô #${hold.slotId}`}
+                              </span>
+                            </p>
+                            <p className="mt-1 truncate text-body-sm font-medium text-text/80">
+                              Còn {formatCountdown(secondsUntil(hold.expiresAt, nowMs))}
+                              {slot ? ` · ${slot.zoneName}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 gap-1">
+                            <button
+                              type="button"
+                              disabled={!slot}
+                              className="h-9 rounded-full bg-primary px-sm text-label font-semibold text-on-primary transition-colors hover:bg-primary-pressed disabled:opacity-50"
+                              onClick={() => openHold(hold)}
+                            >
+                              Nộp hồ sơ
+                            </button>
+                            <button
+                              type="button"
+                              className="h-9 rounded-full px-sm text-label font-semibold text-error ring-1 ring-error/30 transition-colors hover:bg-tint-error"
+                              onClick={() => release.mutate(hold.slotId)}
+                            >
+                              Bỏ giữ
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>,
+          document.body,
+        )}
     </div>
   );
+}
+
+/**
+ * Where the tray sits: under the button, right edges aligned, inside the screen. It is
+ * portalled to <body> (like the notification panel) so nothing on the page -- the slot
+ * plan, the map, the rental guide -- can paint over it whatever their own layers.
+ */
+function useTrayPlacement(
+  anchorRef: RefObject<HTMLButtonElement | null>,
+  open: boolean,
+): CSSProperties {
+  const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(352, window.innerWidth - 16);
+      const right = Math.min(
+        Math.max(8, window.innerWidth - rect.right),
+        window.innerWidth - 8 - width,
+      );
+      setStyle({ top: rect.bottom + 8, right, width });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [anchorRef, open]);
+  return style;
 }

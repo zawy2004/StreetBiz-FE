@@ -26,6 +26,7 @@ const ICON_MAP: Record<string, Glyph> = {
   'qrcode-remove': g(Pi.PiScan, Pi.PiScanFill),
   qrcode: g(Pi.PiQrCode, Pi.PiQrCodeFill, Pi.PiQrCodeDuotone),
   printer: g(Pi.PiPrinter, Pi.PiPrinterFill, Pi.PiPrinterDuotone),
+  download: g(Pi.PiDownloadSimple, Pi.PiDownloadSimpleFill, Pi.PiDownloadSimpleDuotone),
   handshake: g(Pi.PiHandshake, Pi.PiHandshakeFill, Pi.PiHandshakeDuotone),
   'content-copy': g(Pi.PiCopy, Pi.PiCopyFill, Pi.PiCopyDuotone),
   bank: g(Pi.PiBank, Pi.PiBankFill, Pi.PiBankDuotone),

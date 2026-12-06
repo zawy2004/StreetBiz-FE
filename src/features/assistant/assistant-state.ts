@@ -18,7 +18,15 @@ export function mergeMessages(
       map.set(m.id, m);
       continue;
     }
-    if (!old || old.version <= m.version) map.set(m.id, m);
+    // A mid-stream snapshot is saved before the results; keep the cards the `cards` event already showed.
+    if (!old) map.set(m.id, m);
+    else if (old.version <= m.version)
+      map.set(
+        m.id,
+        m.status === 'GENERATING' && !m.cards.length && old.cards.length
+          ? { ...m, cards: old.cards, actions: old.actions, layout: old.layout }
+          : m,
+      );
   }
   return [...map.values()].sort(
     (a, b) => a.ordinal - b.ordinal || a.createdAt.localeCompare(b.createdAt),
@@ -33,6 +41,18 @@ export function applyAssistantEvent(
     return mergeMessages(messages, [event.payload.userMessage, event.payload.assistantMessage]);
   if (event.type === 'completed' || event.type === 'cancelled' || event.type === 'failed')
     return mergeMessages(messages, [event.payload]);
+  // Results arrive before the lead sentence: show them at once. The final snapshot replaces them.
+  if (event.type === 'cards')
+    return messages.map((m) =>
+      m.id === event.messageId && m.status === 'GENERATING'
+        ? {
+            ...m,
+            cards: event.payload.cards,
+            actions: event.payload.actions,
+            layout: event.payload.layout,
+          }
+        : m,
+    );
   if (event.type === 'delta')
     return messages.map((m) =>
       m.id === event.messageId && m.status === 'GENERATING' && m.version < event.version

@@ -44,6 +44,12 @@ export function formatVnDay(iso: string | null | undefined): string | null {
   return `${p.day}/${p.month}/${p.year}`;
 }
 
+/** "30/06/2027" from a calendar day "2027-06-30"; the text as given when it has another shape. */
+export function formatCalendarDay(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : day;
+}
+
 /** The day a due instant closes on: due times are the end of a Vietnamese day, so step back a tick. */
 export function formatDueDay(iso: string | null | undefined): string | null {
   const date = serverInstant(iso);

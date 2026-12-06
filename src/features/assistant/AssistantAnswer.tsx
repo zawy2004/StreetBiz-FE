@@ -25,6 +25,9 @@ import { apiAssetUrl } from '@/core/api/asset-url';
 import { safeRoute } from './assistant-context';
 import { followUps, useSmoothText } from './assistant-ux';
 import { AssistantVendorResults } from './AssistantVendorResults';
+import { AnswerBlocks, BlocksSkeleton } from './answer-blocks/AnswerBlocks';
+import { TYPED_KINDS } from './answer-blocks/card-utils';
+import { UnderstoodChips } from './answer-blocks/UnderstoodChips';
 import { DishCandidates } from './DishCandidates';
 import { EmberOrb } from './EmberOrb';
 import type { AssistantMessage, AssistantRole, AssistantSource } from './types';
@@ -153,13 +156,19 @@ export function MessageBubble({
 
   const actions = message.actions.filter((a) => safeRoute(a.route, role));
   const dishCard = message.cards.find((card) => card.kind === 'dish_match');
-  const vendorCards =
-    role === 'CUSTOMER'
-      ? message.cards.filter((card) => card.actionId?.startsWith('public.food:'))
-      : [];
-  const otherCards = message.cards.filter(
-    (card) => !vendorCards.includes(card) && card !== dishCard,
+  // Typed results (v3) are drawn by kind for every role; the role only limits the actions above.
+  const typedCards = message.cards.filter((card) => TYPED_KINDS.has(card.kind));
+  // Answers saved before v3 still carry untyped public food results.
+  const vendorCards = message.cards.filter(
+    (card) => !TYPED_KINDS.has(card.kind) && card.actionId?.startsWith('public.food:'),
   );
+  const otherCards = message.cards.filter(
+    (card) => !typedCards.includes(card) && !vendorCards.includes(card) && card !== dishCard,
+  );
+  const foodTrail = trail.some((item) => /món|quán|ăn|uống/i.test(item));
+  const moreDishesAsk =
+    message.suggestions?.find((s) => s === 'Món khác' || s === 'Other dishes') ?? 'Món khác';
+  const canAsk = Boolean(onAsk) && latest && message.status === 'COMPLETED' && !busy;
   const failed = ['FAILED', 'INTERRUPTED', 'CANCELLED'].includes(message.status);
   const live = message.sources.find((s) => s.kind === 'LIVE_DATA' && s.observedAt);
   const kinds = [...new Set(message.sources.map((s) => s.kind))];
@@ -227,15 +236,20 @@ export function MessageBubble({
         )}
       </m.header>
       {generating && <ActivityTrail items={trail} />}
-      {generating && !text && (
-        <div className="sb-skeleton" role="status" aria-label="Đang soạn câu trả lời">
-          <span />
+      {generating && !text && !message.cards.length && <BlocksSkeleton dishes={foodTrail} />}
+      {generating && !text && message.cards.length > 0 && (
+        // Results came first: hold the lead's place so the cards do not jump when it arrives.
+        <div className="sb-skeleton is-lead" role="status" aria-label="Đang soạn câu dẫn">
           <span />
           <span />
         </div>
       )}
       {text && (
-        <m.div variants={block} className="sb-md">
+        <m.div
+          variants={block}
+          className={`sb-md${typedCards.length || vendorCards.length ? ' has-blocks' : ''}`}
+          aria-live="polite"
+        >
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             skipHtml
@@ -255,9 +269,35 @@ export function MessageBubble({
           {generating && <span className="sb-caret" aria-hidden="true" />}
         </m.div>
       )}
+      {Boolean(message.understood?.chips.length) && (
+        <m.div variants={block}>
+          <UnderstoodChips
+            chips={message.understood!.chips}
+            onAsk={latest && onAsk ? onAsk : undefined}
+            disabled={!canAsk}
+          />
+        </m.div>
+      )}
       {dishCard && (
         <m.div variants={block}>
           <DishCandidates card={dishCard} disabled={busy || !onAsk} onAsk={(q) => onAsk?.(q)} />
+        </m.div>
+      )}
+      {typedCards.length > 0 && (
+        <m.div variants={block}>
+          {live?.observedAt && (
+            <p className="sb-live">
+              <span className="sb-live-dot" aria-hidden="true" /> Dữ liệu trực tiếp ·{' '}
+              {clock(live.observedAt)}
+            </p>
+          )}
+          <AnswerBlocks
+            cards={typedCards}
+            actions={actions}
+            layout={message.layout}
+            onNavigate={onNavigate}
+            onMoreDishes={canAsk ? () => onAsk?.(moreDishesAsk) : undefined}
+          />
         </m.div>
       )}
       {vendorCards.length > 0 && (
@@ -267,7 +307,7 @@ export function MessageBubble({
       )}
       {otherCards.length > 0 && (
         <m.div variants={block} className="sb-cards-wrap">
-          {live?.observedAt && (
+          {live?.observedAt && !typedCards.length && (
             <p className="sb-live">
               <span className="sb-live-dot" aria-hidden="true" /> Dữ liệu trực tiếp ·{' '}
               {clock(live.observedAt)}

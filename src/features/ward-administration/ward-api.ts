@@ -193,9 +193,13 @@ export type WardHouseholdMember = {
 /** A server-recorded eKYC check. Scores are written where they are computed, never sent by
  * the applicant's browser, so a client cannot claim a similarity it did not get. */
 export type WardKycCheck = {
-  checkType: 'ID_CARD_OCR' | 'FACE_MATCH';
+  /** FACE_MATCH only on registrations checked before the switch to liveness. */
+  checkType: 'ID_CARD_OCR' | 'LIVENESS' | 'FACE_MATCH';
+  /** Who answered, e.g. "VNPT eKYC" or "Gemini Vision" (older rows name an earlier provider). */
   provider: string;
+  /** LIVENESS: a live person. FACE_MATCH: the faces match. */
   isMatch: boolean | null;
+  /** LIVENESS: VNPT's liveness score. FACE_MATCH: similarity. */
   similarityPercent: number | null;
   confidencePercent: number | null;
   warnings: string | null;
@@ -769,9 +773,12 @@ export const evidenceLabels: Record<string, string> = {
   IDENTITY_DOCUMENT: 'CCCD mặt trước',
   IDENTITY_DOCUMENT_BACK: 'CCCD mặt sau',
   PORTRAIT_SELFIE: 'Ảnh chân dung',
-  BUSINESS_LICENSE: 'Giấy phép kinh doanh',
+  BUSINESS_LICENSE: 'Giấy phép kinh doanh (ngành có điều kiện)',
   ADDRESS_PROOF: 'Giấy tờ địa chỉ',
   OTHER: 'Giấy tờ khác',
+  HOUSEHOLD_MEMBER_ID: 'Giấy tờ pháp lý của thành viên hộ gia đình',
+  HOUSEHOLD_MEETING_MINUTES: 'Biên bản họp thành viên hộ gia đình',
+  HOUSEHOLD_AUTHORIZATION: 'Văn bản ủy quyền làm chủ hộ kinh doanh',
 };
 
 /**

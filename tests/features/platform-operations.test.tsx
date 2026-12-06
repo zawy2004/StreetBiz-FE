@@ -128,10 +128,8 @@ describe('ward officer accounts', () => {
     await user.type(within(dialog).getByLabelText('Số điện thoại đăng nhập'), '0911222333');
     await user.type(within(dialog).getByLabelText('Họ tên'), 'Phan Thị Lan');
     expect(confirm).toBeDisabled();
-    await user.selectOptions(
-      within(dialog).getByLabelText('Phường phụ trách'),
-      String(ward.unitId),
-    );
+    await user.click(within(dialog).getByLabelText('Phường phụ trách'));
+    await user.click(screen.getByRole('option', { name: ward.unitName }));
     await user.click(confirm);
 
     await waitFor(() =>
@@ -160,10 +158,8 @@ describe('ward officer accounts', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Số điện thoại đăng nhập'), '0911222333');
     await user.type(within(dialog).getByLabelText('Họ tên'), 'Phan Thị Lan');
-    await user.selectOptions(
-      within(dialog).getByLabelText('Phường phụ trách'),
-      String(ward.unitId),
-    );
+    await user.click(within(dialog).getByLabelText('Phường phụ trách'));
+    await user.click(screen.getByRole('option', { name: ward.unitName }));
     await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(

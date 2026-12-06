@@ -20,6 +20,8 @@ export const env = {
   enablePhase2: bool(import.meta.env.VITE_ENABLE_PHASE_2),
   enablePushNotifications: bool(import.meta.env.VITE_ENABLE_PUSH_NOTIFICATIONS),
   enablePaymentSandbox: bool(import.meta.env.VITE_ENABLE_PAYMENT_SANDBOX),
+  /** "Nói để đăng ký" (voice registration). Hidden unless explicitly turned on. */
+  enableVoiceRegistration: bool(import.meta.env.VITE_ENABLE_VOICE_REGISTRATION),
   /** Maptiles key from https://account.goong.io -- without it the vendor slot map falls back to Esri's keyless raster tiles. */
   goongMaptilesKey: import.meta.env.VITE_GOONG_MAPTILES_KEY ?? '',
   /** Free key from https://carto.com/basemaps/apikey/ -- used by the ward slot grid map (still on Leaflet); falls back to Esri without it. */

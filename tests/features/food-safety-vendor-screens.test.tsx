@@ -6,12 +6,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 import { vendorRegistrationApi } from '@/core/api';
-import { foodSafetyApi, type FoodSafetyApplication } from '@/core/api/food-safety-api';
+import {
+  FOOD_SAFETY_EVIDENCE_LABELS,
+  foodSafetyApi,
+  type FoodSafetyApplication,
+} from '@/core/api/food-safety-api';
 import { sellerStoreApi, type SellerMenuItem } from '@/core/api/seller-store-api';
 import { FoodSafetyApplyScreen } from '@/features/food-safety/screens/FoodSafetyApplyScreen';
 import { FoodSafetyListScreen } from '@/features/food-safety/screens/FoodSafetyListScreen';
+import { REQUIRED_EVIDENCE as DOSSIER } from '@/features/food-safety/view';
+import { saveFile } from '@/core/utils/save-file';
 
 // ATTP files from the vendor's side: the list grouped by who acts next, and the apply/resubmit form.
+vi.mock('@/core/utils/save-file', () => ({ saveFile: vi.fn() }));
 vi.mock('@/core/config/env', () => ({
   env: { apiBaseUrl: 'https://api.example.test/api', useMockApi: false, appEnv: 'test' },
   isDev: true,
@@ -188,7 +195,15 @@ describe('FoodSafetyApplyScreen', () => {
     expect(await screen.findByText('Cần tạo gian hàng trước')).toBeInTheDocument();
   });
 
-  it('needs a dish and a file before sending, then submits and returns to the list', async () => {
+  // Adds one PDF per required document; the type picker moves on to the next one by itself.
+  async function attachDossier(user: ReturnType<typeof userEvent.setup>, count = DOSSIER.length, from = 0) {
+    for (let i = from; i < from + count; i += 1) {
+      await user.upload(await screen.findByLabelText('Thêm giấy tờ'), new File(['%PDF'], `giay-${i}.pdf`, { type: 'application/pdf' }));
+      await screen.findAllByText(FOOD_SAFETY_EVIDENCE_LABELS[DOSSIER[i]!], { selector: 'li span' });
+    }
+  }
+
+  it('needs a dish and the five required documents before sending, then submits and returns to the list', async () => {
     stubStore([dish(1), dish(2, { foodSafetyStatus: 'APPROVED', foodSafetyExpiresOn: '2029-01-01' }), dish(3, { foodSafetyStatus: 'NOT_REQUIRED', requiresFoodSafety: false })]);
     vi.spyOn(vendorRegistrationApi, 'uploadEvidenceFile').mockResolvedValue({ fileUrl: '/api/uploads/evidence/1/a.pdf' } as never);
     const submit = vi.spyOn(foodSafetyApi, 'submit').mockResolvedValue(app(9));
@@ -203,8 +218,14 @@ describe('FoodSafetyApplyScreen', () => {
 
     await user.click(screen.getByRole('checkbox', { name: /Món 1/ }));
     expect(send).toBeDisabled();
-    await user.upload(screen.getByLabelText('Thêm giấy tờ'), new File(['%PDF'], 'cam-ket.pdf', { type: 'application/pdf' }));
+    expect(screen.getByText('Còn thiếu 5/5 giấy tờ bắt buộc')).toBeInTheDocument();
+    await attachDossier(user, 4);
+    // Four of five is still not a dossier.
+    expect(send).toBeDisabled();
+    expect(screen.getByText('Còn thiếu 1/5 giấy tờ bắt buộc')).toBeInTheDocument();
+    await attachDossier(user, 1, 4);
     await waitFor(() => expect(send).toBeEnabled());
+    expect(screen.getByText('Đủ 5 giấy tờ bắt buộc')).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText('VD: nguồn nguyên liệu, nơi chế biến…'), '  Nguyên liệu chợ Hàn  ');
     await user.click(send);
 
@@ -212,9 +233,30 @@ describe('FoodSafetyApplyScreen', () => {
       storefrontId: 1,
       menuItemIds: [1],
       note: 'Nguyên liệu chợ Hàn',
-      evidence: [{ evidenceType: 'CERTIFICATE', fileUrl: '/api/uploads/evidence/1/a.pdf' }],
+      evidence: DOSSIER.map((evidenceType) => ({ evidenceType, fileUrl: '/api/uploads/evidence/1/a.pdf' })),
     }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/vendor/store/food-safety?storefrontId=1');
+  });
+
+  it('explains how to attach and hands out the application form prefilled for the picked dishes', async () => {
+    stubStore([dish(1), dish(2)]);
+    const pdf = new Blob(['%PDF'], { type: 'application/pdf' });
+    const form = vi.spyOn(foodSafetyApi, 'applicationForm').mockResolvedValue(pdf);
+    const user = userEvent.setup();
+    mount('/vendor/store/food-safety/new', '/vendor/store/food-safety/new', <FoodSafetyApplyScreen />);
+
+    const steps = await screen.findByRole('list', { name: 'Cách đính kèm giấy tờ' });
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
+    expect(steps).toHaveTextContent('Chọn loại giấy tờ');
+
+    await user.click(await screen.findByRole('checkbox', { name: /Món 2/ }));
+    await user.click(screen.getByRole('button', { name: 'Tải mẫu đơn (PDF)' }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(pdf, 'DonDeNghiATTP_1.pdf'));
+    expect(form).toHaveBeenCalledWith(1, [2], 'pdf');
+
+    await user.click(screen.getByRole('button', { name: 'Tải mẫu đơn (Word)' }));
+    await waitFor(() => expect(form).toHaveBeenLastCalledWith(1, [2], 'docx'));
+    expect(saveFile).toHaveBeenLastCalledWith(pdf, 'DonDeNghiATTP_1.docx');
   });
 
   it('refuses a file over 5 MB without uploading it', async () => {
@@ -248,7 +290,9 @@ describe('FoodSafetyApplyScreen', () => {
       reviewReason: 'Ảnh khu chế biến bị mờ',
       vendorNote: 'Ghi chú cũ',
       dishes: [{ menuItemId: 1, name: 'Món 1', categoryName: 'Món nước', imageUrl: null }],
-      evidence: [{ evidenceType: 'PREMISES_PHOTO', fileUrl: '/api/uploads/evidence/1/old.jpg', uploadedAt: '2026-11-01T02:00:00Z' }],
+      evidence: [...DOSSIER, 'PREMISES_PHOTO' as const].map((evidenceType) => ({
+        evidenceType, fileUrl: '/api/uploads/evidence/1/old.jpg', uploadedAt: '2026-11-01T02:00:00Z',
+      })),
     }));
     const resubmit = vi.spyOn(foodSafetyApi, 'resubmit').mockResolvedValue(app(7));
     const user = userEvent.setup();
@@ -267,8 +311,35 @@ describe('FoodSafetyApplyScreen', () => {
       storefrontId: 1,
       menuItemIds: [1],
       note: 'Ghi chú cũ',
-      evidence: [{ evidenceType: 'PREMISES_PHOTO', fileUrl: '/api/uploads/evidence/1/old.jpg' }],
+      evidence: [...DOSSIER, 'PREMISES_PHOTO'].map((evidenceType) => ({ evidenceType, fileUrl: '/api/uploads/evidence/1/old.jpg' })),
     }));
+  });
+
+  it('keeps an older file the ward sent back unsendable until the missing documents are added', async () => {
+    stubStore([dish(1, { foodSafetyStatus: 'PENDING' })]);
+    vi.spyOn(foodSafetyApi, 'get').mockResolvedValue(app(8, {
+      status: 'MORE_INFORMATION_REQUIRED',
+      reviewReason: 'Bổ sung hồ sơ theo NĐ 15/2018',
+      evidence: [{ evidenceType: 'CERTIFICATE', fileUrl: '/api/uploads/evidence/1/old.pdf', uploadedAt: '2026-11-01T02:00:00Z' }],
+    }));
+    vi.spyOn(vendorRegistrationApi, 'uploadEvidenceFile').mockResolvedValue({ fileUrl: '/api/uploads/evidence/1/a.pdf' } as never);
+    const resubmit = vi.spyOn(foodSafetyApi, 'resubmit').mockResolvedValue(app(8));
+    const user = userEvent.setup();
+    mount('/vendor/store/food-safety/8/edit', '/vendor/store/food-safety/:id/edit', <FoodSafetyApplyScreen />);
+
+    const send = await screen.findByRole('button', { name: /Gửi lại hồ sơ/ });
+    expect(await screen.findByText('Còn thiếu 5/5 giấy tờ bắt buộc')).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    await attachDossier(user);
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+
+    await waitFor(() => expect(resubmit).toHaveBeenCalledWith(8, expect.objectContaining({
+      evidence: [
+        { evidenceType: 'CERTIFICATE', fileUrl: '/api/uploads/evidence/1/old.pdf' },
+        ...DOSSIER.map((evidenceType) => ({ evidenceType, fileUrl: '/api/uploads/evidence/1/a.pdf' })),
+      ],
+    })));
   });
 
   it('shows the server refusal and stays on the form', async () => {
@@ -279,7 +350,7 @@ describe('FoodSafetyApplyScreen', () => {
     mount('/vendor/store/food-safety/new', '/vendor/store/food-safety/new', <FoodSafetyApplyScreen />);
 
     await user.click(await screen.findByRole('checkbox', { name: /Món 1/ }));
-    await user.upload(screen.getByLabelText('Thêm giấy tờ'), new File(['x'], 'a.pdf', { type: 'application/pdf' }));
+    await attachDossier(user);
     const send = screen.getByRole('button', { name: /Gửi hồ sơ cho phường/ });
     await waitFor(() => expect(send).toBeEnabled());
     await user.click(send);

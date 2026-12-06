@@ -84,7 +84,9 @@ describe('step 2 — business details', () => {
     expect(screen.getByText(/Bán hàng lưu động có thể bỏ trống/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Vĩ độ (không bắt buộc)')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Tên hộ kinh doanh'), 'Xe bánh mì Cô Ba');
-    await user.selectOptions(screen.getByLabelText('Phường/xã quản lý'), '10');
+    await user.click(screen.getByLabelText('Phường/xã quản lý'));
+    await user.type(screen.getByRole('searchbox'), 'hai chau');
+    await user.click(screen.getByRole('option', { name: 'Phường Hải Châu' }));
     await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 
     expect(screen.getByTestId('where')).toHaveTextContent('/vendor/registrations/new/owner');
@@ -192,14 +194,32 @@ describe('step 4 — documents and filing', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Thông tin bước 1 và 2 chưa đầy đủ');
   });
 
-  it('names the required documents still missing — a storefront also needs its licence (MSG14)', async () => {
+  it('names the required documents still missing — a storefront needs no business licence (MSG14)', async () => {
     readyThroughStep3('FIXED_STOREFRONT');
     const user = userEvent.setup();
     mount('/vendor/registrations/new/evidence', <NewRegistrationEvidenceScreen />);
 
     await user.click(screen.getByRole('button', { name: 'Nộp hồ sơ' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Vui lòng tải cccd mặt trước và cccd mặt sau và giấy chứng nhận đăng ký hộ kinh doanh.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Vui lòng tải: CCCD mặt trước; CCCD mặt sau.');
+  });
+
+  it('asks for each member\'s ID, the meeting minutes and the authorisation when members register together', async () => {
+    readyThroughStep3();
+    const store = useNewRegistrationStore.getState();
+    store.addHouseholdMember();
+    store.updateHouseholdMember(0, { fullName: 'Phạm Văn Hùng' });
+    store.addHouseholdMember(); // a row left without a name is not filed, so it needs nothing
+    store.addEvidence({ evidenceType: 'IDENTITY_DOCUMENT', uri: 'blob:front', label: 'CCCD mặt trước' });
+    store.addEvidence({ evidenceType: 'IDENTITY_DOCUMENT_BACK', uri: 'blob:back', label: 'CCCD mặt sau' });
+    const user = userEvent.setup();
+    mount('/vendor/registrations/new/evidence', <NewRegistrationEvidenceScreen />);
+
+    await user.click(screen.getByRole('button', { name: 'Nộp hồ sơ' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Vui lòng tải: CCCD/hộ chiếu của Phạm Văn Hùng; Biên bản họp thành viên hộ gia đình; Văn bản ủy quyền làm chủ hộ kinh doanh.',
+    );
   });
 
   it('files the registration into the demo database and returns to the list', async () => {

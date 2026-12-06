@@ -1,7 +1,9 @@
 import { useId } from 'react';
 
-import { HelpTip } from '@/components/forms';
+import { Dropdown, HelpTip } from '@/components/forms';
 import { useWards } from '@/core/auth/useWards';
+
+const NONE = '— Chọn phường/xã —';
 
 type Props = {
   value: number | undefined;
@@ -14,8 +16,8 @@ type Props = {
 };
 
 /**
- * Ward picker backed by `GET /api/administrative-units/wards`. A native select
- * keeps long ward lists usable on a phone without a custom dropdown.
+ * Ward picker backed by `GET /api/administrative-units/wards`. The list is long (94 units),
+ * so it opens with a search box that ignores diacritics.
  */
 export function WardSelect({
   value,
@@ -38,28 +40,30 @@ export function WardSelect({
         </label>
         {helperText ? <HelpTip text={helperText} id={message ? undefined : messageId} /> : null}
       </div>
-      <select
+      <Dropdown
         id={id}
+        ariaLabel={label}
         value={value === undefined ? '' : String(value)}
+        options={[
+          ...(!required || value === undefined ? [{ value: '', label: NONE }] : []),
+          // No district to tell apart since 1/7/2025: every ward's parent is the city itself.
+          ...wards.map((ward) => ({ value: String(ward.unitId), label: ward.unitName })),
+        ]}
+        onChange={(v) => onChange(v === '' ? undefined : Number(v))}
+        placeholder={NONE}
+        triggerLabel={loading ? 'Đang tải danh sách…' : undefined}
         disabled={loading || wards.length === 0}
-        onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}
-        aria-invalid={message ? true : undefined}
-        aria-describedby={message || helperText ? messageId : undefined}
-        className={[
-          'h-12 w-full rounded-sm border bg-card px-sm text-body-lg text-text transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:shadow-[0_0_0_3px_rgb(var(--c-primary)/0.16)] disabled:opacity-60',
+        invalid={Boolean(message)}
+        describedBy={message || helperText ? messageId : undefined}
+        searchable
+        searchPlaceholder="Tìm phường/xã, không cần dấu…"
+        menuMinWidth={260}
+        triggerClassName={[
+          'flex h-12 w-full items-center gap-xs rounded-sm border bg-card px-sm text-body-lg text-text outline-none transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:shadow-[0_0_0_3px_rgb(var(--c-primary)/0.16)] disabled:opacity-60 aria-expanded:border-primary',
           message ? 'border-error' : 'border-border',
         ].join(' ')}
-      >
-        {!required || value === undefined ? (
-          <option value="">{loading ? 'Đang tải danh sách…' : '— Chọn phường/xã —'}</option>
-        ) : null}
-        {/* No district to tell apart since 1/7/2025: every ward's parent is the city itself. */}
-        {wards.map((ward) => (
-          <option key={ward.unitId} value={ward.unitId}>
-            {ward.unitName}
-          </option>
-        ))}
-      </select>
+        chevronClassName="text-muted"
+      />
       {message ? (
         <span id={messageId} className="text-body-sm text-error">
           {message}
