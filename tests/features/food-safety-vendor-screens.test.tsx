@@ -15,8 +15,10 @@ import { sellerStoreApi, type SellerMenuItem } from '@/core/api/seller-store-api
 import { FoodSafetyApplyScreen } from '@/features/food-safety/screens/FoodSafetyApplyScreen';
 import { FoodSafetyListScreen } from '@/features/food-safety/screens/FoodSafetyListScreen';
 import { REQUIRED_EVIDENCE as DOSSIER } from '@/features/food-safety/view';
+import { saveFile } from '@/core/utils/save-file';
 
 // ATTP files from the vendor's side: the list grouped by who acts next, and the apply/resubmit form.
+vi.mock('@/core/utils/save-file', () => ({ saveFile: vi.fn() }));
 vi.mock('@/core/config/env', () => ({
   env: { apiBaseUrl: 'https://api.example.test/api', useMockApi: false, appEnv: 'test' },
   isDev: true,
@@ -234,6 +236,27 @@ describe('FoodSafetyApplyScreen', () => {
       evidence: DOSSIER.map((evidenceType) => ({ evidenceType, fileUrl: '/api/uploads/evidence/1/a.pdf' })),
     }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/vendor/store/food-safety?storefrontId=1');
+  });
+
+  it('explains how to attach and hands out the application form prefilled for the picked dishes', async () => {
+    stubStore([dish(1), dish(2)]);
+    const pdf = new Blob(['%PDF'], { type: 'application/pdf' });
+    const form = vi.spyOn(foodSafetyApi, 'applicationForm').mockResolvedValue(pdf);
+    const user = userEvent.setup();
+    mount('/vendor/store/food-safety/new', '/vendor/store/food-safety/new', <FoodSafetyApplyScreen />);
+
+    const steps = await screen.findByRole('list', { name: 'Cách đính kèm giấy tờ' });
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
+    expect(steps).toHaveTextContent('Chọn loại giấy tờ');
+
+    await user.click(await screen.findByRole('checkbox', { name: /Món 2/ }));
+    await user.click(screen.getByRole('button', { name: 'Tải mẫu đơn (PDF)' }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(pdf, 'DonDeNghiATTP_1.pdf'));
+    expect(form).toHaveBeenCalledWith(1, [2], 'pdf');
+
+    await user.click(screen.getByRole('button', { name: 'Tải mẫu đơn (Word)' }));
+    await waitFor(() => expect(form).toHaveBeenLastCalledWith(1, [2], 'docx'));
+    expect(saveFile).toHaveBeenLastCalledWith(pdf, 'DonDeNghiATTP_1.docx');
   });
 
   it('refuses a file over 5 MB without uploading it', async () => {
