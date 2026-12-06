@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from './client';
+import { apiGet, apiGetBlob, apiPost, apiPut } from './client';
 
 /**
  * ATTP (food-safety) certificates for some dishes of a stall. The vendor submits, the ward
@@ -103,6 +103,15 @@ export const foodSafetyApi = {
   resubmit: (id: number, input: FoodSafetySubmitInput) =>
     apiPut<FoodSafetyApplication>(`/vendor/food-safety/${id}`, input),
   withdraw: (id: number) => apiPost<FoodSafetyApplication>(`/vendor/food-safety/${id}/withdraw`),
+  /**
+   * Đơn đề nghị (Mẫu số 01, Phụ lục I NĐ 155/2018/NĐ-CP) prefilled for the stall and the picked
+   * dishes (all dishes needing a certificate when none are picked), to sign and attach.
+   */
+  applicationForm: (storefrontId: number, menuItemIds: number[], format: 'pdf' | 'docx') => {
+    const query = new URLSearchParams({ storefrontId: String(storefrontId), format });
+    menuItemIds.forEach((id) => query.append('menuItemIds', String(id)));
+    return apiGetBlob(`/vendor/food-safety/application-form?${query.toString()}`);
+  },
 
   wardList: (status?: FoodSafetyStatus) =>
     apiGet<FoodSafetyApplication[]>(`/ward/food-safety${status ? `?status=${status}` : ''}`),

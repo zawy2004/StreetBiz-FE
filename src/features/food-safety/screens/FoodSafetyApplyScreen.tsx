@@ -13,10 +13,12 @@ import {
   type FoodSafetyEvidenceType,
 } from '@/core/api/food-safety-api';
 import { sellerStoreApi } from '@/core/api/seller-store-api';
+import { saveFile } from '@/core/utils/save-file';
 import { useMediaQuery } from '@/hooks/useBreakpoint';
 import {
   AddEvidenceSheet,
   ApplicationSummary,
+  AttachSteps,
   ApplySkeleton,
   DishGridSkeleton,
   DishGroupLabel,
@@ -67,6 +69,7 @@ export function FoodSafetyApplyScreen() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [evidenceType, setEvidenceType] = useState<FoodSafetyEvidenceType>('APPLICATION_FORM');
   const [fileError, setFileError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<'pdf' | 'docx' | null>(null);
 
   // Resubmitting starts from what the file already holds.
   useEffect(() => {
@@ -155,6 +158,18 @@ export function FoodSafetyApplyScreen() {
       else next.add(menuItemId);
       return next;
     });
+  // The application form, prefilled for this stall and the dishes picked so far.
+  const downloadForm = async (format: 'pdf' | 'docx') => {
+    setDownloading(format);
+    try {
+      const blob = await foodSafetyApi.applicationForm(storeId, [...selected], format);
+      saveFile(blob, `DonDeNghiATTP_${storeId}.${format}`);
+    } catch (error) {
+      showToast(errorMessage(error));
+    } finally {
+      setDownloading(null);
+    }
+  };
   const lacking = missingEvidence(attachments.map((a) => a.evidenceType));
   const valid = selected.size > 0 && lacking.length === 0 && !upload.isPending;
 
@@ -251,7 +266,12 @@ export function FoodSafetyApplyScreen() {
                 aria-hidden="true"
                 className="absolute left-1/2 top-0 h-2 w-28 -translate-x-1/2 rounded-b-full bg-brand"
               />
-              <EvidenceChecklist types={attachments.map((a) => a.evidenceType)} />
+              <EvidenceChecklist
+                types={attachments.map((a) => a.evidenceType)}
+                onDownloadForm={(format) => void downloadForm(format)}
+                downloading={downloading}
+              />
+              <AttachSteps />
               <div className="[&_.field-label]:!pt-0 [&_.field-label]:!self-start [&_.field]:!flex [&_.field]:!flex-col">
                 <SelectField
                   label="Loại giấy tờ"

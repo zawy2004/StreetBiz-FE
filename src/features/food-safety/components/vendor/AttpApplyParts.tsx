@@ -274,7 +274,16 @@ export function AddEvidenceSheet({
 }
 
 /** The five documents the decree requires, ticked as they are attached. */
-export function EvidenceChecklist({ types }: { types: FoodSafetyEvidenceType[] }) {
+export function EvidenceChecklist({
+  types,
+  onDownloadForm,
+  downloading,
+}: {
+  types: FoodSafetyEvidenceType[];
+  /** Downloads the prefilled application form (Mẫu số 01) in that format. */
+  onDownloadForm: (format: 'pdf' | 'docx') => void;
+  downloading: 'pdf' | 'docx' | null;
+}) {
   return (
     <div className="flex flex-col gap-xs">
       <p className="text-label text-text">
@@ -301,12 +310,47 @@ export function EvidenceChecklist({ types }: { types: FoodSafetyEvidenceType[] }
                   <span className="sr-only">{has ? ': đã có' : ': chưa có'}</span>
                 </span>
                 <span className="text-body-sm text-muted">{FOOD_SAFETY_EVIDENCE_HINTS[type]}</span>
+                {type === 'APPLICATION_FORM' ? (
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-sm gap-y-1 text-body-sm">
+                    <span className="text-text/80">Mẫu đã điền sẵn, in ra ký rồi đính kèm:</span>
+                    {(['pdf', 'docx'] as const).map((format) => (
+                      <button
+                        key={format}
+                        type="button"
+                        disabled={downloading !== null}
+                        onClick={() => onDownloadForm(format)}
+                        className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-60"
+                      >
+                        <Icon name="download" size={16} color="currentColor" />
+                        {downloading === format
+                          ? 'Đang tải…'
+                          : `Tải mẫu đơn (${format === 'pdf' ? 'PDF' : 'Word'})`}
+                      </button>
+                    ))}
+                  </span>
+                ) : null}
               </span>
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+/** How to attach the dossier, in the order the form expects it. */
+export function AttachSteps() {
+  return (
+    <ol
+      aria-label="Cách đính kèm giấy tờ"
+      className="flex list-inside list-decimal flex-col gap-0.5 rounded-[12px] bg-card/80 px-sm py-xs text-body-sm text-text/80"
+    >
+      <li>Chọn loại giấy tờ bên dưới (hệ thống tự chọn giấy còn thiếu).</li>
+      <li>Bấm &quot;Thêm giấy tờ&quot; và chọn ảnh chụp hoặc file PDF của đúng giấy đó.</li>
+      <li>
+        Lặp lại đến khi đủ 5 giấy bắt buộc; giấy sức khoẻ và tập huấn thêm một bản cho mỗi người.
+      </li>
+    </ol>
   );
 }
 
