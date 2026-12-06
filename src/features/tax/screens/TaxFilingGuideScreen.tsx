@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { Button, Card, Icon, formatVnd } from '@/components/common';
+import { Button, Card, formatVnd } from '@/components/common';
 import { ErrorState, LoadingState, showToast } from '@/components/feedback';
 import { HelpTip } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
@@ -75,15 +75,11 @@ export function TaxFilingGuideScreen() {
         <TaxNeedsServer />
       ) : (
         <div className="flex flex-col gap-md">
-          <section className="flex items-start gap-sm rounded-[20px] bg-tint-primary p-md text-body-md text-text">
-            <span className="mt-0.5 text-primary">
-              <Icon name="information-outline" size={22} color="currentColor" />
-            </span>
+          <section className="relative flex items-center gap-1 rounded-[20px] bg-tint-primary p-md text-body-md text-text">
             <p>
-              StreetBiz <b>không khai, không nộp thuế thay</b> bạn. Màn này gom sẵn số liệu và các
-              bước để bạn tự khai trên <b>eTax Mobile</b> hoặc <b>thuedientu.gdt.gov.vn</b>, rồi
-              quay lại bấm “Tôi đã nộp” ở mục Thông báo & kê khai.
+              StreetBiz <b>không khai, không nộp thuế thay</b> bạn.
             </p>
+            <HelpTip text="Màn này gom sẵn số liệu và các bước để bạn tự khai trên eTax Mobile hoặc thuedientu.gdt.gov.vn, rồi quay lại bấm “Tôi đã nộp” ở mục Thông báo & kê khai." />
           </section>
 
           <YearTabs year={year} onChange={setYear} />

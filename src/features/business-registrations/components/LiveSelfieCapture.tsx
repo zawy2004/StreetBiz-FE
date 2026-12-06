@@ -4,6 +4,7 @@ import { Button, Icon } from '@/components/common';
 import { BottomSheet } from '@/components/layout/BottomSheet';
 
 import { SELFIE_MAX_EDGE, selfieCameraProblem } from './live-selfie-support';
+import { HelpLine } from '@/components/forms';
 
 type Props = {
   label: string;
@@ -214,10 +215,11 @@ function SelfieCamera({ label, onCancel, onDone }: CameraProps) {
     <div className="flex flex-col gap-md">
       <div>
         <h2 className="text-headline-md text-text">{label}</h2>
-        <p className="mt-xs text-body-md text-muted">
-          Nhìn thẳng vào camera, mặt nằm trong khung, đủ sáng và chỉ một người trong hình. Ảnh được
-          chụp trực tiếp, không chọn từ thư viện.
-        </p>
+        <HelpLine
+          className="mt-xs text-body-md text-muted"
+          label="Chụp trực tiếp, nhìn thẳng vào camera"
+          text="Mặt nằm trong khung, đủ sáng và chỉ một người trong hình. Ảnh được chụp trực tiếp, không chọn từ thư viện."
+        />
       </div>
 
       <div className="relative mx-auto aspect-[3/4] w-full max-w-[360px] overflow-hidden rounded-[24px] bg-[#1C1714]">

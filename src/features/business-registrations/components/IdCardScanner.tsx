@@ -247,11 +247,11 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
           </span>
           Quét CCCD để tự động điền [AI]
         </h2>
-        <p className="mt-xs text-body-md text-muted">
-          Tải ảnh <strong className="text-text">cả hai mặt</strong> CCCD: mặt trước có số, họ tên,
-          ngày sinh, giới tính, quốc tịch, địa chỉ; mặt sau có dân tộc, ngày cấp và nơi cấp. Thông
-          tin đọc được chỉ là gợi ý — bạn kiểm tra và sửa lại bên dưới trước khi nộp.
-        </p>
+        <HelpLine
+          className="mt-xs text-body-md text-muted"
+          label="Tải ảnh cả hai mặt CCCD. Thông tin đọc được chỉ là gợi ý."
+          text="Mặt trước có số, họ tên, ngày sinh, giới tính, quốc tịch, địa chỉ; mặt sau có dân tộc, ngày cấp và nơi cấp. Bạn kiểm tra và sửa lại bên dưới trước khi nộp."
+        />
       </div>
 
       <div ref={consentRef}>
