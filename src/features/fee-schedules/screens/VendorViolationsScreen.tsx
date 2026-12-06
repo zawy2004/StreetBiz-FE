@@ -1,27 +1,31 @@
+import { useNavigate } from 'react-router-dom';
+
 import { Icon } from '@/components/common';
 import { AppHeader, Screen } from '@/components/layout';
 import { EmptyState, ErrorState, Skeleton } from '@/components/feedback';
 import { errorMessage } from '@/core/api';
-import { usePenaltySchedules, useVendorViolations } from '../useFinance';
-import { daysSinceLatest, hcmDay, penaltyTotals, weekBuckets } from '../finance-view';
+import { usePenalties, usePenaltySchedules, useVendorViolations } from '../useFinance';
+import { daysSinceLatest, finesToPay, hcmDay, penaltyTotals, weekBuckets } from '../finance-view';
 import { LoadingBlock, RowSkeletons } from '../components/FinanceParts';
 import { useEntered } from '../components/finance-styles';
 import {
   CleanDaysBoard,
+  PenaltyDueBoard,
   PenaltyRateBook,
   PenaltyTotals,
   ViolationSheet,
 } from '../components/ViolationParts';
 
 /**
- * V31 Lịch sử vi phạm: how long the stall has gone without a new notice (and
- * the last twelve weeks), the penalty money by where it stands, then every
- * notice as a sheet with a status margin. One GET as before. Notices are
- * written by ward officers; nothing here is an AI suggestion. Below them, the
- * ward's penalty rates, so the vendor knows the cost before a notice arrives.
+ * V31 Lịch sử vi phạm. What the household has to do comes first: the fines still unpaid, by
+ * when, each with its "Nộp phạt" button. Then how long the stall has gone without a new notice
+ * (smaller while a fine is owed), the penalty money by where it stands, every notice as a sheet,
+ * and the ward's rates. Notices are written by ward officers; nothing here is an AI suggestion.
  */
 export function VendorViolationsScreen() {
+  const navigate = useNavigate();
   const { violations, isLoading, isError, error, refetch } = useVendorViolations();
+  const fines = usePenalties();
   const rates = usePenaltySchedules();
   const entered = useEntered(!isLoading && !isError && violations.length > 0);
 
@@ -31,10 +35,20 @@ export function VendorViolationsScreen() {
     (best, v) => (best === null || hcmDay(v.recordedAt) > hcmDay(best) ? v.recordedAt : best),
     null,
   );
+  const toPay = finesToPay(fines.penalties);
 
   return (
     <Screen>
-      <AppHeader title="Lịch sử vi phạm" back />
+      <AppHeader title="Vi phạm & tiền phạt" back />
+      {fines.isError ? (
+        <ErrorState message={errorMessage(fines.error)} onRetry={() => fines.refetch()} />
+      ) : toPay.length > 0 ? (
+        <PenaltyDueBoard
+          fines={toPay}
+          now={now}
+          onPay={(penaltyId) => navigate(`/vendor/finance/penalties/${penaltyId}/payment`)}
+        />
+      ) : null}
       {isLoading ? (
         <LoadingBlock>
           <Skeleton className="h-[200px] w-full !rounded-[28px]" />
@@ -60,6 +74,7 @@ export function VendorViolationsScreen() {
             latestDate={latest ? new Date(latest).toLocaleDateString('vi-VN') : ''}
             weeks={weekBuckets(violations, now)}
             entered={entered}
+            compact={toPay.length > 0}
           />
           <PenaltyTotals totals={penaltyTotals(violations)} />
           <div className="flex flex-col gap-sm">
@@ -71,7 +86,8 @@ export function VendorViolationsScreen() {
             <span className="mt-0.5 shrink-0 text-tertiary">
               <Icon name="information-outline" size={18} color="currentColor" />
             </span>
-            Biên bản do Cán bộ phường lập. Tiền phạt nộp ở mục Tài chính, tab Biên bản phạt.
+            Biên bản do Cán bộ phường lập. Tiền phạt nộp vào Kho bạc Nhà nước theo quyết định xử phạt,
+            rồi gửi biên lai trên StreetBiz để phường ghi nhận.
           </p>
         </>
       )}

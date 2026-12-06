@@ -23,9 +23,15 @@ export type WardFinanceContractItem = {
   endDate: string;
   outstanding: number;
   overdueCount: number;
+  /** This ward's unpaid fines put on this contract (each fine sits on one contract only). */
   unpaidPenalties: number;
   depositPaid: number;
   depositRefunded: boolean;
+  /** The part of `outstanding` already past its due date. */
+  overdueAmount?: number;
+  /** The earliest instalment not yet due, and what falls due that day. */
+  nextDueDate?: string | null;
+  nextDueAmount?: number;
 };
 
 export type WardFeeItem = {
@@ -111,6 +117,27 @@ export type WardPenaltyReceipt = {
   lateAmount?: number;
 };
 
+/** One unpaid fine of the ward (paid to the State Treasury, so a follow-up list, not money the ward collects). */
+export type WardUnpaidPenalty = {
+  penaltyId: number;
+  violationId: number;
+  violationType: string;
+  amount: number;
+  decisionNumber: string | null;
+  decidedAt: string;
+  paymentDueDate: string | null;
+  /** Days past the due date today, and 0,05% of the fine for each (Điều 78). */
+  daysLate: number;
+  lateAmount: number;
+  payerName: string | null;
+  payerPhone: string | null;
+  slotCode: string | null;
+  /** A contract of the household in the ward that shows this fine; null when there is none. */
+  contractId: number | null;
+  /** The household sent a Treasury receipt the ward has not checked yet. */
+  receiptWaiting: boolean;
+};
+
 /** What importing a Treasury statement found for one line (the Treasury's own list of collected fines). */
 export type TreasuryMatchResult =
   | 'RECEIPT_ACCEPTED'
@@ -160,6 +187,8 @@ export type TreasuryImports = { uncheckedAcceptedCount: number; imports: Treasur
 export type WardTreasuryAccount = TreasuryAccountDto & { canEdit: boolean };
 
 export const wardFinanceApi = {
+  /** Every unpaid fine of this ward, the longest overdue first. */
+  unpaidPenalties: () => apiGet<WardUnpaidPenalty[]>('/ward/finance/penalties/unpaid'),
   /** Receipts of this ward's fines, the ones waiting first. */
   penaltyReceipts: (status?: PenaltyReceiptDto['status']) =>
     apiGet<WardPenaltyReceipt[]>(`/ward/finance/penalty-receipts${status ? `?status=${status}` : ''}`),

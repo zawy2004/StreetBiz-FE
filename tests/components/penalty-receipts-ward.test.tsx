@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import { vendorRegistrationApi } from '@/core/api';
@@ -9,8 +9,10 @@ import {
   type WardFinanceContractDetail,
   type WardFinanceContractItem,
   type WardPenaltyReceipt,
+  type WardUnpaidPenalty,
 } from '@/features/ward-administration/ward-finance-api';
 import { WardFinanceScreen } from '@/features/ward-administration/screens/WardFinanceScreen';
+import { WardPenaltiesScreen } from '@/features/ward-administration/screens/WardPenaltiesScreen';
 import { useAuthStore } from '@/store/auth-store';
 
 vi.mock('@/core/config/env', () => ({
@@ -109,10 +111,6 @@ const detail = (penaltyStatus: 'PAID' | 'CANCELLED' | 'UNPAID'): WardFinanceCont
   zonePrice: 900_000,
 });
 
-function Where() {
-  return <p>AT {useLocation().pathname}</p>;
-}
-
 function mount(path: string, authority: string | null = null) {
   useAuthStore.setState({
     user: {
@@ -137,7 +135,7 @@ function mount(path: string, authority: string | null = null) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/ward/finance" element={<WardFinanceScreen />} />
-          <Route path="/ward/finance/payout-account" element={<Where />} />
+          <Route path="/ward/penalties" element={<WardPenaltiesScreen />} />
           <Route path="/ward/finance/:contractId" element={<WardFinanceScreen />} />
         </Routes>
       </MemoryRouter>
@@ -151,14 +149,98 @@ afterEach(() => {
   useAuthStore.setState({ user: null, sessionExpired: false });
 });
 
+const lateFine: WardUnpaidPenalty = {
+  penaltyId: 3,
+  violationId: 9,
+  violationType: 'Lấn ô',
+  amount: 500_000,
+  decisionNumber: 'QĐXP-1',
+  decidedAt: '2026-09-10T03:00:00Z',
+  paymentDueDate: '2026-09-20',
+  daysLate: 10,
+  lateAmount: 2_500,
+  payerName: 'Xe bánh mì Hai',
+  payerPhone: '0905000101',
+  slotCode: 'NVL-01',
+  contractId: 7,
+  receiptWaiting: false,
+};
+
+const fineWithReceipt: WardUnpaidPenalty = {
+  ...lateFine,
+  penaltyId: 4,
+  violationId: 10,
+  violationType: 'Để rác',
+  amount: 300_000,
+  decisionNumber: null,
+  paymentDueDate: '2026-12-11',
+  daysLate: 0,
+  lateAmount: 0,
+  payerName: 'Cơm gà Bà Tư',
+  payerPhone: null,
+  slotCode: null,
+  contractId: null,
+  receiptWaiting: true,
+};
+
+describe('Ward fines page: every unpaid fine of the ward in one list', () => {
+  beforeEach(() => {
+    vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([]);
+  });
+
+  it('leads with the fines past their date, what is owed late, and opens the contract that shows each', async () => {
+    vi.spyOn(wardFinanceApi, 'unpaidPenalties').mockResolvedValue([lateFine, fineWithReceipt]);
+    mount('/ward/penalties');
+
+    const totals = await screen.findByLabelText('Tổng tiền phạt chưa nộp');
+    expect(within(totals).getByText('1 khoản · chậm nộp thêm 2.500 đ')).toBeInTheDocument();
+    expect(within(totals).getByText('2 khoản')).toBeInTheDocument();
+    expect(within(totals).getByText('800.000 đ')).toBeInTheDocument();
+
+    const late = screen.getByText('Xe bánh mì Hai · Lấn ô').closest('li') as HTMLElement;
+    expect(within(late).getByText('QUÁ HẠN 10 NGÀY')).toBeInTheDocument();
+    expect(within(late).getByText('20/09/2026')).toBeInTheDocument();
+    expect(within(late).getByText(/Tiền chậm nộp đến hôm nay: 2.500 đ/)).toBeInTheDocument();
+    expect(within(late).getByRole('link', { name: /Mở hợp đồng ô NVL-01/ })).toHaveAttribute(
+      'href',
+      '/ward/finance/7',
+    );
+
+    const waitingRow = screen.getByText('Cơm gà Bà Tư · Để rác').closest('li') as HTMLElement;
+    expect(within(waitingRow).getByText('CÓ BIÊN LAI CHỜ KIỂM TRA')).toBeInTheDocument();
+    expect(within(waitingRow).getByText(/Chưa có số quyết định/)).toBeInTheDocument();
+    // No contract of the household in the ward: nothing to open.
+    expect(within(waitingRow).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('narrows the list to the fines past their date', async () => {
+    vi.spyOn(wardFinanceApi, 'unpaidPenalties').mockResolvedValue([lateFine, fineWithReceipt]);
+    mount('/ward/penalties');
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Quá hạn (1)' }));
+
+    expect(screen.getByText('Xe bánh mì Hai · Lấn ô')).toBeInTheDocument();
+    expect(screen.queryByText('Cơm gà Bà Tư · Để rác')).not.toBeInTheDocument();
+  });
+
+  it('says so when every fine of the ward is paid', async () => {
+    vi.spyOn(wardFinanceApi, 'unpaidPenalties').mockResolvedValue([]);
+    mount('/ward/penalties');
+
+    expect(await screen.findByText('Không có khoản phạt nào chưa nộp')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tiền phạt chưa nộp' })).toBeInTheDocument();
+  });
+});
+
 describe('Ward finance: Treasury receipts of fines', () => {
   beforeEach(() => {
     vi.spyOn(wardFinanceApi, 'listContracts').mockResolvedValue([listItem]);
+    vi.spyOn(wardFinanceApi, 'unpaidPenalties').mockResolvedValue([]);
   });
 
   it('lists the receipts waiting for a check, with what the household wrote', async () => {
     vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([waiting, decided]);
-    mount('/ward/finance');
+    mount('/ward/penalties');
 
     expect(await screen.findByRole('heading', { name: 'Biên lai nộp phạt' })).toBeInTheDocument();
     const row = (await screen.findByText(/Xe bánh mì Hai · Lấn ô/)).closest('li') as HTMLElement;
@@ -175,7 +257,7 @@ describe('Ward finance: Treasury receipts of fines', () => {
     const accept = vi
       .spyOn(wardFinanceApi, 'acceptPenaltyReceipt')
       .mockResolvedValue({ message: 'Đã ghi nhận khoản phạt đã nộp vào Kho bạc và phát hành hoá đơn.' });
-    mount('/ward/finance');
+    mount('/ward/penalties');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Đã đối chiếu, ghi nhận đã nộp' }));
     const panel = await screen.findByRole('group', { name: 'Ghi nhận đã nộp Kho bạc' });
@@ -194,7 +276,7 @@ describe('Ward finance: Treasury receipts of fines', () => {
     const reject = vi
       .spyOn(wardFinanceApi, 'rejectPenaltyReceipt')
       .mockResolvedValue({ message: 'Đã gửi lại biên lai cho hộ.' });
-    mount('/ward/finance');
+    mount('/ward/penalties');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Chưa chấp nhận' }));
     const panel = await screen.findByRole('group', { name: 'Từ chối biên lai' });
@@ -210,7 +292,7 @@ describe('Ward finance: Treasury receipts of fines', () => {
 
   it('shows the receipts already handled, with who handled them, on their own tab', async () => {
     vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([waiting, decided]);
-    mount('/ward/finance');
+    mount('/ward/penalties');
 
     fireEvent.click(await screen.findByRole('tab', { name: /Đã xử lý \(1\)/ }));
 
@@ -221,22 +303,24 @@ describe('Ward finance: Treasury receipts of fines', () => {
     expect(screen.queryByRole('button', { name: 'Chưa chấp nhận' })).not.toBeInTheDocument();
   });
 
-  it('stays out of the way when no household has ever sent a receipt', async () => {
-    vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([]);
+  it('keeps receipts off the rent list and points to the fines page when one is waiting', async () => {
+    vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([waiting, decided]);
     mount('/ward/finance');
 
     expect(await screen.findByRole('button', { name: /NVL-01.*Xe bánh mì Hai/ })).toBeInTheDocument();
-    await waitFor(() => expect(wardFinanceApi.penaltyReceipts).toHaveBeenCalled());
     expect(screen.queryByRole('heading', { name: 'Biên lai nộp phạt' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /1 biên lai nộp phạt/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Biên lai nộp phạt' })).toBeInTheDocument();
   });
 
-  it('opens the ward\'s receiving account from the header', async () => {
+  it('shows the receipts block on the fines page even before any household sent one', async () => {
     vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([]);
-    mount('/ward/finance');
+    mount('/ward/penalties');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Tài khoản nhận phí' }));
-
-    expect(await screen.findByText('AT /ward/finance/payout-account')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Biên lai nộp phạt' })).toBeInTheDocument();
+    expect(await screen.findByText('Không có biên lai nào đang chờ')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Kho bạc Nhà nước' })).toBeInTheDocument();
   });
 });
 

@@ -38,6 +38,7 @@ vi.mock('@/core/config/env', async (importOriginal) => ({
 }));
 
 const screens = await import('@/features/fee-schedules/screens');
+const { hcmDay } = await import('@/features/fee-schedules/finance-view');
 
 const platformOptions: PaymentOptionsDto = {
   mode: 'SANDBOX',
@@ -625,8 +626,48 @@ describe('V31 Lịch sử vi phạm', () => {
     penaltyStatus: 'UNPAID',
   };
 
+  it('leads with the fines to pay, by when, each with its button, ahead of the clean-days streak', async () => {
+    const day = (offset: number) => hcmDay(new Date(Date.now() + offset * 86_400_000));
+    answer({
+      '/vendor/finance/penalty-schedules': [],
+      '/vendor/finance/violations': [violation],
+      '/vendor/finance/penalties': [
+        { ...penalties[0]!, penaltyId: 4, paymentDueDate: day(-3) },
+        {
+          ...penalties[0]!,
+          penaltyId: 5,
+          violationLabel: 'Để rác trên vỉa hè',
+          amount: 300_000,
+          paymentDueDate: day(5),
+          receiptWaiting: true,
+        },
+        penalties[1]!,
+      ],
+    });
+    renderAt(
+      '/vendor/finance/violations',
+      <Route path="/vendor/finance/violations" element={<screens.VendorViolationsScreen />} />,
+    );
+
+    const board = await screen.findByRole('region', { name: 'Tiền phạt cần nộp' });
+    expect(within(board).getByText('1.300.000 đ')).toBeInTheDocument();
+    const rows = within(board).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Cản trở lối đi bộ');
+    expect(within(rows[0]!).getByText('QUÁ HẠN 3 NGÀY')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Đã gửi biên lai, phường đang kiểm tra.')).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('button', { name: 'Xem biên lai đã gửi' })).toBeInTheDocument();
+    // The board comes before the streak.
+    const streak = screen.getByRole('heading', { name: /không có biên bản mới|Biên bản mới nhất/ });
+    expect(board.compareDocumentPosition(streak) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(within(rows[0]!).getByRole('button', { name: 'Nộp phạt' }));
+    expect(await screen.findByText('AT /vendor/finance/penalties/4/payment')).toBeInTheDocument();
+  });
+
   it('adds up what is still unpaid, says where each notice came from, and shows no money without a fine', async () => {
     answer({
+      '/vendor/finance/penalties': [],
       '/vendor/finance/penalty-schedules': [],
       '/vendor/finance/violations': [
         violation,
@@ -654,7 +695,11 @@ describe('V31 Lịch sử vi phạm', () => {
   });
 
   it('keeps the empty state', async () => {
-    answer({ '/vendor/finance/violations': [], '/vendor/finance/penalty-schedules': [] });
+    answer({
+      '/vendor/finance/violations': [],
+      '/vendor/finance/penalties': [],
+      '/vendor/finance/penalty-schedules': [],
+    });
     renderAt(
       '/vendor/finance/violations',
       <Route path="/vendor/finance/violations" element={<screens.VendorViolationsScreen />} />,
@@ -666,6 +711,7 @@ describe('V31 Lịch sử vi phạm', () => {
   it("shows the ward's penalty rates even before any notice", async () => {
     answer({
       '/vendor/finance/violations': [],
+      '/vendor/finance/penalties': [],
       '/vendor/finance/penalty-schedules': [
         {
           wardUnitId: 7,

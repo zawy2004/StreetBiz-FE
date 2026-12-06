@@ -746,7 +746,7 @@ export const SLOT_RULES: LegalDocument = {
           items: [
             'Cán bộ phường ghi nhận vi phạm (kiểm tra tại chỗ hoặc từ báo cáo) kèm bằng chứng và lập biên bản.',
             'Bạn được giải trình: trong 2 ngày làm việc nếu giải trình trực tiếp, 5 ngày làm việc nếu bằng văn bản, khi vụ việc thuộc diện phải giải trình.',
-            'Phường ra quyết định xử phạt theo biểu mức phạt do phường công bố. Bạn xem mức phạt của phường ngay trong mục Lịch sử vi phạm.',
+            'Phường ra quyết định xử phạt theo biểu mức phạt do phường công bố. Bạn xem mức phạt của phường ngay trong mục Vi phạm & tiền phạt.',
             'Bạn nộp tiền phạt vào Kho bạc Nhà nước và tải biên lai lên StreetBiz. Phường xác nhận hoặc từ chối kèm lý do.',
           ],
         },
@@ -907,7 +907,7 @@ export const LEGAL_BASIS: LegalDocument = {
         {
           kind: 'list',
           items: [
-            'Mức phạt cụ thể và căn cứ của từng hành vi do phường công bố trong biểu mức phạt; bạn xem được trong mục Lịch sử vi phạm.',
+            'Mức phạt cụ thể và căn cứ của từng hành vi do phường công bố trong biểu mức phạt; bạn xem được trong mục Vi phạm & tiền phạt.',
             'Tiền phạt là khoản thu ngân sách nhà nước: bạn nộp vào Kho bạc Nhà nước, StreetBiz không thu hộ. Số tài khoản Kho bạc và hạn nộp ghi trong quyết định xử phạt và hiện trên màn nộp phạt.',
             'Hạn nộp tối thiểu 10 ngày kể từ ngày nhận quyết định. Nộp chậm phải nộp thêm 0,05% số tiền phạt chưa nộp cho mỗi ngày chậm.',
             'Hoàn cảnh khó khăn: bạn làm đơn đề nghị hoãn, giảm, miễn hoặc nộp nhiều lần gửi người đã ra quyết định. Việc giảm, miễn do chính người có thẩm quyền quyết định bằng văn bản; trên StreetBiz chỉ tài khoản được giao thẩm quyền mới ghi nhận được.',

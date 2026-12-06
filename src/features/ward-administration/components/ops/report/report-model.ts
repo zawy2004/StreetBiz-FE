@@ -56,17 +56,6 @@ export function daysInMonth(iso: string): number {
   return new Date(Date.UTC(y!, m!, 0)).getUTCDate();
 }
 
-/** The most frequent labels, most common first (ties keep first-seen order). */
-export function topLabels(items: { violationLabel: string }[], limit = 5) {
-  const counts = new Map<string, number>();
-  for (const item of items)
-    counts.set(item.violationLabel, (counts.get(item.violationLabel) ?? 0) + 1);
-  return [...counts]
-    .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
-}
-
 /** Whole-percent shares of two amounts that add up to 100 (0/0 when both are zero). */
 export function shares(a: number, b: number): [number, number] {
   const total = a + b;

@@ -104,13 +104,34 @@ export function receiptTotals(receipts: WardReceiptDto[]) {
   return { count: receipts.length, collected, returned, returnedCount };
 }
 
-/** "07/11 16:07" in Vietnamese time, the receipt's own moment. */
+const MOMENT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/**
+ * "07/11 · 16:07" in Vietnamese time, the receipt's own moment. Built from parts: the vi-VN
+ * locale prints "16:07 07-11" in some browsers, time first with a dash in the date.
+ */
 export function receiptMoment(issuedAt: string): string {
-  return new Date(issuedAt).toLocaleString('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const parts = Object.fromEntries(
+    MOMENT.formatToParts(new Date(issuedAt)).map((part) => [part.type, part.value]),
+  );
+  return `${parts.day}/${parts.month} · ${parts.hour}:${parts.minute}`;
+}
+
+/** The ward's own takings (rent) apart from fines, which households pay into the State Treasury. */
+export function receiptSplit(receipts: WardReceiptDto[]) {
+  let fee = 0;
+  let fine = 0;
+  for (const receipt of receipts) {
+    if (isReturned(receipt)) continue;
+    if (receipt.kind === 'PENALTY') fine += receipt.amount;
+    else fee += receipt.amount;
+  }
+  return { fee, fine };
 }

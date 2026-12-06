@@ -107,11 +107,23 @@ function NextDeadline({ overview }: { overview: TaxOverviewDto }) {
   const deadline = overview.nextDeadline;
   if (!deadline) return null;
   const late = deadline.daysLeft < 0;
+  const near = !late && deadline.daysLeft <= 30;
   return (
-    <Card>
+    <section
+      aria-label={late ? 'Việc thuế đã quá hạn' : 'Hạn thuế tiếp theo'}
+      className={`rounded-[20px] p-md ring-1 md:p-lg ${
+        late
+          ? 'bg-[#FDEBEA] ring-[#B42318]/25 dark:bg-[#3A1414]'
+          : near
+            ? 'bg-[#FFF4DB] ring-[#C98A04]/30 dark:bg-[#3A2A0A]'
+            : 'bg-card shadow-card ring-border/80'
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-sm">
         <div className="min-w-0">
-          <p className="text-body-sm text-muted">Kỳ tiếp theo</p>
+          <p className={`text-body-sm font-semibold ${late ? 'text-error' : 'text-muted'}`}>
+            {late ? 'Đã quá hạn, cần làm ngay' : 'Hạn tiếp theo'}
+          </p>
           <h2 className="text-headline-sm text-text">{deadline.label}</h2>
           <p className="text-body-md text-text">
             Hạn {formatDay(deadline.dueDate)} ·{' '}
@@ -140,7 +152,7 @@ function NextDeadline({ overview }: { overview: TaxOverviewDto }) {
           />
         </div>
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -199,10 +211,41 @@ const LINKS: { icon: IconName; label: string; hint: string; path: string }[] = [
   { icon: 'cog-outline', label: 'Hồ sơ thuế', hint: 'Mã số thuế, tài khoản đã thông báo, quyền riêng tư', path: '/vendor/tax/settings' },
 ];
 
+/** The duties still to do first; the ones done and the notes only fold away under them. */
+function Obligations({ items }: { items: TaxObligationDto[] }) {
+  const todo = items.filter((item) => item.kind === 'TODO' && !item.done);
+  const rest = items.filter((item) => !(item.kind === 'TODO' && !item.done));
+  return (
+    <>
+      <Card>
+        {todo.length > 0 ? (
+          <ObligationList items={todo} />
+        ) : (
+          <p className="flex items-center gap-xs text-body-md text-text">
+            <Icon name="check-circle" size={20} color={colors.tertiary} />
+            Không còn việc nào phải làm lúc này.
+          </p>
+        )}
+      </Card>
+      {rest.length > 0 ? (
+        <details className="group rounded-[20px] bg-card p-md shadow-card ring-1 ring-border/80">
+          <summary className="cursor-pointer list-none text-body-md font-semibold text-muted">
+            Đã xong và thông tin thêm ({rest.length})
+          </summary>
+          <div className="mt-sm">
+            <ObligationList items={rest} />
+          </div>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
 function Links() {
   const navigate = useNavigate();
   return (
-    <div className="grid gap-sm sm:grid-cols-2">
+    // The sidebar lists these pages from 1024px; the cards are for phones and tablets.
+    <div className="grid gap-sm sm:grid-cols-2 lg:hidden">
       {LINKS.map((link) => (
         <Card key={link.path} onPress={() => navigate(link.path)}>
           <div className="flex items-center gap-sm">
@@ -270,7 +313,6 @@ export function TaxHomeScreen() {
       <AppHeader
         title="Thuế & doanh thu"
         subtitle="Số liệu tham khảo. StreetBiz không khai và không nộp thuế thay hộ."
-        back
       />
       {!isLiveApi ? (
         <TaxNeedsServer />
@@ -284,19 +326,16 @@ export function TaxHomeScreen() {
           ) : (
             <>
               {/* Only on the current year: an earlier year's book is closed. */}
+              {/* What to do first: a deadline (overdue ones loudest), then today's sales. */}
+              <NextDeadline overview={data} />
               {data.taxYear === Number(data.today.slice(0, 4)) ? (
                 <RecordSalesBanner lastRecordedDate={data.lastRecordedDate} today={data.today} />
               ) : null}
               <Standing overview={data} />
-              <div className="grid gap-md md:grid-cols-2">
-                <Forecast overview={data} />
-                <NextDeadline overview={data} />
-              </div>
+              <Forecast overview={data} />
 
               <Section title="Việc cần làm">
-                <Card>
-                  <ObligationList items={data.obligations} />
-                </Card>
+                <Obligations items={data.obligations} />
                 {data.obligationsOnceOver.length > 0 ? (
                   <details className="group rounded-[20px] bg-card p-md shadow-card ring-1 ring-border/80">
                     <summary className="cursor-pointer list-none text-headline-sm text-text">

@@ -326,6 +326,10 @@ const WardFinanceScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardFinanceScreen'),
   'WardFinanceScreen',
 );
+const WardPenaltiesScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/WardPenaltiesScreen'),
+  'WardPenaltiesScreen',
+);
 const WardReceiptsScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardReceiptsScreen'),
   'WardReceiptsScreen',
@@ -697,6 +701,7 @@ export function AppRouter() {
           <Route path="finance" element={<WardFinanceScreen />} />
           <Route path="finance/payout-account" element={<WardPayoutAccountScreen />} />
           <Route path="finance/receipts" element={<WardReceiptsScreen />} />
+          <Route path="penalties" element={<WardPenaltiesScreen />} />
           <Route path="finance/:contractId" element={<WardFinanceScreen />} />
           <Route path="tax" element={<WardTaxScreen />} />
           <Route path="reports/debtors" element={<WardDebtorsScreen />} />

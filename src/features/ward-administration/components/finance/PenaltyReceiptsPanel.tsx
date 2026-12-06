@@ -32,7 +32,7 @@ type Open = { kind: 'ACCEPT' | 'REJECT'; receiptId: number } | null;
  * fines: the officer matches each receipt with the Treasury, then records the fine as paid (and
  * the household gets its invoice) or sends the receipt back with the reason.
  */
-export function PenaltyReceiptsPanel() {
+export function PenaltyReceiptsPanel({ alwaysShow = false }: { alwaysShow?: boolean }) {
   const client = useQueryClient();
   const userId = useAuthStore((s) => s.user?.id);
   const [view, setView] = useState<View>('WAITING');
@@ -70,8 +70,9 @@ export function PenaltyReceiptsPanel() {
   const all = list.data ?? [];
   const waiting = all.filter((row) => row.receipt.status === 'SUBMITTED');
   const shown = view === 'WAITING' ? waiting : all.filter((row) => row.receipt.status !== 'SUBMITTED');
-  // Nothing has ever been sent: the panel stays out of the way instead of showing an empty ledger.
-  if (!list.isPending && all.length === 0) return null;
+  // Nothing has ever been sent: the panel stays out of the way instead of showing an empty ledger,
+  // unless it is the page's own subject.
+  if (!alwaysShow && !list.isPending && all.length === 0) return null;
 
   const actions = (row: WardPenaltyReceipt) => {
     const id = row.receipt.receiptId;

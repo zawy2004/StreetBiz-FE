@@ -1,12 +1,10 @@
-import { formatVnd, Icon, KerbTag, Money } from '@/components/common';
-import { EmptyState, Skeleton } from '@/components/feedback';
-import { StatusChip } from '@/components/status';
+import { formatVnd, Icon, Money } from '@/components/common';
+import { Skeleton } from '@/components/feedback';
 import type { CollectionReportDto } from '@/core/api';
 import { useCountUp, useGrown } from '../count-up';
-import { shares, topLabels } from './report-model';
+import { shares } from './report-model';
 
 type Report = CollectionReportDto;
-type Violation = Report['recentViolations'][number];
 
 /** Fee green and fine orange: each at least 3:1 on white, and always named in words beside it. */
 const FEE = 'bg-tertiary';
@@ -258,80 +256,6 @@ export function PeriodRuler({
         </>
       ) : null}
     </div>
-  );
-}
-
-/**
- * Recent violations as receipt lines: date, what, who and where (slot plate),
- * the fine on the right with its payment state. Dotted rules between lines.
- */
-export function ViolationLedger({ items }: { items: Violation[] }) {
-  if (items.length === 0)
-    return (
-      <div className="rounded-[24px] bg-card shadow-card ring-1 ring-border">
-        <EmptyState icon="shield-check-outline" title="Không có vi phạm gần đây" />
-      </div>
-    );
-  return (
-    <ol className="overflow-hidden rounded-[24px] bg-card px-md shadow-card ring-1 ring-border md:px-lg">
-      {items.map((v) => {
-        const day = new Date(v.recordedAt).toLocaleDateString('vi-VN');
-        return (
-          <li
-            key={`${v.violationId}-${v.recordedAt}`}
-            className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-md gap-y-1 border-b border-dotted border-border py-sm last:border-b-0 sm:grid-cols-[88px_minmax(0,1fr)_auto]"
-          >
-            <time
-              dateTime={v.recordedAt}
-              className="col-span-2 font-sign text-[15px] font-bold text-muted [font-stretch:90%] sm:col-span-1 sm:pt-0.5"
-            >
-              {day}
-            </time>
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="line-clamp-2 text-headline-sm text-text">{v.violationLabel}</p>
-              {v.vendorName || v.slotCode ? (
-                <p className="flex min-w-0 flex-wrap items-center gap-xs text-body-sm text-muted">
-                  {v.vendorName ? (
-                    <span className="min-w-0 max-w-full truncate" title={v.vendorName}>
-                      {v.vendorName}
-                    </span>
-                  ) : null}
-                  {v.slotCode ? <KerbTag code={v.slotCode} /> : null}
-                </p>
-              ) : null}
-            </div>
-            <div className="flex flex-col items-end gap-1 text-right">
-              {v.penaltyAmount !== null ? <Money amountVnd={v.penaltyAmount} /> : null}
-              {v.penaltyStatus ? <StatusChip code={v.penaltyStatus} /> : null}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** Which violations come up most in the recent list, as bars (shown from 2 violations). */
-export function TopViolations({ items }: { items: Violation[] }) {
-  const top = topLabels(items, 5);
-  const peak = Math.max(...top.map((t) => t.count), 1);
-  return (
-    <ul className="flex flex-col gap-sm rounded-[24px] bg-card p-md shadow-card ring-1 ring-border md:p-lg">
-      {top.map((t) => (
-        <li key={t.label} className="flex flex-col gap-1">
-          <div className="flex items-baseline justify-between gap-sm">
-            <span className="line-clamp-2 text-body-md text-text">{t.label}</span>
-            <span className="shrink-0 font-sign text-[18px] font-bold text-text">{t.count}</span>
-          </div>
-          <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-sunken">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-accent to-brand"
-              style={{ width: `${(t.count / peak) * 100}%` }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 

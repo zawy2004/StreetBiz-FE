@@ -1,4 +1,10 @@
-import type { FeeItemDto, InvoiceDto, PaymentTransactionDto, VendorViolationDto } from '@/core/api';
+import type {
+  FeeItemDto,
+  InvoiceDto,
+  PaymentTransactionDto,
+  PenaltyListDto,
+  VendorViolationDto,
+} from '@/core/api';
 
 /**
  * Pure view helpers for the vendor finance screens (V25–V31). They only regroup,
@@ -106,6 +112,32 @@ export function feeUrgency(fee: Pick<FeeItemDto, 'dueDate' | 'itemStatus'>, now 
   if (days < 0) return { text: `Quá hạn ${-days} ngày`, tone: 'danger' } satisfies Urgency;
   if (days === 0) return { text: 'Đến hạn hôm nay', tone: 'pending' } satisfies Urgency;
   return { text: `Còn ${days} ngày`, tone: days <= 7 ? 'pending' : 'neutral' } satisfies Urgency;
+}
+
+/**
+ * Where an unpaid fine stands against the date its decision gives for paying (Điều 73 Luật
+ * XLVPHC): "Quá hạn 3 ngày", "Hạn nộp hôm nay", "Còn 5 ngày". Null when the fine has no date.
+ */
+export function fineUrgency(
+  fine: Pick<PenaltyListDto, 'paymentDueDate' | 'penaltyStatus'>,
+  now = new Date(),
+): (Urgency & { daysLate: number }) | null {
+  if (fine.penaltyStatus !== 'UNPAID' || !fine.paymentDueDate) return null;
+  const days = daysFromToday(fine.paymentDueDate, now);
+  if (days < 0) return { text: `Quá hạn ${-days} ngày`, tone: 'danger', daysLate: -days };
+  if (days === 0) return { text: 'Hạn nộp hôm nay', tone: 'danger', daysLate: 0 };
+  return { text: `Còn ${days} ngày`, tone: days <= 3 ? 'pending' : 'neutral', daysLate: 0 };
+}
+
+/** Unpaid fines in the order to pay them: past their date first, then the nearest date, undated last. */
+export function finesToPay(fines: PenaltyListDto[]): PenaltyListDto[] {
+  return fines
+    .filter((fine) => fine.penaltyStatus === 'UNPAID')
+    .sort((a, b) => {
+      const da = a.paymentDueDate ? hcmDay(a.paymentDueDate) : '9999-12-31';
+      const db = b.paymentDueDate ? hcmDay(b.paymentDueDate) : '9999-12-31';
+      return da.localeCompare(db) || hcmDay(b.issuedAt).localeCompare(hcmDay(a.issuedAt));
+    });
 }
 
 /** Fees still to pay (overdue first, then the nearest due date) and the rest (latest first). */

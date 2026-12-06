@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Button, Icon, type IconName } from '@/components/common';
+import { Button, formatVnd, Icon, type IconName } from '@/components/common';
 import { AppHeader, Screen } from '@/components/layout';
 import { EmptyState, ErrorState, showToast, Skeleton } from '@/components/feedback';
 import { errorMessage, financeApi } from '@/core/api';
@@ -10,7 +10,7 @@ import { saveFile } from '@/core/utils/save-file';
 import { useFeeItems, useFinanceSummary, useInvoices, usePenalties } from '../useFinance';
 import { useVendorContracts } from '../useFeeSchedules';
 import { ContractProgressCard } from '../components/ScheduleComponents';
-import { feeUrgency, groupFees } from '../finance-view';
+import { daysFromToday, feeUrgency, groupFees } from '../finance-view';
 import { DebtBoard } from '../components/DebtBoard';
 import { FeeKerbCalendar } from '../components/FeeKerbCalendar';
 import { FeeRow, InvoiceRow, PenaltyRow } from '../components/FinanceRows';
@@ -20,6 +20,9 @@ type Tab = 'FEES' | 'PENALTIES' | 'INVOICES';
 
 /** Paid instalments shown before "Xem thêm". */
 const PAID_PREVIEW = 3;
+
+/** Instalments due within this many days are "to pay now"; later ones fold under "Các kỳ sau". */
+const SOON_DAYS = 30;
 
 /**
  * V25 Tài chính. The debt board answers "how much do I owe" first; then tabs
@@ -31,6 +34,7 @@ export function FinanceHomeScreen() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('FEES');
   const [showAllPaid, setShowAllPaid] = useState(false);
+  const [showLater, setShowLater] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
   const summary = useFinanceSummary();
@@ -42,6 +46,11 @@ export function FinanceHomeScreen() {
   const now = new Date();
   const { due, settled } = groupFees(fees.feeItems);
   const paidShown = showAllPaid ? settled : settled.slice(0, PAID_PREVIEW);
+  // What to pay now (overdue or due within a month) leads; the instalments months away fold up.
+  const soon = due.filter((f) => daysFromToday(f.dueDate, now) <= SOON_DAYS);
+  const later = due.filter((f) => daysFromToday(f.dueDate, now) > SOON_DAYS);
+  const laterTotal = later.reduce((sum, f) => sum + f.amount, 0);
+  const soonFee = fees.isLoading || fees.isError ? undefined : soon.reduce((sum, f) => sum + f.amount, 0);
   const unpaidPenalties = penalties.penalties.filter((p) => p.penaltyStatus === 'UNPAID').length;
 
   const openPayments = () => navigate('/vendor/finance/payments');
@@ -69,28 +78,8 @@ export function FinanceHomeScreen() {
       <AppHeader
         title="Tài chính"
         right={
+          // The other finance pages are in the sidebar from this width; only the download stays.
           <div className="hidden gap-xs lg:flex">
-            <Button
-              label="Lịch sử thanh toán"
-              variant="outline"
-              fullWidth={false}
-              icon={<Icon name="history" size={18} color="currentColor" />}
-              onPress={openPayments}
-            />
-            <Button
-              label="Lịch sử vi phạm"
-              variant="outline"
-              fullWidth={false}
-              icon={<Icon name="gavel" size={18} color="currentColor" />}
-              onPress={openViolations}
-            />
-            <Button
-              label="Tài khoản nhận tiền"
-              variant="outline"
-              fullWidth={false}
-              icon={<Icon name="bank" size={18} color="currentColor" />}
-              onPress={openPayoutAccount}
-            />
             <Button
               label={`Tải sao kê ${year} (Excel)`}
               variant="outline"
@@ -108,11 +97,13 @@ export function FinanceHomeScreen() {
         summary={summary.summary}
         isLoading={summary.isLoading}
         isError={summary.isError}
+        soonFee={soonFee}
+        soonDays={SOON_DAYS}
       />
 
       <div className="grid grid-cols-2 gap-sm sm:grid-cols-3 lg:hidden">
         <ShortcutTile icon="history" label="Lịch sử thanh toán" onPress={openPayments} />
-        <ShortcutTile icon="gavel" label="Lịch sử vi phạm" onPress={openViolations} />
+        <ShortcutTile icon="gavel" label="Vi phạm & tiền phạt" onPress={openViolations} />
         <ShortcutTile
           icon="bank"
           label="Tài khoản nhận tiền"
@@ -169,21 +160,45 @@ export function FinanceHomeScreen() {
           ) : (
             <>
               <FeeKerbCalendar fees={fees.feeItems} now={now} />
-              {due.length > 0 ? (
+              {soon.length > 0 ? (
                 <>
-                  <ListHeading>Cần thanh toán</ListHeading>
-                  {due.map((f) => (
+                  <ListHeading>{`Cần thanh toán trong ${SOON_DAYS} ngày tới`}</ListHeading>
+                  {soon.map((f) => (
                     <FeeRow
                       key={f.feeItemId}
                       fee={f}
                       urgency={feeUrgency(f, now)}
-                      onPress={
-                        f.itemStatus === 'PENDING' || f.itemStatus === 'OVERDUE'
-                          ? () => navigate(`/vendor/finance/fees/${f.feeItemId}/payment`)
-                          : undefined
-                      }
+                      onPress={() => navigate(`/vendor/finance/fees/${f.feeItemId}/payment`)}
                     />
                   ))}
+                </>
+              ) : null}
+              {later.length > 0 ? (
+                <>
+                  <ListHeading
+                    aside={
+                      <button
+                        type="button"
+                        onClick={() => setShowLater((v) => !v)}
+                        aria-expanded={showLater}
+                        className="min-h-12 rounded-[10px] px-sm text-[15px] font-semibold text-primary hover:bg-tint-primary"
+                      >
+                        {showLater ? 'Thu gọn' : `Xem ${later.length} kỳ`}
+                      </button>
+                    }
+                  >
+                    {`Các kỳ sau · ${formatVnd(laterTotal)}`}
+                  </ListHeading>
+                  {showLater
+                    ? later.map((f) => (
+                        <FeeRow
+                          key={f.feeItemId}
+                          fee={f}
+                          urgency={feeUrgency(f, now)}
+                          onPress={() => navigate(`/vendor/finance/fees/${f.feeItemId}/payment`)}
+                        />
+                      ))
+                    : null}
                 </>
               ) : null}
               {settled.length > 0 ? (

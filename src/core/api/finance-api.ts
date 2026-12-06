@@ -70,6 +70,10 @@ export type PenaltyListDto = {
   penaltyStatus: string;
   issuedAt: string;
   paidAt: string | null;
+  /** The date the sanction decision gives for paying (Điều 73 Luật XLVPHC); null on old fines. */
+  paymentDueDate?: string | null;
+  /** A Treasury receipt was sent and the ward has not checked it yet. */
+  receiptWaiting?: boolean;
 };
 
 export type FinanceSummaryDto = {
