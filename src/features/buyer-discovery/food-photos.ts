@@ -8,7 +8,7 @@ import { apiAssetUrl, staticPhotoUrl } from '@/core/api/asset-url';
  */
 export type FoodPhoto = { src: string; illustrative: boolean };
 
-type PhotoKey =
+export type PhotoKey =
   | 'banh-mi'
   | 'banh-mi-thit-nuong'
   | 'xoi-ga'
@@ -30,7 +30,16 @@ type PhotoKey =
   | 'sua-dau-nanh'
   | 'che'
   | 'do-nuong'
-  | 'nuoc-giai-khat';
+  | 'nuoc-giai-khat'
+  | 'mi-quang'
+  | 'bun-cha-ca'
+  | 'com-ga'
+  | 'banh-canh'
+  | 'banh-trang-cuon'
+  | 'oc'
+  | 'tra-sua'
+  | 'nuoc-mia'
+  | 'banh-bao';
 
 /**
  * Matched against text with the accents stripped (see `fold`), so "Bún chả"
@@ -43,24 +52,33 @@ const RULES: [RegExp, PhotoKey][] = [
   [/banh m[iy]\b/, 'banh-mi'],
   [/xoi xeo/, 'xoi-xeo'],
   [/\bxoi\b/, 'xoi-ga'],
+  [/bun cha ca|bun ca\b/, 'bun-cha-ca'],
   [/bun cha/, 'bun-cha'],
   [/bun bo|bun rieu|\bbun\b/, 'bun-bo-hue'],
   [/hu tieu|hu tiu/, 'hu-tieu'],
+  [/m[iy] quang/, 'mi-quang'],
+  [/banh canh/, 'banh-canh'],
   [/\bpho\b|\bm[iy]\b|\bmien\b|cao lau|mon nuoc/, 'pho'],
+  [/com ga/, 'com-ga'],
   [/\bcom\b/, 'com-tam'],
   [/\bchao\b/, 'chao'],
   [/banh xeo|banh khot/, 'banh-xeo'],
   [/banh cuon/, 'banh-cuon'],
+  [/banh bao/, 'banh-bao'],
+  [/banh trang cuon/, 'banh-trang-cuon'],
   [/banh trang|an vat/, 'banh-trang-nuong'],
+  [/\boc\b/, 'oc'],
   [/nem cua|nem vuong/, 'nem-cua-be'],
   [/nem nuong/, 'nem-nuong'],
   [/cha gio|nem ran/, 'cha-gio'],
   [/ca phe|\bcafe\b|coffee/, 'ca-phe'],
+  [/tra sua|tran chau/, 'tra-sua'],
   [/\btra\b/, 'tra-da'],
   [/dau nanh/, 'sua-dau-nanh'],
   [/\bche\b|trang mieng/, 'che'],
   [/nuong|\bxien\b/, 'do-nuong'],
-  [/nuoc (sam|mia|ep|ngot|chanh|dua|cam|giai khat)|sinh to|do uong/, 'nuoc-giai-khat'],
+  [/nuoc mia/, 'nuoc-mia'],
+  [/nuoc (sam|ep|ngot|chanh|dua|cam|giai khat)|sinh to|do uong/, 'nuoc-giai-khat'],
 ];
 
 /** Stalls that match nothing still get a photo, picked by id so each keeps its own. */
@@ -111,6 +129,11 @@ export function storefrontPhotos(storefront: {
       ...(storefront.categories ?? []),
     ]) ?? STALL_FALLBACKS[Math.abs(storefront.storefrontId) % STALL_FALLBACKS.length]!;
   return candidates(storefront.imageUrl, key);
+}
+
+/** The stock photo key for the first text that names a known dish, or null. */
+export function dishPhotoKey(...texts: (string | null | undefined)[]): PhotoKey | null {
+  return matchKey(texts);
 }
 
 /** Photos to try for a dish; empty when neither the dish nor its category is recognised. */
