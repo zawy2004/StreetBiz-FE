@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
 import { showToast } from '@/components/feedback';
-import { OtpInput, TextField } from '@/components/forms';
+import { HelpTip, OtpInput, TextField } from '@/components/forms';
 import { errorMessageWithWait } from '@/core/api';
 import {
   ACCOUNT_EMAIL_KEY,
@@ -259,16 +259,16 @@ export function EmailNotificationsCard() {
 
   return (
     <div className="flex flex-col gap-sm rounded-[18px] bg-card p-md shadow-card ring-1 ring-border">
-      <div className="flex items-start gap-sm">
+      <div className="relative flex items-start gap-sm">
         <span
           aria-hidden="true"
           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[#FFF3E8] text-primary dark:bg-primary/15"
         >
           <Icon name="email-outline" size={28} color="currentColor" weight="duotone" />
         </span>
-        <p className="text-body-sm text-muted">
-          Nhận kết quả duyệt hồ sơ, biên lai phí và tiền phạt, nhắc giấy phép sắp hết hạn qua email.
-          Đăng nhập vẫn bằng số điện thoại.
+        <p className="flex items-center gap-1 self-center text-body-sm text-muted">
+          Nhận thông báo qua email
+          <HelpTip text="Nhận kết quả duyệt hồ sơ, biên lai phí và tiền phạt, nhắc giấy phép sắp hết hạn qua email. Đăng nhập vẫn bằng số điện thoại." />
         </p>
       </div>
       {body}

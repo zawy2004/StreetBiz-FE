@@ -14,6 +14,7 @@ import { SlotPlate } from '@/features/buyer-discovery/components/storefront/Slot
 import type { PublicVendorProfile, VendorComment } from '../../community-api';
 import { daysUntil, ratingDistribution, vendorTypeText } from '../../vendor-profile-format';
 import { StallIllustration } from '../StreetArt';
+import { HelpTip } from '@/components/forms';
 
 const SECTION_TITLE =
   'font-editorial text-[24px] font-semibold leading-tight tracking-[-0.01em] text-text';
@@ -72,9 +73,9 @@ export function VendorSignboard({ vendor }: { vendor: PublicVendorProfile }) {
         </div>
         <PermitValidity status={vendor.permitStatus} endDate={vendor.permitEndDate} />
       </div>
-      <p className="flex flex-wrap items-center gap-x-xs gap-y-1 border-t border-border px-md py-sm text-body-sm text-muted md:px-lg lg:px-xl">
-        <Icon name="information-outline" size={16} color="currentColor" />
-        Theo hồ sơ công khai lúc mở trang. Muốn chắc chắn, quét mã ở quầy.
+      <p className="relative flex flex-wrap items-center gap-x-xs gap-y-1 border-t border-border px-md py-sm text-body-sm text-muted md:px-lg lg:px-xl">
+        Theo hồ sơ công khai lúc mở trang
+        <HelpTip text="Muốn chắc chắn, quét mã ở quầy." />
         <Link
           to="/customer/scan"
           className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary underline decoration-1 underline-offset-[3px] hover:decoration-2"

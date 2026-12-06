@@ -3,7 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { formatVnd } from '@/components/common';
 import { useAuthStore } from '@/store/auth-store';
 import type { MapPoint } from '../../SlotGridMap';
-import { wardConfigApi, type PlacementIssue, type WardZone } from '../../../ward-config-api';
+import {
+  distanceMeters,
+  wardConfigApi,
+  type PlacementIssue,
+  type WardZone,
+} from '../../../ward-config-api';
 
 /** 'segment': pick a stretch of sidewalk, then spread slots on it or place them one by one. */
 export type GridMode = 'segment' | 'feature';
@@ -76,6 +81,25 @@ export function snapToSegment(p: MapPoint, a: MapPoint, b: MapPoint): MapPoint {
     latitude: Math.round((a.latitude + t * by) * 1e6) / 1e6,
     longitude: Math.round((a.longitude + (t * bx) / kx) * 1e6) / 1e6,
   };
+}
+
+/**
+ * The point of a line of points (a street that bends, picked as several straight pieces) nearest
+ * to p: snapToSegment on every piece, the closest one kept.
+ */
+export function snapToPath(p: MapPoint, path: readonly MapPoint[]): MapPoint {
+  if (path.length < 2) return path[0] ?? p;
+  let best: MapPoint | null = null;
+  let bestMeters = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const on = snapToSegment(p, path[i - 1]!, path[i]!);
+    const meters = distanceMeters(p, on);
+    if (meters < bestMeters) {
+      best = on;
+      bestMeters = meters;
+    }
+  }
+  return best!;
 }
 
 /** Segment length as the batch panel prints it: one decimal under 10 m, whole metres above. */

@@ -4,6 +4,7 @@ import { Button, formatVnd, Icon } from '@/components/common';
 import { Skeleton } from '@/components/feedback';
 import type { PriceChangeKind } from '@/core/api/seller-store-api';
 import { formatBoardStamp } from '@/features/price-board/price-board-format';
+import { HelpLine, HelpTip } from '@/components/forms';
 
 /** Units a street stall prices by; any other can be typed (1-30 characters). */
 const COMMON_UNITS = ['phần', 'ổ', 'ly', 'tô', 'đĩa', 'chai', 'cái', 'kg'];
@@ -86,10 +87,7 @@ export function PriceBoardStrip({
               ) : null}
             </p>
           )}
-          <p className="mt-0.5 text-body-md text-text/75">
-            Mỗi lần đổi giá, đơn vị hay gỡ món là một bản mới. In lại và treo tại quầy: bảng giấy là
-            bắt buộc, mã QR trên bảng giúp khách đối chiếu.
-          </p>
+          <HelpLine label="Khi đổi giá hoặc đơn vị" text={"Mỗi lần đổi giá, đơn vị hay gỡ món là một bản mới. In lại và treo tại quầy: bảng giấy là bắt buộc, mã QR trên bảng giúp khách đối chiếu."} className="mt-0.5 text-body-md text-text/75" />
         </div>
       </div>
       {perSlot ? (
@@ -105,9 +103,11 @@ export function PriceBoardStrip({
               />
             ))}
           </div>
-          <p className="text-body-sm text-muted md:text-right">
-            Mỗi ô treo một bảng: cùng giá, mã QR riêng của giấy phép ô đó.
-          </p>
+          <HelpLine
+            label="Mỗi ô treo một bảng"
+            text="Cùng giá, mã QR riêng của giấy phép ô đó."
+            className="text-body-sm text-muted md:justify-end"
+          />
         </div>
       ) : (
         <div className="flex w-full shrink-0 flex-col gap-1 md:w-auto md:items-end">
@@ -170,12 +170,9 @@ export function PriceHistoryPanel({
       className="flex flex-col gap-sm rounded-[24px] bg-card p-md shadow-card ring-1 ring-border md:p-lg"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-sm">
-        <h2 id="price-history-title" className="font-heading text-[21px] font-bold text-text">
+        <div className="relative flex items-center gap-1"><h2 id="price-history-title" className="font-heading text-[21px] font-bold text-text">
           Lịch sử giá
-        </h2>
-        <p className="text-body-sm text-muted">
-          Hệ thống chỉ ghi thêm, không sửa hay xoá dòng nào.
-        </p>
+        </h2><HelpTip text={"Hệ thống chỉ ghi thêm, không sửa hay xoá dòng nào."} /></div>
       </div>
       {loading ? (
         <div role="status" aria-label="Đang tải lịch sử giá" className="flex flex-col gap-xs">

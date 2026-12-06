@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
-import { PhoneField } from '@/components/forms';
+import { HelpLine, PhoneField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { ErrorState, Skeleton, showToast } from '@/components/feedback';
 import type { ApiRegistration } from '@/core/api';
@@ -173,10 +173,10 @@ export function TransferInitiateScreen() {
       <div className="flex flex-col gap-md xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
         <TransferStepsPreview />
         <div className="flex flex-col gap-md">
-          <Callout tone="neutral">
-            Người nhận phải đồng ý, sau đó phường duyệt thì việc chuyển nhượng mới có hiệu lực.
-            Trong lúc chờ, ô vẫn thuộc về bạn.
-          </Callout>
+          <HelpLine
+            label="Cách chuyển nhượng"
+            text="Người nhận phải đồng ý, sau đó phường duyệt thì việc chuyển nhượng mới có hiệu lực. Trong lúc chờ, ô vẫn thuộc về bạn."
+          />
           {error && <Callout tone="danger">{error}</Callout>}
         </div>
       </div>

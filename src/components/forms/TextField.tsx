@@ -10,6 +10,8 @@ type Props = {
   label?: string;
   error?: string;
   helperText?: string;
+  /** A live note kept in view under the field, such as "12/300". */
+  counter?: string;
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
@@ -36,6 +38,7 @@ export const TextField = forwardRef<HTMLInputElement | HTMLTextAreaElement, Prop
       label,
       error,
       helperText,
+      counter,
       value,
       onChangeText,
       placeholder,
@@ -65,11 +68,18 @@ export const TextField = forwardRef<HTMLInputElement | HTMLTextAreaElement, Prop
       disabled,
       maxLength,
       'aria-invalid': error ? true : undefined,
-      'aria-describedby': error || helperText ? messageId : undefined,
+      'aria-describedby': error || helperText || counter ? messageId : undefined,
     };
 
     return (
-      <Field htmlFor={id} label={label} error={error} helperText={helperText} messageId={messageId}>
+      <Field
+        htmlFor={id}
+        label={label}
+        error={error}
+        helperText={helperText}
+        counter={counter}
+        messageId={messageId}
+      >
         {multiline ? (
           <textarea
             ref={ref as never}

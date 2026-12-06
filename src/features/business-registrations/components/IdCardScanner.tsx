@@ -25,6 +25,7 @@ import { LiveSelfieCapture } from './LiveSelfieCapture';
 import { ConsentRow, IdCardFace, PortraitFace } from './wizard/OwnerParts';
 import { kycSource } from '../kyc-source';
 import { playOnce } from './ui-motion';
+import { HelpLine } from '@/components/forms';
 
 /** Draft fields `applyExtraction` may fill, reported up so the form can tag them [AI]. */
 export type AiFilledKey =
@@ -246,11 +247,11 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
           </span>
           Quét CCCD để tự động điền [AI]
         </h2>
-        <p className="mt-xs text-body-md text-muted">
-          Tải ảnh <strong className="text-text">cả hai mặt</strong> CCCD: mặt trước có số, họ tên,
-          ngày sinh, giới tính, quốc tịch, địa chỉ; mặt sau có dân tộc, ngày cấp và nơi cấp. Thông
-          tin đọc được chỉ là gợi ý — bạn kiểm tra và sửa lại bên dưới trước khi nộp.
-        </p>
+        <HelpLine
+          className="mt-xs text-body-md text-muted"
+          label="Tải ảnh cả hai mặt CCCD. Thông tin đọc được chỉ là gợi ý."
+          text="Mặt trước có số, họ tên, ngày sinh, giới tính, quốc tịch, địa chỉ; mặt sau có dân tộc, ngày cấp và nơi cấp. Bạn kiểm tra và sửa lại bên dưới trước khi nộp."
+        />
       </div>
 
       <div ref={consentRef}>
@@ -402,10 +403,11 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
               ))}
             </ul>
           ) : null}
-          <p className="mt-1 text-body-sm text-muted">
-            Chỉ cho biết ảnh được chụp từ người thật, không so với ảnh trên CCCD; cán bộ phường sẽ
-            đối chiếu khuôn mặt.
-          </p>
+          <HelpLine
+            label="Về kết quả kiểm tra"
+            text="Chỉ cho biết ảnh được chụp từ người thật, không so với ảnh trên CCCD; cán bộ phường sẽ đối chiếu khuôn mặt."
+            className="mt-1 text-body-sm text-muted"
+          />
         </AiHint>
       ) : null}
 

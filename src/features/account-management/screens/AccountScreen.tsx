@@ -19,6 +19,7 @@ import {
 } from '../components/AccountParts';
 import { EmailNotificationsCard } from '../components/EmailNotificationsCard';
 import { ProfilePhotoActions } from '../components/ProfilePhotoActions';
+import { HelpTip } from '@/components/forms';
 import '../account.css';
 
 const DEMO_ROLES: RoleCode[] = ['CUSTOMER', 'VENDOR', 'WARD_AUTHORITY', 'PLATFORM_ADMIN'];
@@ -131,11 +132,9 @@ export function AccountScreen() {
           ) : null}
 
           <section aria-labelledby="account-theme" className="flex flex-col gap-sm">
-            <div className="flex flex-col gap-0.5">
+            <div className="relative flex items-center gap-1">
               <SectionTitle id="account-theme">Giao diện</SectionTitle>
-              <p className="text-body-sm text-muted">
-                Chế độ tối dịu mắt hơn khi bán hàng buổi tối.
-              </p>
+              <HelpTip text="Chế độ tối dịu mắt hơn khi bán hàng buổi tối." />
             </div>
             <ThemePreviewPicker />
           </section>

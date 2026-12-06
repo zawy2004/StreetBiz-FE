@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { Icon, type IconName } from '@/components/common';
+import { HelpTip } from '@/components/forms';
 
 const TARGETS: Record<string, { label: string; icon: IconName }> = {
   STOREFRONT: { label: 'Quán', icon: 'storefront-outline' },
@@ -77,18 +78,15 @@ export function ChannelNote() {
   return (
     <section
       aria-label="Gửi đúng nơi"
-      className="flex flex-col gap-sm rounded-[20px] bg-sunken/70 p-md"
+      className="relative flex flex-col gap-sm rounded-[20px] bg-sunken/70 p-md"
     >
       <div className="flex flex-wrap items-center gap-xs">
         <span className="kerb-tag">Phường: vỉa hè</span>
         <span className="inline-flex h-6 items-center rounded-[5px] bg-tint-accent px-2 text-[13px] font-bold text-on-secondary">
           Quản trị: nội dung
         </span>
+        <HelpTip text="Nội dung sai trên StreetBiz thì báo ở đây. Quán bán sai chỗ, lấn vỉa hè thì dùng “Báo cáo vi phạm” trong hồ sơ hộ kinh doanh để gửi phường." />
       </div>
-      <p className="text-body-md text-text/85">
-        Nội dung sai trên StreetBiz thì báo ở đây. Quán bán sai chỗ, lấn vỉa hè thì dùng &ldquo;Báo
-        cáo vi phạm&rdquo; trong hồ sơ hộ kinh doanh để gửi phường.
-      </p>
     </section>
   );
 }

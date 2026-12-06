@@ -143,6 +143,8 @@ describe('legal content', () => {
         'kinh-doanh',
         'du-lieu',
         'xu-phat',
+        'phi-thue-o',
+        'thue',
       ]),
     );
   });

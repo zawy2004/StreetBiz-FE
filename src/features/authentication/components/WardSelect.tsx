@@ -1,6 +1,6 @@
 import { useId } from 'react';
 
-import { Dropdown } from '@/components/forms';
+import { Dropdown, HelpTip } from '@/components/forms';
 import { useWards } from '@/core/auth/useWards';
 
 const NONE = '— Chọn phường/xã —';
@@ -34,9 +34,12 @@ export function WardSelect({
 
   return (
     <div className="flex flex-col gap-2xs">
-      <label htmlFor={id} className="text-label text-text">
-        {label}
-      </label>
+      <div className="relative flex items-center gap-1">
+        <label htmlFor={id} className="text-label text-text">
+          {label}
+        </label>
+        {helperText ? <HelpTip text={helperText} id={message ? undefined : messageId} /> : null}
+      </div>
       <Dropdown
         id={id}
         ariaLabel={label}
@@ -64,10 +67,6 @@ export function WardSelect({
       {message ? (
         <span id={messageId} className="text-body-sm text-error">
           {message}
-        </span>
-      ) : helperText ? (
-        <span id={messageId} className="text-body-sm text-muted">
-          {helperText}
         </span>
       ) : null}
     </div>

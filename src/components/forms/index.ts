@@ -8,3 +8,4 @@ export * from './PhotoPicker';
 export * from './SegmentedControl';
 export * from './FilterChips';
 export * from './Field';
+export * from './HelpTip';

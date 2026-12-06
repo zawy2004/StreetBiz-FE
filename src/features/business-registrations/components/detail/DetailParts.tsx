@@ -562,7 +562,7 @@ export function Form01Card({
       className="rounded-[24px] bg-card p-md shadow-card ring-1 ring-border"
     >
       <h2 id={headingId} className="text-headline-sm text-text">
-        Xuất hồ sơ (Mẫu số 01 Phụ lục II, TT 68/2025/TT-BTC)
+        Xuất hồ sơ
       </h2>
       <div className="mt-sm flex items-start gap-md">
         <div

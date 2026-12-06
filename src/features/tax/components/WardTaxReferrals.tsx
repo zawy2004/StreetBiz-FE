@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Button, Card, Icon } from '@/components/common';
 import { EmptyState, ErrorState, LoadingState, showToast } from '@/components/feedback';
-import { FilterChips, TextField } from '@/components/forms';
+import { FilterChips, HelpLine, TextField } from '@/components/forms';
 import { StatusChip } from '@/components/status';
 import { errorMessage, type TaxReferralDto, type TaxReferralStatus } from '@/core/api';
 import { colors } from '@/theme';
@@ -169,10 +169,10 @@ export function WardTaxReferrals() {
           onPress={lookForNew}
         />
       </div>
-      <p className="text-body-sm text-muted">
-        Hệ thống tự rà soát biên bản, kiểm tra thực địa, đổi địa điểm, hợp đồng kết thúc và hộ mới mỗi ngày. Phường quyết định có báo
-        cơ quan thuế hay không và ghi lại tại đây.
-      </p>
+      <HelpLine
+        label="Hệ thống tự rà soát mỗi ngày"
+        text="Hệ thống tự rà soát biên bản, kiểm tra thực địa, đổi địa điểm, hợp đồng kết thúc và hộ mới mỗi ngày. Phường quyết định có báo cơ quan thuế hay không và ghi lại tại đây."
+      />
 
       {referrals.isLoading ? (
         <LoadingState />

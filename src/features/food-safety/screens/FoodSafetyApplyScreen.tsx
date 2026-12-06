@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Button, Icon } from '@/components/common';
 import { EmptyState, ErrorState, showToast } from '@/components/feedback';
-import { SelectField, TextField } from '@/components/forms';
+import { HelpTip, SelectField, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { errorMessage, vendorRegistrationApi } from '@/core/api';
 import {
@@ -249,17 +249,19 @@ export function FoodSafetyApplyScreen() {
 
           <section aria-labelledby="attp-evidence" className="flex flex-col gap-sm">
             <div>
-              <h2
-                id="attp-evidence"
-                className="font-heading text-[21px] font-bold leading-[1.2] tracking-[-0.015em] text-text"
-              >
-                2. Giấy tờ đính kèm
-              </h2>
-              <p className="mt-0.5 text-body-md text-muted">
-                Ảnh hoặc PDF. Đủ 5 giấy tờ bắt buộc của hồ sơ cấp Giấy chứng nhận cơ sở đủ điều kiện
-                ATTP; giấy sức khoẻ và tập huấn nộp một bản cho mỗi người trực tiếp chế biến, bán
-                hàng. Có thể thêm ảnh khu chế biến, giấy chứng nhận đã có.
-              </p>
+              <div className="relative flex items-center gap-1">
+                <h2
+                  id="attp-evidence"
+                  className="font-heading text-[21px] font-bold leading-[1.2] tracking-[-0.015em] text-text"
+                >
+                  2. Giấy tờ đính kèm
+                </h2>
+                <HelpTip
+                  text={
+                    'Ảnh hoặc PDF. Đủ 5 giấy tờ bắt buộc của hồ sơ cấp Giấy chứng nhận cơ sở đủ điều kiện ATTP; giấy sức khoẻ và tập huấn nộp một bản cho mỗi người trực tiếp chế biến, bán hàng. Có thể thêm ảnh khu chế biến, giấy chứng nhận đã có.'
+                  }
+                />
+              </div>
             </div>
             <div className="relative flex flex-col gap-md rounded-[24px] bg-[#FFF3E8] p-md pt-lg ring-1 ring-brand/15 dark:bg-brand/10 md:p-lg">
               <span
@@ -354,7 +356,7 @@ export function FoodSafetyApplyScreen() {
               onChangeText={(v) => setNote(v.slice(0, 500))}
               multiline
               placeholder="VD: nguồn nguyên liệu, nơi chế biến…"
-              helperText={`${note.length}/500`}
+              counter={`${note.length}/500`}
             />
           </section>
         </div>

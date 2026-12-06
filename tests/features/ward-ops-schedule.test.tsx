@@ -131,14 +131,14 @@ describe('shared penalty scale', () => {
 });
 
 describe('W17 pricing presentation', () => {
-  it('counts zones without a permitting document in the summary line', async () => {
+  it('no longer flags zones without a permitting document, and opens a zone from its sign', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([
       zone({}),
       zone({ zoneId: 2, zoneName: 'Hẻm 12', zoneCode: 'HC1-H12', regulationRef: null }),
     ]);
     mount(<PricingScheduleScreen />);
-    expect(await screen.findByText(/1 khu vực chưa có văn bản cho phép/)).toBeInTheDocument();
-    const sign = screen.getByRole('button', { name: /Hẻm 12/ });
+    const sign = await screen.findByRole('button', { name: /Hẻm 12/ });
+    expect(screen.queryByText(/văn bản cho phép/)).not.toBeInTheDocument();
     expect(sign).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(sign);
     expect(sign).toHaveAttribute('aria-pressed', 'true');

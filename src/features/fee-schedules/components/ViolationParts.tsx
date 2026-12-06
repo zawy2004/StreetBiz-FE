@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 
 import { formatVnd, Icon, KerbTag, type IconName } from '@/components/common';
+import { HelpLine, HelpTip } from '@/components/forms';
 import { StatusChip } from '@/components/status';
 import type { VendorViolationDto, VendorWardPenaltyScheduleDto } from '@/core/api';
 import { SOURCE_LABEL, weekRangeLabel, type WeekBucket } from '../finance-view';
@@ -286,9 +287,11 @@ export function PenaltyRateBook({ wards }: { wards: VendorWardPenaltyScheduleDto
       <h2 id={titleId} className="text-title-sm font-semibold text-text">
         Mức phạt của phường
       </h2>
-      <p className="mt-2xs text-body-sm text-muted">
-        Mức đang áp dụng hôm nay. Biên bản được tính đúng theo bảng này.
-      </p>
+      <HelpLine
+        label="Mức đang áp dụng hôm nay"
+        text="Biên bản được tính đúng theo bảng này."
+        className="mt-2xs text-body-sm text-muted"
+      />
       {wards.length === 0 ? (
         <p className="mt-sm text-body-md text-muted">
           Phường của bạn chưa công bố mức phạt nào.
@@ -310,11 +313,11 @@ export function PenaltyRateBook({ wards }: { wards: VendorWardPenaltyScheduleDto
                     key={rate.violationType}
                     className="flex items-start justify-between gap-md py-sm"
                   >
-                    <div className="min-w-0">
-                      <p className="text-body-md text-text">{rate.violationTypeName}</p>
-                      {rate.legalBasis ? (
-                        <p className="text-body-xs text-muted">{rate.legalBasis}</p>
-                      ) : null}
+                    <div className="relative min-w-0">
+                      <p className="flex items-center gap-1 text-body-md text-text">
+                        {rate.violationTypeName}
+                        {rate.legalBasis ? <HelpTip text={rate.legalBasis} /> : null}
+                      </p>
                     </div>
                     <p className="shrink-0 font-tabular text-body-md font-semibold text-text">
                       {formatVnd(rate.penaltyAmount)}

@@ -47,7 +47,6 @@ export function ViolationTypePicker({
         .map((key) => ({
           value: key,
           label: fallbackLabels[key] || key,
-          detail: 'Căn cứ Nghị định 168/2024/NĐ-CP',
         }));
       return choices.length ? [{ choices }] : [];
     }

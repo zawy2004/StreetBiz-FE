@@ -370,7 +370,7 @@ function LiveInboxScreen() {
       }
       if (rn.isOverdue) {
         riskScore += 100;
-        riskBreakdown.push('Quá hạn xử lý theo NĐ 241/2026 (≤3 ngày làm việc) (+100 điểm)');
+        riskBreakdown.push('Quá hạn xử lý (≤3 ngày làm việc) (+100 điểm)');
       }
       return {
         key: `REN-${rn.id}`,

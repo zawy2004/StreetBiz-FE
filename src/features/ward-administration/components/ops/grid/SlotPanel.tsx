@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
 import { ConfirmDialog, showToast } from '@/components/feedback';
-import { TextField } from '@/components/forms';
+import { HelpTip, TextField } from '@/components/forms';
 import { effectiveBearing } from '@/features/sidewalk-slots/slot-3d';
 import { useAuthStore } from '@/store/auth-store';
 import type { MapPoint } from '../../SlotGridMap';
@@ -190,13 +190,9 @@ export function SlotPanel({
           <span className="min-w-0">{conflictNote}</span>
         </p>
       )}
-      {readOnly && (
-        <Note>
-          Ô do hộ kinh doanh đề xuất, được xử lý ở luồng duyệt đề xuất và không sửa tại đây.
-        </Note>
-      )}
+      {readOnly && <Note>Ô do hộ đề xuất: xử lý ở luồng duyệt đề xuất, không sửa tại đây.</Note>}
       {!readOnly && !slot.canEditGeometry && (
-        <Note>Ô không ở trạng thái Trống nên chỉ sửa được tiện ích và ngành hàng.</Note>
+        <Note>Ô không còn Trống: chỉ sửa được tiện ích và ngành hàng.</Note>
       )}
       {!readOnly && (
         <>
@@ -289,17 +285,13 @@ export function SlotPanel({
       )}
       {slot.status === 'PENDING_APPLICATION' && (
         <div className="border-t border-border pt-md">
-          <Note>
-            Ô đang có đơn thuê chờ xử lý nên chưa tạm ngưng được. Hãy duyệt hoặc từ chối đơn ở Hộp
-            duyệt trước; hệ thống không tự huỷ đơn của hộ kinh doanh.
-          </Note>
+          <Note>Ô có đơn thuê chờ xử lý: duyệt hoặc từ chối ở Hộp duyệt trước khi tạm ngưng.</Note>
         </div>
       )}
       {slot.status === 'ACTIVE' && (
         <div className="border-t border-border pt-md">
           <Note>
-            Ô đang có hợp đồng. Muốn dừng kinh doanh tại ô này, hãy đình chỉ hoặc thu hồi giấy phép
-            ở mục Tuần tra để hộ kinh doanh được thông báo và có căn cứ.
+            Ô đang có hợp đồng: muốn dừng, đình chỉ hoặc thu hồi giấy phép ở mục Tuần tra.
           </Note>
         </div>
       )}
@@ -307,8 +299,9 @@ export function SlotPanel({
         <Button label="Xoá ô" variant="danger" onPress={() => setConfirmDelete(true)} />
       ) : (
         !readOnly && (
-          <p className="text-body-sm text-muted">
-            Ô đã có lịch sử (đơn, hợp đồng, vi phạm…) nên không xoá được; dùng Tạm ngưng.
+          <p className="relative flex items-center gap-1 text-body-sm text-muted">
+            Không xoá được ô này
+            <HelpTip text="Ô đã có lịch sử (đơn, hợp đồng, vi phạm…) nên không xoá được; dùng Tạm ngưng." />
           </p>
         )
       )}

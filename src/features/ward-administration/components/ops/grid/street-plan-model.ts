@@ -146,7 +146,10 @@ export type BayItem =
   | { kind: 'slot'; placed: Placed<WardSlot> }
   | { kind: 'feature'; placed: Placed<WardStreetFeature> };
 
-/** One position of a row and what stands there (null = still free). */
+/**
+ * One position of a row and what stands there (null = still free). `centerMeters` is where along
+ * the street it is: the item's own spot, or for a free position the spot a new item would take.
+ */
 export type Bay = { index: number; centerMeters: number; item: BayItem | null };
 
 export type RowPlan = {
@@ -155,16 +158,46 @@ export type RowPlan = {
   planned: number | null;
   /** Items standing on this side beyond the planned count (they still get a position). */
   overflow: number;
-  /** Metres from one position to the next. */
-  pitchMeters: number;
   bays: Bay[];
 };
 
+/** Clear room kept between a new item and the one before it, in metres. */
+export const NEW_ITEM_GAP_METERS = 1;
+/** The longest size offered: the room a new item needs past the last one. */
+const LONGEST_TEMPLATE_METERS = Math.max(...SLOT_TEMPLATES.map((t) => t.alongMeters));
+
+/** The stretch of street an item takes, start and end in metres. */
+function extent(it: BayItem): [number, number] {
+  const half = (it.kind === 'slot' ? slotAlong(it.placed.item) : FEATURE_ALONG_METERS) / 2;
+  return [it.placed.alongMeters - half, it.placed.alongMeters + half];
+}
+
 /**
- * One side of the street as `planned` positions spread evenly along the axis (as many as there
- * are items if more stand there; one past the last item while nothing is planned). Each slot and
- * each piece of street furniture takes the position nearest to where it stands, keeping their
- * order along the street, so an item removed between two others leaves a free position.
+ * Where a new item on a side goes: just after the last one when the street has room for it there,
+ * otherwise in the middle of the widest gap between the items (or before the first).
+ */
+export function freeSpot(items: readonly BayItem[], lengthMeters: number): number {
+  const taken = items.map(extent).sort((a, b) => a[0] - b[0]);
+  const lastEnd = Math.max(0, ...taken.map(([, e]) => e));
+  const room = NEW_ITEM_GAP_METERS + LONGEST_TEMPLATE_METERS;
+  if (taken.length === 0 || lengthMeters - lastEnd >= room) {
+    const at = (taken.length ? lastEnd + NEW_ITEM_GAP_METERS : 0) + LONGEST_TEMPLATE_METERS / 2;
+    return Math.min(at, Math.max(lengthMeters - LONGEST_TEMPLATE_METERS / 2, 0));
+  }
+  let best: [number, number] = [lastEnd, Math.max(lastEnd, lengthMeters)];
+  let from = 0;
+  for (const [s, e] of taken) {
+    if (s - from > best[1] - best[0]) best = [from, s];
+    from = Math.max(from, e);
+  }
+  return (best[0] + best[1]) / 2;
+}
+
+/**
+ * One side of the street as `planned` positions (as many as there are items if more stand there;
+ * one past the last item while nothing is planned). The slots and street furniture come first,
+ * packed in their order along the street; the free positions follow, each standing for the spot a
+ * new item would take on the street (see freeSpot).
  */
 export function planRow(
   layout: DesignerLayout,
@@ -182,31 +215,15 @@ export function planRow(
   ].sort((a, b) => a.placed.alongMeters - b.placed.alongMeters);
   const m = items.length;
   const count = Math.max(planned ?? m + 1, m);
-  const pitch = count > 0 && lengthMeters > 0 ? lengthMeters / count : 0;
-  // With no usable street length (or a stray coordinate) an item simply keeps its turn in line.
-  const ideal = items.map((it, k) => {
-    const raw = pitch > 0 ? Math.floor(it.placed.alongMeters / pitch) : k;
-    return Math.min(count - 1, Math.max(0, Number.isFinite(raw) ? raw : k));
-  });
-  // Forward: never before the previous item. Backward: leave room for the items still to come.
-  const at = [...ideal];
-  for (let k = 0; k < m; k++) at[k] = Math.max(at[k]!, k === 0 ? 0 : at[k - 1]! + 1);
-  for (let k = m - 1; k >= 0; k--) {
-    at[k] = Math.min(at[k]!, count - (m - k), k === m - 1 ? count - 1 : at[k + 1]! - 1);
-  }
-  const bays: Bay[] = Array.from({ length: count }, (_, index) => ({
-    index,
-    centerMeters: (index + 0.5) * pitch,
-    item: null,
-  }));
-  items.forEach((it, k) => {
-    bays[at[k]!]!.item = it;
+  const spot = freeSpot(items, Math.max(lengthMeters, 0));
+  const bays: Bay[] = Array.from({ length: count }, (_, index) => {
+    const item = items[index] ?? null;
+    return { index, centerMeters: item ? item.placed.alongMeters : spot, item };
   });
   return {
     side,
     planned,
     overflow: planned != null && m > planned ? m - planned : 0,
-    pitchMeters: pitch,
     bays,
   };
 }

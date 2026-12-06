@@ -577,7 +577,7 @@ export function PriorityExplainer({ live }: { live: boolean }) {
         {live ? (
           <>
             <li>+20 điểm cho mỗi vi phạm trong hợp đồng của hồ sơ gia hạn.</li>
-            <li>+100 điểm khi hồ sơ gia hạn quá hạn xử lý (NĐ 241/2026, ≤3 ngày làm việc).</li>
+            <li>+100 điểm khi hồ sơ gia hạn quá hạn xử lý (≤3 ngày làm việc).</li>
             <li>Điểm của hồ sơ đăng ký do hệ thống chấm theo lịch sử điểm bán.</li>
           </>
         ) : (
