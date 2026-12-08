@@ -189,7 +189,40 @@ export type WardEnrollmentItem = {
   /** The real vendor_id a violation record (recordViolation's vendorId) must use -- not `id`
    * above, which is the registration id. */
   vendorId: number;
+  /** When the current filing was received, and the day its result is due (03 working days).
+   * Absent from servers older than the registration procedure. */
+  submittedAt?: string | null;
+  resultDueOn?: string | null;
+  isOverdue?: boolean;
 };
+
+/** One condition the office checks before issuing the certificate. */
+export type WardProcedureCheck = {
+  key: 'DOCUMENTS' | 'IDENTITY' | 'NAME' | 'BUSINESS_LINE' | 'FEE' | string;
+  label: string;
+  passed: boolean;
+  detail: string;
+};
+
+/** The registration procedure: receipt and due day, checks, fee, certificate. */
+export type WardEnrollmentProcedure = {
+  receiptNumber: string | null;
+  submittedAt: string | null;
+  resultDueOn: string | null;
+  isOverdue: boolean;
+  fee: {
+    status: 'PAID' | 'EXEMPT';
+    amount: number | null;
+    receiptNumber: string | null;
+    recordedAt: string;
+    recordedByName: string | null;
+  } | null;
+  certificateNumber: string | null;
+  certificateIssuedAt: string | null;
+  checks: WardProcedureCheck[];
+};
+
+export type EnrollmentDocumentKind = 'receipt' | 'certificate' | 'notice';
 /** A contract in force (ACTIVE or SUSPENDED) that a violation can be recorded against. */
 export type WardViolationTargetSlot = {
   contractId: number;
@@ -285,6 +318,8 @@ export type WardEnrollmentDetail = WardEnrollmentItem & {
   /** X01: drafted by the voice assistant and accepted by the vendor before filing. A label only
    * -- the review is the same. Absent from servers older than the voice assistant. */
   assistedByAi?: boolean;
+  /** Absent from servers older than the registration procedure. */
+  procedure?: WardEnrollmentProcedure | null;
 };
 
 export type WardRentalApplicationItem = {
@@ -695,6 +730,14 @@ export const complianceApi = {
     }),
   /** BR-41 KYC gate: officer confirms they compared the vendor against their physical/chip
    * CCCD. The backend refuses decideEnrollment's APPROVE until this has been called. */
+  /** Records the registration fee: paid (amount + receipt number) or exempt. Required before APPROVE. */
+  recordEnrollmentFee: (
+    id: string,
+    fee: { exempt: boolean; amount: number | null; receiptNumber: string | null },
+  ) => apiPost<WardEnrollmentDetail>(`/ward/enrollments/${id}/fee`, fee),
+  /** The procedure documents (.docx): receipt, certificate or notice. */
+  enrollmentProcedureDocument: (id: string, kind: EnrollmentDocumentKind) =>
+    apiGetBlob(`/ward/enrollments/${id}/procedure-documents/${kind}`),
   confirmIdentity: (id: string, note: string) =>
     apiPost<WardEnrollmentDetail>(`/ward/enrollments/${id}/confirm-identity`, { note }),
   /** Mẫu số 01 Phụ lục II, TT 68/2025/TT-BTC -- same content as the vendor's own copy, plus the

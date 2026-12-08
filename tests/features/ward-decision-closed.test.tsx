@@ -155,7 +155,7 @@ describe('a registration that is no longer open', () => {
       <RegistrationReviewScreen />,
     );
 
-    expect(await screen.findByRole('button', { name: 'Duyệt điểm bán' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Yêu cầu bổ sung' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Từ chối' })).toBeInTheDocument();
     expect(screen.queryByText('Hồ sơ không còn chờ quyết định')).not.toBeInTheDocument();

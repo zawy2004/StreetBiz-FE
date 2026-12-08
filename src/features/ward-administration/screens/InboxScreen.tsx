@@ -378,7 +378,10 @@ function LiveInboxScreen() {
         riskScore: risk?.score ?? 0,
         riskBreakdown: risk?.breakdown ?? [],
         onPress: () => navigate(`/ward/inbox/registrations/${r.id}`),
-        submittedAt: r.createdAt,
+        submittedAt: r.submittedAt ?? r.createdAt,
+        // Step 2 of the procedure: the office owes the result 03 working days after receipt.
+        slaDueAt: r.resultDueOn ? `${r.resultDueOn}T23:59:59+07:00` : undefined,
+        isOverdue: r.isOverdue ?? false,
       };
     });
 

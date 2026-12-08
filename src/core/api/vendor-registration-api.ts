@@ -111,7 +111,27 @@ export type ApiRegistration = {
   identityVerifiedAt: string | null;
   identityVerificationNote: string | null;
   householdMembers: ApiHouseholdMember[];
+  /** Where the file stands at the registration office: receipt and due day, fee, certificate.
+   * Absent on a draft (never filed) and from servers older than the procedure. */
+  procedure?: ApiRegistrationProcedure | null;
 };
+
+/** The registration procedure at the ward (cơ quan đăng ký kinh doanh cấp xã). */
+export type ApiRegistrationProcedure = {
+  receiptNumber: string;
+  submittedAt: string;
+  /** 03 working days after the filing was received (yyyy-MM-dd). */
+  resultDueOn: string | null;
+  isOverdue: boolean;
+  feeStatus: 'PAID' | 'EXEMPT' | null;
+  feeAmount: number | null;
+  feeReceiptNumber: string | null;
+  certificateNumber: string | null;
+  certificateIssuedAt: string | null;
+};
+
+/** The procedure documents: the filing receipt, the certificate, the notice of a decision. */
+export type ProcedureDocumentKind = 'receipt' | 'certificate' | 'notice';
 
 export type ApiEvidence = {
   evidenceId: number;
@@ -225,4 +245,8 @@ export const vendorRegistrationApi = {
    * "BẢN NHÁP" until the ward approves it. */
   downloadDocument: (registrationId: number, format: 'docx' | 'pdf'): Promise<Blob> =>
     apiGetBlob(`/vendor/registrations/${registrationId}/document?format=${format}`),
+
+  /** The household's procedure documents (.docx): receipt, certificate or notice. */
+  downloadProcedureDocument: (registrationId: number, kind: ProcedureDocumentKind): Promise<Blob> =>
+    apiGetBlob(`/vendor/registrations/${registrationId}/procedure-documents/${kind}`),
 };

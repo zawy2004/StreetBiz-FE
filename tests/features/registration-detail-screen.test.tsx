@@ -8,6 +8,9 @@ import { vendorRegistrationApi, type ApiRegistration } from '@/core/api';
 import { useNewRegistrationStore } from '@/features/business-registrations/new-registration-store';
 import { RegistrationDetailScreen } from '@/features/business-registrations/screens/RegistrationDetailScreen';
 
+const saveFile = vi.hoisted(() => vi.fn());
+vi.mock('@/core/utils/save-file', () => ({ saveFile }));
+
 // REG-03 detail, REG-04 edit and REG-05 withdraw against the live API.
 vi.mock('@/core/config/env', () => ({
   env: { apiBaseUrl: 'https://api.example.test/api', useMockApi: false, appEnv: 'test' },
@@ -199,5 +202,67 @@ describe('RegistrationDetailScreen', () => {
     mount('6');
     expect(await screen.findByText('Không tìm thấy hồ sơ.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Về danh sách hồ sơ/ })).toHaveAttribute('href', '/vendor/registrations');
+  });
+});
+
+describe('the registration procedure', () => {
+  const procedure = {
+    receiptNumber: '5.1/TNHS',
+    submittedAt: '2026-11-02T02:00:00Z',
+    resultDueOn: '2026-11-05',
+    isOverdue: false,
+    feeStatus: null,
+    feeAmount: null,
+    feeReceiptNumber: null,
+    certificateNumber: null,
+    certificateIssuedAt: null,
+  } as const;
+
+  it('shows the receipt and the day the result is due, and downloads the receipt', async () => {
+    stubDetail({ procedure });
+    const file = new Blob(['docx']);
+    const download = vi
+      .spyOn(vendorRegistrationApi, 'downloadProcedureDocument')
+      .mockResolvedValue(file);
+    mount();
+
+    expect(await screen.findByText('Tiến trình đăng ký hộ kinh doanh')).toBeInTheDocument();
+    expect(screen.getByText(/Số 5\.1\/TNHS/)).toBeInTheDocument();
+    expect(screen.getByText(/Hẹn trả kết quả ngày 5\/11\/2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Giấy chứng nhận/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Giấy tiếp nhận hồ sơ/ }));
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(file, 'GiayTiepNhan_5.docx'));
+    expect(download).toHaveBeenCalledWith(5, 'receipt');
+  });
+
+  it('offers the certificate once approved and the notice when the ward asks for more', async () => {
+    stubDetail({
+      registrationStatus: 'APPROVED',
+      procedure: {
+        ...procedure,
+        certificateNumber: 'HKD-10-000005',
+        certificateIssuedAt: '2026-11-04T02:00:00Z',
+      },
+    });
+    mount();
+    expect(await screen.findByText(/Đã cấp Giấy chứng nhận số HKD-10-000005/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Giấy chứng nhận ĐKHKD/ })).toBeInTheDocument();
+    cleanup();
+
+    stubDetail({
+      registrationStatus: 'MORE_INFORMATION_REQUIRED',
+      reviewDecisionReason: 'Bổ sung ảnh CCCD',
+      procedure,
+    });
+    mount();
+    expect(await screen.findByRole('button', { name: /Thông báo của phường/ })).toBeInTheDocument();
+  });
+
+  it('says when the result is overdue', async () => {
+    stubDetail({ procedure: { ...procedure, isOverdue: true } });
+    mount();
+    expect(await screen.findByText(/Đã quá ngày hẹn trả kết quả/)).toBeInTheDocument();
   });
 });

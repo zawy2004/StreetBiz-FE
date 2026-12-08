@@ -143,7 +143,7 @@ describe('registration review in the demo', () => {
   });
 
   it.each([
-    ['Duyệt điểm bán', 'APPROVED'],
+    ['Duyệt & cấp giấy chứng nhận', 'APPROVED'],
     ['Từ chối', 'REJECTED'],
     ['Yêu cầu bổ sung', 'MORE_INFORMATION_REQUIRED'],
   ])('%s updates the demo record and goes back', async (label, status) => {
@@ -210,15 +210,15 @@ describe('registration review against the server', () => {
     expect(confirm).toHaveBeenCalledWith('42', 'khớp');
     expect(screen.getByText('bởi Cán bộ B')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Duyệt điểm bán' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' }));
     expect(await screen.findByText('hộp thư')).toBeInTheDocument();
     expect(decide).toHaveBeenCalledWith(
       '42',
       'APPROVE',
-      'Hồ sơ đủ điều kiện về trật tự đô thị',
+      'Hồ sơ hợp lệ, đủ điều kiện cấp Giấy chứng nhận đăng ký hộ kinh doanh',
       'UNDER_REVIEW',
     );
-    expect(toast()).toBe('Đã xác nhận đủ điều kiện điểm bán vỉa hè');
+    expect(toast()).toBe('Đã cấp Giấy chứng nhận đăng ký hộ kinh doanh');
   });
 
   it('sends a rejection or a request for more papers with the note', async () => {
@@ -298,5 +298,117 @@ describe('registration review against the server', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tải .pdf' }));
     await waitFor(() => expect(toast()).toBe('Lỗi tải'));
+  });
+});
+
+describe('the registration procedure at the ward', () => {
+  beforeEach(() => {
+    mode.live = true;
+  });
+
+  const procedure = (over: Record<string, unknown> = {}) => ({
+    receiptNumber: '42.1/TNHS',
+    submittedAt: '2026-11-02T02:00:00Z',
+    resultDueOn: '2026-11-05',
+    isOverdue: true,
+    fee: null,
+    certificateNumber: null,
+    certificateIssuedAt: null,
+    checks: [
+      { key: 'DOCUMENTS', label: 'Thành phần hồ sơ đầy đủ', passed: true, detail: 'Đủ giấy tờ.' },
+      {
+        key: 'IDENTITY',
+        label: 'Đã đối chiếu giấy tờ tùy thân',
+        passed: true,
+        detail: 'Đã đối chiếu.',
+      },
+      {
+        key: 'NAME',
+        label: 'Tên hộ kinh doanh không trùng trong phường',
+        passed: true,
+        detail: 'Không trùng.',
+      },
+      {
+        key: 'BUSINESS_LINE',
+        label: 'Ngành, nghề không thuộc danh mục cấm',
+        passed: true,
+        detail: 'Không cấm.',
+      },
+      {
+        key: 'FEE',
+        label: 'Đã nộp lệ phí đăng ký',
+        passed: false,
+        detail: 'Chưa ghi nhận lệ phí.',
+      },
+    ],
+    ...over,
+  });
+
+  it('shows the receipt, the overdue due day and every check, and records the fee', async () => {
+    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(
+      detail({ identityVerified: true, procedure: procedure() }) as never,
+    );
+    const record = vi.spyOn(complianceApi, 'recordEnrollmentFee').mockResolvedValue(
+      detail({
+        identityVerified: true,
+        procedure: procedure({
+          fee: {
+            status: 'PAID',
+            amount: 100000,
+            receiptNumber: 'BL-7',
+            recordedAt: '2026-11-03T02:00:00Z',
+            recordedByName: 'Cán bộ B',
+          },
+        }),
+      }) as never,
+    );
+    mount('42');
+
+    expect(await screen.findByText('Thủ tục đăng ký hộ kinh doanh')).toBeInTheDocument();
+    expect(screen.getByText(/Giấy tiếp nhận số 42\.1\/TNHS/)).toBeInTheDocument();
+    expect(screen.getByText(/Quá hạn trả kết quả 5\/11\/2026/)).toBeInTheDocument();
+    expect(screen.getByText('Tên hộ kinh doanh không trùng trong phường')).toBeInTheDocument();
+
+    // Approval stops on the unmet fee before reaching the server.
+    const decide = vi
+      .spyOn(complianceApi, 'decideEnrollment')
+      .mockResolvedValue(undefined as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' }));
+    expect(toast()).toMatch(/Chưa ghi nhận lệ phí/);
+    expect(decide).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Số tiền (đồng)'), { target: { value: '100.000' } });
+    fireEvent.change(screen.getByLabelText('Số biên lai'), { target: { value: ' BL-7 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận lệ phí' }));
+
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith('42', {
+        exempt: false,
+        amount: 100000,
+        receiptNumber: 'BL-7',
+      }),
+    );
+    expect(await screen.findByText(/100\.000 đ, biên lai BL-7/)).toBeInTheDocument();
+  });
+
+  it('records an exemption without an amount', async () => {
+    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(
+      detail({ procedure: procedure() }) as never,
+    );
+    const record = vi
+      .spyOn(complianceApi, 'recordEnrollmentFee')
+      .mockResolvedValue(detail({ procedure: procedure() }) as never);
+    mount('42');
+
+    fireEvent.click(await screen.findByLabelText('Miễn lệ phí'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận lệ phí' }));
+
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith('42', {
+        exempt: true,
+        amount: null,
+        receiptNumber: null,
+      }),
+    );
   });
 });
