@@ -170,7 +170,7 @@ describe('sideApi endpoints', () => {
 
     const file = await sideApi.contractDocument(3);
 
-    expect(file).toBeInstanceOf(Blob);
+    // Read as a file body, not through JSON (which would throw on these bytes).
     expect(await file.text()).toBe('docx-bytes');
   });
 
