@@ -151,6 +151,7 @@ describe('sideApi endpoints', () => {
     ['withdrawRenewal', () => sideApi.withdrawRenewal(3, 9), 'POST', '/api/vendor/rental-contracts/3/renewals/9/withdraw'],
     ['cancelContract', () => sideApi.cancelContract(3, 'Trả ô'), 'POST', '/api/vendor/rental-contracts/3/cancel'],
     ['getPermit', () => sideApi.getPermit(3), 'GET', '/api/vendor/rental-contracts/3/permit'],
+    ['contractDocument', () => sideApi.contractDocument(3), 'GET', '/api/vendor/rental-contracts/3/document'],
     ['proposeSlot', () => sideApi.proposeSlot({ registrationId: 1, zoneId: 1, latitude: 16, longitude: 108, proposalPhotoUrl: '/p.jpg' }), 'POST', '/api/vendor/slot-proposals'],
     ['requestAddressChange', () => sideApi.requestAddressChange({ registrationId: 1, newAddress: '45 Hoàng Diệu' }), 'POST', '/api/vendor/address-changes'],
     ['acceptTransfer', () => sideApi.acceptTransfer(5), 'POST', '/api/vendor/slot-transfers/5/accept'],
@@ -162,6 +163,15 @@ describe('sideApi endpoints', () => {
     expect(init.method ?? 'GET').toBe(method);
     const parsed = new URL(url);
     expect(parsed.pathname + parsed.search).toBe(path);
+  });
+
+  it('returns the contract document as a file, not parsed JSON', async () => {
+    fetchMock.mockReturnValueOnce(Promise.resolve(new Response('docx-bytes', { status: 200 })));
+
+    const file = await sideApi.contractDocument(3);
+
+    // Read as a file body, not through JSON (which would throw on these bytes).
+    expect(await file.text()).toBe('docx-bytes');
   });
 
   it('sends the renewal term and cancellation reason in the body', async () => {

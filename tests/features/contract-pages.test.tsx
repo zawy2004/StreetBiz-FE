@@ -4,10 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { vi } from 'vitest';
 
+import { ToastHost } from '@/components/feedback';
 import type { RentalContract } from '@/core/api/side-api';
 import { SideApiError } from '@/core/api/side-api';
 
-const api = vi.hoisted(() => ({ getContract: vi.fn(), getSlot: vi.fn(), requestTransfer: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getContract: vi.fn(),
+  getSlot: vi.fn(),
+  requestTransfer: vi.fn(),
+  contractDocument: vi.fn(),
+}));
+const saveFile = vi.hoisted(() => vi.fn());
+vi.mock('@/core/utils/save-file', () => ({ saveFile }));
 
 vi.mock('@/core/api/side-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/core/api/side-api')>();
@@ -128,6 +136,31 @@ describe('Chi tiết hợp đồng', () => {
     expect(screen.queryByText('Thao tác')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Gia hạn/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Còn \d+ ngày/)).not.toBeInTheDocument();
+  });
+
+  it('downloads the contract as a .docx, also once it has ended', async () => {
+    const file = new Blob(['docx']);
+    api.contractDocument.mockResolvedValue(file);
+    api.getContract.mockResolvedValue(contract('CANCELLED', -3));
+    const user = userEvent.setup();
+    renderAt('/vendor/slots/contracts/5', '/vendor/slots/contracts/:id', <ContractDetailScreen />);
+
+    await user.click(await screen.findByRole('button', { name: /Tải hợp đồng/ }));
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(file, 'HopDongThueO_5.docx'));
+  });
+
+  it('says why when the contract cannot be downloaded', async () => {
+    api.contractDocument.mockRejectedValue(new SideApiError(403, 'Bạn không có quyền thực hiện thao tác này.'));
+    api.getContract.mockResolvedValue(contract('ACTIVE', 60));
+    const user = userEvent.setup();
+    render(<ToastHost />);
+    renderAt('/vendor/slots/contracts/5', '/vendor/slots/contracts/:id', <ContractDetailScreen />);
+
+    await user.click(await screen.findByRole('button', { name: /Tải hợp đồng/ }));
+
+    expect(await screen.findByText('Bạn không có quyền thực hiện thao tác này.')).toBeInTheDocument();
+    expect(saveFile).not.toHaveBeenCalled();
   });
 
   it('shows an error with a retry when the contract cannot be loaded', async () => {

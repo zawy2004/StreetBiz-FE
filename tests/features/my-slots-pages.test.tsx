@@ -13,7 +13,10 @@ const api = vi.hoisted(() => ({
   getSlot: vi.fn(),
   getContract: vi.fn(),
   declineTransfer: vi.fn(),
+  contractDocument: vi.fn(),
 }));
+const saveFile = vi.hoisted(() => vi.fn());
+vi.mock('@/core/utils/save-file', () => ({ saveFile }));
 
 vi.mock('@/core/api/side-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/core/api/side-api')>();
@@ -218,6 +221,19 @@ describe('Hợp đồng thuê ô', () => {
     await user.click(screen.getByRole('button', { name: 'Gia hạn' }));
 
     expect(await screen.findByText('renewal page')).toBeInTheDocument();
+  });
+
+  it('downloads the contract of the card whose button is pressed', async () => {
+    const file = new Blob(['docx']);
+    api.contractDocument.mockResolvedValue(file);
+    const user = userEvent.setup();
+    renderAt('/vendor/slots/contracts', <ContractsListScreen />);
+    await screen.findByText('NVL-2');
+
+    await user.click(screen.getAllByRole('button', { name: /Tải hợp đồng/ })[1]!);
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(file, 'HopDongThueO_2.docx'));
+    expect(api.contractDocument).toHaveBeenCalledWith(2);
   });
 
   it('says so when there are no contracts', async () => {

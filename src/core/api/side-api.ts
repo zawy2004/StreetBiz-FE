@@ -293,6 +293,8 @@ export async function sideRequest<T>(
   path: string,
   init: RequestInit = {},
   token = getAccessToken() ?? '',
+  /** 'blob' for a file download; the default reads the JSON body. */
+  responseType: 'json' | 'blob' = 'json',
 ): Promise<T> {
   const base = env.apiBaseUrl.replace(/\/$/, '');
   if (!base) throw new SideApiError(0, 'Ứng dụng chưa được cấu hình địa chỉ máy chủ.');
@@ -344,6 +346,7 @@ export async function sideRequest<T>(
     );
   }
   if (response.status === 204) return undefined as T;
+  if (responseType === 'blob') return response.blob() as Promise<T>;
   return response.json() as Promise<T>;
 }
 
@@ -434,6 +437,9 @@ export const sideApi = {
     }),
   getPermit: (contractId: number) =>
     sideRequest<DigitalPermit>(`/vendor/rental-contracts/${contractId}/permit`),
+  /** The contract as a .docx, filled in by the backend. */
+  contractDocument: (contractId: number) =>
+    sideRequest<Blob>(`/vendor/rental-contracts/${contractId}/document`, {}, undefined, 'blob'),
 
   // SIDE-11
   proposeSlot: (body: {

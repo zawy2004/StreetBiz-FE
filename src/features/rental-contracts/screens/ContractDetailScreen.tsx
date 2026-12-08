@@ -20,6 +20,7 @@ import { formatAreaSqm, formatHours, formatSize } from '@/features/sidewalk-slot
 import { BUSINESS_CATEGORY_LABELS } from '@/features/sidewalk-slots/slot-stats';
 import { useAuthStore } from '@/store/auth-store';
 import { TermRing } from '../components/TermRing';
+import { useContractDocument } from '../useContractDocument';
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('vi-VN');
 
@@ -57,6 +58,8 @@ export function ContractDetailScreen() {
   const openRenewal = renewals.data?.find(
     (r) => r.renewalStatus === 'PENDING' || r.renewalStatus === 'UNDER_REVIEW',
   );
+
+  const contractFile = useContractDocument();
 
   const withdrawRenewal = useMutation({
     mutationFn: () => sideApi.withdrawRenewal(contractId, openRenewal!.renewalId),
@@ -206,6 +209,14 @@ export function ContractDetailScreen() {
               ) : null}
               <Stat label="Mã hợp đồng">{`#${data.contractId}`}</Stat>
             </dl>
+
+            <Button
+              label="Tải hợp đồng (.docx)"
+              variant="outline"
+              loading={contractFile.downloadingId === data.contractId}
+              onPress={() => void contractFile.download(data.contractId)}
+              icon={<Icon name="download" size={18} color="currentColor" />}
+            />
 
             {expiringSoon && !openRenewal && (
               <Callout tone="pending">
