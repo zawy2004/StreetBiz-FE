@@ -19,6 +19,9 @@ type Props = {
   onRenew: () => void;
   /** Live contracts: open the digital permit (the permit page looks it up on the server). */
   onPermit?: () => void;
+  /** Download the contract as a .docx. */
+  onDownload?: () => void;
+  downloading?: boolean;
 };
 
 /**
@@ -26,7 +29,16 @@ type Props = {
  * 14 days (with the one "Gia hạn"), the slot code in signage letters, the term
  * ring with the days left, the daily price, and the ways on.
  */
-export function ContractCard({ contract, live, today, onOpen, onRenew, onPermit }: Props) {
+export function ContractCard({
+  contract,
+  live,
+  today,
+  onOpen,
+  onRenew,
+  onPermit,
+  onDownload,
+  downloading = false,
+}: Props) {
   const slot = useQuery({
     queryKey: ['side', 'slot', contract.slotId],
     queryFn: () => sideApi.getSlot(contract.slotId),
@@ -126,6 +138,17 @@ export function ContractCard({ contract, live, today, onOpen, onRenew, onPermit 
             onPress={onOpen}
             icon={<Icon name="arrow-right" size={18} color="currentColor" />}
           />
+          {onDownload ? (
+            <div className="col-span-2">
+              <Button
+                label="Tải hợp đồng (.docx)"
+                variant="outline"
+                loading={downloading}
+                onPress={onDownload}
+                icon={<Icon name="download" size={18} color="currentColor" />}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     </article>

@@ -11,6 +11,7 @@ import { ContractCard } from '@/features/sidewalk-slots/components/ContractCard'
 import { MySlotsTabs } from '@/features/sidewalk-slots/components/MySlotsTabs';
 import { contractProgress, splitContracts } from '@/features/sidewalk-slots/my-slots-view';
 import { TermTimeline } from '../components/TermTimeline';
+import { useContractDocument } from '../useContractDocument';
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('vi-VN');
 
@@ -31,10 +32,13 @@ export function ContractsListScreen() {
 
   const { live, ended } = splitContracts(contracts.data ?? []);
   const today = new Date();
+  const contractFile = useContractDocument();
   const card = (contractId: number) => ({
     onOpen: () => navigate(`/vendor/slots/contracts/${contractId}`),
     onRenew: () => navigate(`/vendor/slots/contracts/${contractId}/renewal`),
     onPermit: () => navigate(`/vendor/slots/contracts/${contractId}/permit`),
+    onDownload: () => void contractFile.download(contractId),
+    downloading: contractFile.downloadingId === contractId,
   });
 
   return (
