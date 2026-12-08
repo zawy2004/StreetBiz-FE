@@ -69,12 +69,7 @@ export type FeeComponent = {
 };
 
 export type StreetFeatureType =
-  | 'TRANSFORMER'
-  | 'HYDRANT'
-  | 'TREE'
-  | 'LIGHT_POLE'
-  | 'BUS_STOP'
-  | 'PARKING';
+  'TRANSFORMER' | 'HYDRANT' | 'TREE' | 'LIGHT_POLE' | 'BUS_STOP' | 'PARKING';
 
 export type StreetFeature = {
   featureId: number;
@@ -198,6 +193,28 @@ export type RentalContract = {
   updatedAt: string | null;
   /** Whether a digital permit exists yet. Absent on an older API, where every contract is asked. */
   hasPermit?: boolean;
+  /** The ground the contract lets; given when one contract is read, not in the list. */
+  survey?: SlotSurvey | null;
+};
+
+/** A let slot's size, orientation, neighbours and fixed marks, for checking it with a tape. */
+export type SlotSurvey = {
+  /** CONTRACT: recorded at signing. SLOT: the slot's current figures. */
+  source: 'CONTRACT' | 'SLOT';
+  latitude: number;
+  longitude: number;
+  widthMeters: number | null;
+  lengthMeters: number | null;
+  areaSquareMeters: number | null;
+  bearingDegrees: number | null;
+  neighbors: { slotCode: string; edgeGapMeters: number; directionDegrees: number }[];
+  landmarks: {
+    label: string;
+    featureType: string;
+    alongMeters: number;
+    crossMeters: number;
+    directionDegrees: number;
+  }[];
 };
 
 export type RenewalRequest = {
@@ -310,10 +327,7 @@ export async function sideRequest<T>(
       },
     });
   } catch {
-    throw new SideApiError(
-      0,
-      'Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.',
-    );
+    throw new SideApiError(0, 'Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.');
   }
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))) as {
@@ -355,7 +369,9 @@ function query(params: Record<string, string | number | boolean | undefined>): s
     string,
     string | number | boolean,
   ][];
-  return entries.length ? '?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&') : '';
+  return entries.length
+    ? '?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+    : '';
 }
 
 export const sideApi = {

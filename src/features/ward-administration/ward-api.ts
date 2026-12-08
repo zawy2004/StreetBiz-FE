@@ -1,4 +1,5 @@
 import { apiGet, apiGetBlob, apiPathFromFileUrl, apiPost, apiPut, apiUpload } from '@/core/api';
+import type { SlotSurvey } from '@/core/api/side-api';
 import type { PlacementIssue } from './ward-config-api';
 
 // Business-registration review ("registrations") is NOT a CaseKind: it goes through
@@ -290,6 +291,8 @@ export type InspectPermitResult = {
   /** False when the slot belongs to another ward: the permit's validity is shown, but the ids
    * to act on are withheld and acting on it is that ward's job (absent from an older server). */
   isOwnWard?: boolean;
+  /** Size, neighbours and fixed marks of the slot; own ward only. */
+  survey?: SlotSurvey | null;
 };
 
 export type PenaltyScheduleItem = {

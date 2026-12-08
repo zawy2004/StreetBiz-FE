@@ -415,17 +415,20 @@ export function SlotGridMap({
   }, [unprojectRef]);
 
   const focusKey = focus?.key;
-  useEffect(() => {
+  const applyFocus = () => {
     if (!focus) return;
     if ('area' in focus) {
       const box = mapRef.current?.getMap()?.getContainer?.();
-      camera.showArea(focus.area, box?.clientWidth ?? 800, box?.clientHeight ?? 500);
+      // The box measures 0 until the map has laid out. The extra margin top and bottom keeps the
+      // area clear of the address search above and of a laptop screen's fold below.
+      camera.showArea(focus.area, box?.clientWidth || 800, (box?.clientHeight || 500) - 140);
       return;
     }
     camera.centreOn(focus.point, 18);
-    // Only a new key re-centres; the point object itself is recreated on every parent render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey]);
+  };
+  // Only a new key re-centres; the point object itself is recreated on every parent render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(applyFocus, [focusKey]);
 
   // The line between two batch pins runs from the first to the second, then the tape label pops.
   const segment: readonly MapPoint[] | null =
@@ -694,6 +697,8 @@ export function SlotGridMap({
         onError={onError}
         interactiveLayerIds={raised ? SLOT_TAP_LAYERS : undefined}
         onViewportChange={(v: SceneViewport) => camera.onUserMove(v)}
+        // A view asked for before the map had loaded is overwritten by its first viewport report.
+        onLoad={applyFocus}
         onClick={(event: MapEvent & { features?: { properties?: { slotId?: number } }[] }) => {
           const hit = event.features?.find((f) => f.properties?.slotId != null);
           const slot = hit ? slots.find((s) => s.slotId === hit.properties!.slotId) : undefined;
