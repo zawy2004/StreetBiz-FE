@@ -15,7 +15,11 @@ import {
   type WardRenewalDetail,
   type WardRenewalItem,
 } from '@/features/ward-administration/ward-api';
+import { wardConfigApi } from '@/features/ward-administration/ward-config-api';
 import { useAuthStore } from '@/store/auth-store';
+
+const saveFile = vi.hoisted(() => vi.fn());
+vi.mock('@/core/utils/save-file', () => ({ saveFile }));
 
 vi.mock('@/core/config/env', () => ({
   env: { apiBaseUrl: 'https://api.example.test/api', useMockApi: false, appEnv: 'test' },
@@ -135,6 +139,103 @@ describe('ward review screens (live)', () => {
     );
   });
 
+  it('transfer: shows the slot, the contract, both households and the fee schedule, and downloads the contract', async () => {
+    vi.spyOn(wardApi, 'get').mockResolvedValue({
+      ...base,
+      id: '4',
+      kind: 'transfers',
+      status: 'ACCEPTED_BY_RECEIVER',
+      actions: ['REJECT'],
+      queuePosition: null,
+      outstanding: 900000,
+      contractTerm: '28/11/2026 – 27/05/2027',
+      transfer: {
+        contractId: 2,
+        contractStatus: 'ACTIVE',
+        startDate: '2026-11-28',
+        endDate: '2027-05-27',
+        termDays: 181,
+        contractCreatedAt: '2026-11-28T03:00:00Z',
+        acceptedAt: '2026-12-07T09:30:00Z',
+        slot: {
+          slotId: 8,
+          slotCode: 'BD-08',
+          zoneName: 'Bạch Đằng',
+          zoneCode: 'HC1-BD',
+          latitude: 16.073563,
+          longitude: 108.224622,
+          widthMeters: 2,
+          lengthMeters: 3,
+          bearingDegrees: null,
+          openFrom: '06:00:00',
+          openTo: '22:00:00',
+          businessCategory: null,
+          rentalMode: 'STANDARD',
+          pricePerDay: 30000,
+          monthlyPrice: 900000,
+          priceSetForSlot: false,
+        },
+        from: {
+          vendorId: 1,
+          fullName: 'Trần Thị Ba',
+          phone: '0905000001',
+          businessName: 'Bánh mì Cô Ba',
+          vendorType: 'ITINERANT',
+          registrationStatus: 'APPROVED',
+          businessAddress: null,
+        },
+        to: {
+          vendorId: 2,
+          fullName: 'Lê Văn Bốn',
+          phone: '0905000002',
+          businessName: 'Chè Bốn Mùa',
+          vendorType: 'FIXED_STOREFRONT',
+          registrationStatus: 'APPROVED',
+          businessAddress: '40 Bạch Đằng',
+        },
+        money: {
+          feesBilled: 2300000,
+          feesPaid: 1400000,
+          feesOutstanding: 900000,
+          overdueInstalments: 1,
+          deposit: 500000,
+          penaltiesUnpaid: 0,
+        },
+        instalments: [
+          { dueDate: '2026-11-28', amount: 1400000, depositAmount: 500000, status: 'PAID' },
+          { dueDate: '2026-12-28', amount: 900000, depositAmount: 0, status: 'OVERDUE' },
+        ],
+        violationCount: 0,
+      },
+    });
+    // The ward grid is not reachable: the slot still shows with its coordinates and a map link.
+    vi.spyOn(wardConfigApi, 'slotGrid').mockRejectedValue(new Error('offline'));
+    const file = new Blob(['docx']);
+    const download = vi.spyOn(wardApi, 'transferContractDocument').mockResolvedValue(file);
+    mount('/ward/inbox/reviews/transfers/4', '/ward/inbox/reviews/:kind/:id', <WardCaseScreen />);
+
+    expect(await screen.findByText('Hợp đồng thuê ô #2')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mở Google Maps' })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps?q=16.073563,108.224622',
+    );
+    expect(screen.getByText('Bánh mì Cô Ba')).toBeInTheDocument();
+    expect(screen.getByText('Chè Bốn Mùa')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /0905000002/ })).toHaveAttribute(
+      'href',
+      'tel:0905000002',
+    );
+    expect(screen.getByText('1 kỳ quá hạn')).toBeInTheDocument();
+    // Instalments read as a payer would: paid / overdue, not the shared "Chờ duyệt".
+    expect(screen.getByText('ĐÃ NỘP')).toBeInTheDocument();
+    expect(screen.getByText('QUÁ HẠN')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Tải hợp đồng/ }));
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(file, 'HopDongThueO_2.docx'));
+    expect(download).toHaveBeenCalledWith('4');
+  });
+
   it('invalid id is refused before any lookup', () => {
     const get = vi.spyOn(wardApi, 'get');
     mount(
@@ -202,6 +303,58 @@ describe('ward review screens (live)', () => {
         'Đủ điều kiện',
       ),
     );
+  });
+
+  it('inbox: each figure filters the queue to the files it counts, and pressing it again clears it', async () => {
+    const renewal = (id: string, vendorName: string, isOverdue: boolean) =>
+      ({
+        id,
+        contractId: Number(id),
+        slotCode: `NVL-0${id}`,
+        slotStreet: 'Nguyễn Văn Linh',
+        vendorName,
+        status: 'PENDING',
+        requestedTermDays: 30,
+        currentEndDate: '2026-10-15',
+        proposedEndDate: '2026-11-14',
+        pricePerDay: 50000,
+        totalFee: 1500000,
+        isFastTrackEligible: false,
+        violationCount: 0,
+        createdAt: '2026-10-05T02:00:00',
+        slaDueAt: '2026-10-08T10:00:00',
+        isOverdue,
+      }) as WardRenewalItem;
+    vi.spyOn(complianceApi, 'listEnrollments').mockResolvedValue([]);
+    vi.spyOn(complianceApi, 'listRentalApplications').mockResolvedValue([]);
+    vi.spyOn(complianceApi, 'listRenewals').mockImplementation((status?: string) =>
+      Promise.resolve(
+        status === 'PENDING'
+          ? [renewal('1', 'Quán Đúng Hạn', false), renewal('2', 'Quán Trễ Hạn', true)]
+          : [],
+      ),
+    );
+    vi.spyOn(complianceApi, 'riskQueue').mockResolvedValue([]);
+    vi.spyOn(wardVendorReportsApi, 'list').mockResolvedValue([]);
+    mount('/ward/inbox', '/ward/inbox', <InboxScreen />);
+    expect(await screen.findByText('Quán Đúng Hạn - Gia hạn ô NVL-01')).toBeInTheDocument();
+
+    const overdue = screen.getByRole('button', { name: /^Quá hạn xử lý: 1\./ });
+    fireEvent.click(overdue);
+
+    expect(overdue).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Quán Đúng Hạn - Gia hạn ô NVL-01')).not.toBeInTheDocument();
+    expect(screen.getByText('Quán Trễ Hạn - Gia hạn ô NVL-02')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Đang lọc: Quá hạn xử lý (1 hồ sơ)');
+
+    fireEvent.click(overdue);
+
+    expect(overdue).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^Đang chờ: 2\./ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('Quán Đúng Hạn - Gia hạn ô NVL-01')).toBeInTheDocument();
   });
 
   it('renewal already decided: shows the recorded decision and no decision controls', async () => {
