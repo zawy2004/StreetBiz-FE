@@ -5,9 +5,10 @@
 **React web client for StreetBiz, the sidewalk-vendor management and marketplace platform for the wards of Đà Nẵng.**
 
 [![CI](https://github.com/zawy2004/StreetBiz-FE/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/zawy2004/StreetBiz-FE/actions/workflows/ci.yml)
-![React 19](https://img.shields.io/badge/React-19.2-61DAFB?logo=react&logoColor=black)
+[![E2E](https://github.com/zawy2004/StreetBiz-FE/actions/workflows/e2e.yml/badge.svg?branch=develop)](https://github.com/zawy2004/StreetBiz-FE/actions/workflows/e2e.yml)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel&logoColor=white)
 
@@ -25,17 +26,19 @@
 - [Getting started](#getting-started)
 - [Environment variables](#environment-variables)
 - [Scripts and quality checks](#scripts-and-quality-checks)
+- [End-to-end journeys](#end-to-end-journeys)
 - [Project structure](#project-structure)
 - [Routing and access control](#routing-and-access-control)
 - [Design system](#design-system)
 - [Deployment](#deployment)
+- [Install and offline permit (PWA)](#install-and-offline-permit-pwa)
 - [Documentation](#documentation)
 
 ## Overview
 
 StreetBiz Web is a single-page app for desktop and mobile browsers. It covers every role
 in StreetBiz, each with its own route tree and navigation: a bottom tab bar on phones and a
-sidebar from 1024 px up. It talks to [StreetBiz-BE](https://github.com/zawy2004/StreetBiz-BE)
+sidebar from 1024 px up, in a light and a dark theme. It talks to [StreetBiz-BE](https://github.com/zawy2004/StreetBiz-BE)
 over REST and SignalR. A built-in mock layer also lets the whole app run without a backend
 for demos.
 
@@ -43,34 +46,34 @@ for demos.
 
 | Role | Screens |
 | --- | --- |
-| **Guest and customer** | Vendor map, permit check by QR, public vendor profiles, storefronts and menus, cart and checkout, order tracking, ratings and reports, AI assistant, chat with vendors |
-| **Vendor** | Business registration with eKYC, slot proposals, rentals and renewals, fees and invoices, digital permit and price board, storefront and menu, incoming orders, payout accounts, household tax |
-| **Ward authority** | Registration review queue, slots and pricing zones, slot transfers, fee schedules and collection reports, violations and penalties, food safety |
+| **Guest and customer** | Vendor map, permit and food-safety check by QR, public vendor profiles, storefronts and menus, cart and checkout, order tracking, ratings and reports, AI assistant, chat with vendors |
+| **Vendor** | Household business registration with its documents and VNPT eKYC, the slot map by street, slot proposals, rentals and renewals, fees and invoices, digital permit and price board, the food-safety (ATTP) dossier and prefilled application form, storefront and menu, incoming orders, payout accounts, household tax |
+| **Ward authority** | Registration review queue, slots and pricing zones with street segments and areas on the map, slot tenancy, slot transfers, fee schedules and collection reports, patrol, violations and penalties paid to the State Treasury, food safety |
 | **Platform administrator** | Food categories, content moderation, order complaints, accounts, platform dashboard and report export |
 
-All users also get sign-in with a password or an SMS OTP, password reset, session
-management and notifications.
+All users also get sign-in with a password or an SMS OTP, password reset, email verification,
+session management and notifications.
 
 ## Tech stack
 
 | Concern | Choice |
 | --- | --- |
-| Framework | React 19.2, Vite 6, TypeScript strict (`noUncheckedIndexedAccess`) |
+| Framework | React 19, Vite 8, TypeScript 6 strict (`noUncheckedIndexedAccess`) |
 | Routing | React Router 7, role-scoped route trees |
 | Server state | TanStack Query 5, Axios |
 | Client state | Zustand (session, cart, mock data) |
-| Forms | React Hook Form and Zod |
+| Forms | React Hook Form and Zod 4 |
 | Real time | `@microsoft/signalr` with polling fallback |
-| UI | Tailwind CSS 3, design tokens in `src/theme/`, React Icons, Motion |
-| Maps and QR | Goong Maps, `qrcode.react`, `jsqr` |
+| UI | Tailwind CSS 3, design tokens in `src/theme/`, React Icons, Motion, dnd-kit |
+| Maps and QR | Goong Maps (`@goongmaps/goong-map-react`) with Esri tiles as the fallback, `qrcode.react`, `jsqr` |
 | Content | React Markdown with GFM for assistant replies |
-| Quality | Vitest, React Testing Library, axe-core, ESLint, Prettier |
+| Quality | Vitest, React Testing Library, axe-core, Playwright, ESLint, Prettier |
 
 ## Getting started
 
 ### Prerequisites
 
-- Node.js 20 or newer and npm
+- Node.js 22 (the version CI uses) and npm
 - For live mode: StreetBiz-BE running locally (see its README)
 
 ### Install and run
@@ -119,13 +122,17 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_API_BASE_URL` | API base URL, for example `https://localhost:7147/api` |
+| `VITE_API_BASE_URL` | API base URL, for example `https://localhost:7147/api`. A build fails without it unless mock mode is on |
 | `VITE_USE_MOCK_API` | `true` runs on the mock layer with no backend |
-| `VITE_APP_ENV` | `development` shows demo shortcuts. Use `production` for real builds |
+| `VITE_APP_ENV` | `development` shows demo shortcuts. Defaults to the build mode, so a production build is `production` |
 | `VITE_ENABLE_AI_COMPLIANCE` | AI suggestion cards |
+| `VITE_ENABLE_CHATBOT` | The assistant. On unless set to `false` |
 | `VITE_ENABLE_PHASE_2` | Marketplace screens (storefront, menu, cart, checkout) |
 | `VITE_ENABLE_PUSH_NOTIFICATIONS` | Browser push notifications |
-| `VITE_GOONG_MAPTILES_KEY`, `VITE_CARTO_API_KEY` | Optional map tiles. Without them the maps fall back to Esri tiles |
+| `VITE_ENABLE_VOICE_REGISTRATION` | Voice-guided business registration. Off by default |
+| `VITE_ENABLE_PAYMENT_SANDBOX` | Sandbox payment buttons, for test environments only |
+| `VITE_GOONG_MAPTILES_KEY` | Goong **Maptiles** key (optional). Without it the maps fall back to Esri tiles |
+| `VITE_CARTO_API_KEY` | Legacy. No screen reads it any more |
 | `VITE_CITY_FEEDBACK_PHONE`, `VITE_CITY_FEEDBACK_URL` | Đà Nẵng's 1022 citizen feedback channel, linked from the public QR page |
 
 > [!CAUTION]
@@ -143,6 +150,8 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 | `npm run typecheck` | TypeScript, no output |
 | `npm test` | Vitest, run once |
 | `npm run test:watch` | Vitest in watch mode |
+| `npm run e2e` | Playwright journeys against a running API |
+| `npm run e2e:report` | Open the last Playwright report |
 
 Before opening a pull request, run:
 
@@ -152,6 +161,14 @@ npm run lint; npm run typecheck; npm test; npm run build
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same four steps on every
 pull request.
+
+## End-to-end journeys
+
+Vitest checks one screen at a time against mocked APIs. The Playwright journeys in [e2e/](e2e/) run
+the real web app against a real StreetBiz-BE and SQL Server: vendor onboarding, slot rental,
+order pickup, sessions across tabs, concurrent ward decisions and email notifications.
+[.github/workflows/e2e.yml](.github/workflows/e2e.yml) builds the whole stack and runs them on every
+pull request. [e2e/README.md](e2e/README.md) explains how to run them on your machine.
 
 ## Project structure
 
@@ -168,11 +185,15 @@ src/
 ├── providers/      App providers (React Query)
 ├── hooks/          Shared hooks (breakpoint, countdown, polling, ...)
 ├── theme/          Colour, type and spacing tokens
+├── types/          Shared types
 └── utils/          Pure helpers
 
-tests/
+tests/              Vitest
 ├── components/  ├── features/  ├── navigation/
-├── a11y/        ├── utils/     └── e2e/
+├── a11y/        ├── utils/     ├── build/
+└── e2e/            Scripts that smoke-test a live API
+
+e2e/                Playwright journeys (tests, fixtures, support)
 ```
 
 ## Routing and access control
@@ -184,6 +205,8 @@ tests/
 | `/ward` | Ward authorities |
 | `/platform` | Platform administrators |
 | `/auth`, `/account` | Shared sign-in and account pages |
+| `/q/:token` | Anyone: the public permit check behind a printed QR code |
+| `/legal` | Anyone: terms, privacy, slot rules and the legal basis |
 
 `RoleShell` wraps each tree with `RoleGuard`, so a signed-in account can only reach its own
 role's routes. The real path tree is [src/router.tsx](src/router.tsx). The role matrix is in
@@ -191,25 +214,43 @@ role's routes. The real path tree is [src/router.tsx](src/router.tsx). The role 
 
 ## Design system
 
-"Heritage Tech" tokens live in `src/theme/` and feed `tailwind.config.ts` directly, so the CSS
-and the TypeScript tokens never drift:
+The "Phố Việt Đương Đại" palette lives in `src/theme/`. Every colour resolves through a CSS custom
+property defined in [src/index.css](src/index.css), once for the light theme and once for the dark
+one, and the same tokens feed `tailwind.config.ts`, so the CSS and the TypeScript tokens never drift.
 
-| Token | Value | Use |
-| --- | --- | --- |
-| Primary | `#C84B31` | Main actions |
-| Secondary | `#E09F3E` | Highlights |
-| Tertiary | `#2D7D46` | Approved and verified states |
-| Indigo | `#1A2238` | Navigation chrome |
-| Fonts | Be Vietnam Pro, Plus Jakarta Sans (tabular) | Text, and money or codes |
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| Primary | `#B53F08` | `#FF8A4C` | Main actions |
+| Brand | `#FF6A1F` | `#FF7A33` | Large marks, never small text |
+| Secondary | `#FFB703` | `#FFC233` | Advisory and pending states |
+| Tertiary | `#0A743D` | `#4ED18A` | Approved and verified states |
+| Indigo | `#0A5FA8` | `#7DB6F5` | Civic actions and selected states |
 
-Screens follow a few rules: one primary action per screen, three status tones, and no raw
-coordinates or legal citations shown to the user.
+| Font | Use |
+| --- | --- |
+| Be Vietnam Pro | Interface text |
+| Archivo | Display headings, money and codes |
+| Newsreader | Editorial text |
+
+Screens follow a few rules: one primary action per screen, four status tones (ok, pending,
+danger, neutral), and no raw coordinates or legal citations shown to the user.
 
 ## Deployment
 
-The site is deployed on **Vercel** from this repository. [vercel.json](vercel.json) sets the
-Vite build, the SPA rewrite and long-lived caching for hashed `/assets`. The API and database
-run on a VPS (see the backend's [docs/deploy-vps.md](https://github.com/zawy2004/StreetBiz-BE/blob/develop/docs/deploy-vps.md)).
+The site is deployed on **Vercel** from this repository and served at
+[www.streetbiz.id.vn](https://www.streetbiz.id.vn). [vercel.json](vercel.json) sets the Vite build,
+the SPA rewrite, the security headers and long-lived caching for hashed `/assets`. The API and
+database run on a VPS (see the backend's [docs/deploy-vps.md](https://github.com/zawy2004/StreetBiz-BE/blob/develop/docs/deploy-vps.md)).
+
+| Branch | What Vercel does |
+| --- | --- |
+| `develop` | **Production.** Every merge goes live on the public site |
+| Pull requests and other branches | A preview deployment with its own URL |
+| `main` | The release record, kept in step with `develop` by a release pull request |
+
+> [!IMPORTANT]
+> Merging into `develop` publishes to production. Release the API first when a change needs a new
+> endpoint or field, and merge here only after its `/health` is green.
 
 Set these in *Vercel → Settings → Environment Variables*, then redeploy, because `VITE_*` values
 are baked in at build time:
@@ -218,7 +259,7 @@ are baked in at build time:
 | --- | --- |
 | `VITE_API_BASE_URL` | `https://<api-domain>/api`. Must be HTTPS: the build refuses localhost or plain HTTP on Vercel |
 | `VITE_APP_ENV` | `production` |
-| `VITE_GOONG_MAPTILES_KEY`, `VITE_CARTO_API_KEY` | Optional |
+| `VITE_GOONG_MAPTILES_KEY` | Optional |
 
 The API must allow the site's origin (`Cors__AllowedOrigins__N` in the VPS `api.env`).
 `Permit__PublicScanBaseUrl` must point at the same domain so printed QR codes open this site.
