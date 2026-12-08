@@ -30,6 +30,59 @@ export type WardCase = {
   documents: WardDocument[] | null;
   /** REG-06: flagged for expedited handling. */
   fastTrack: boolean;
+  /** Transfers only: the contract being handed over, both households and its money (WARD-12). */
+  transfer?: WardTransferDetail | null;
+};
+
+/** WARD-12: what the officer reads beside a transfer request before deciding it. */
+export type WardTransferDetail = {
+  contractId: number;
+  contractStatus: string;
+  startDate: string;
+  endDate: string;
+  termDays: number;
+  contractCreatedAt: string;
+  acceptedAt: string | null;
+  slot: {
+    slotId: number;
+    slotCode: string;
+    zoneName: string;
+    zoneCode: string | null;
+    latitude: number;
+    longitude: number;
+    widthMeters: number | null;
+    lengthMeters: number | null;
+    bearingDegrees: number | null;
+    openFrom: string | null;
+    openTo: string | null;
+    businessCategory: string | null;
+    rentalMode: string;
+    pricePerDay: number;
+    monthlyPrice: number;
+    priceSetForSlot: boolean;
+  };
+  from: WardTransferParty;
+  to: WardTransferParty;
+  money: {
+    feesBilled: number;
+    feesPaid: number;
+    feesOutstanding: number;
+    overdueInstalments: number;
+    deposit: number;
+    penaltiesUnpaid: number;
+  };
+  instalments: { dueDate: string; amount: number; depositAmount: number; status: string }[];
+  violationCount: number;
+};
+
+export type WardTransferParty = {
+  vendorId: number;
+  fullName: string | null;
+  phone: string | null;
+  businessName: string | null;
+  vendorType: string | null;
+  registrationStatus: string | null;
+  businessAddress: string | null;
 };
 export type WardDocument = {
   evidenceType: string;
@@ -66,6 +119,9 @@ export const wardApi = {
   list: (kind: CaseKind, page: number) => apiGet<CasePage>(`/ward/cases/${kind}?page=${page}`),
   get: (kind: CaseKind, id: string) =>
     apiGet<WardCase>(`/ward/cases/${kind}/${encodeURIComponent(id)}`),
+  /** WARD-12: the rental contract a transfer request hands over, as the household's .docx. */
+  transferContractDocument: (id: string) =>
+    apiGetBlob(`/ward/cases/transfers/${encodeURIComponent(id)}/contract-document`),
   decide: (record: WardCase, decision: string, reason: string) =>
     apiPost<WardCase>(`/ward/cases/${record.kind}/${record.id}/decision`, {
       decision,
