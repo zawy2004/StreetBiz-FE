@@ -109,6 +109,13 @@ describe('complianceApi', () => {
     ['decideRenewal', () => complianceApi.decideRenewal('4', 'REJECT', 'Còn nợ phí', 'PENDING'), '/ward/renewals/4/decision', { decision: 'REJECT', reason: 'Còn nợ phí', expectedStatus: 'PENDING' }],
     ['inspectPermit', () => complianceApi.inspectPermit('GP-1', 16, 108, '/p.jpg'), '/ward/permits/inspect', { permitCodeOrPayload: 'GP-1', latitude: 16, longitude: 108, inspectionPhotoUrl: '/p.jpg' }],
     ['permitAction defaults the threshold flag', () => complianceApi.permitAction(3, 'SUSPEND', 'Vi phạm 3 lần'), '/ward/permits/3/action', { action: 'SUSPEND', reason: 'Vi phạm 3 lần', basedOnComplianceThreshold: false }],
+    ['permitAction sends a term only for a suspension', () => complianceApi.permitAction(3, 'SUSPEND', 'Tái phạm', false, 6), '/ward/permits/3/action', { action: 'SUSPEND', suspensionMonths: 6 }],
+    ['permitAction drops a term on revoke', () => complianceApi.permitAction(3, 'REVOKE', 'Tái phạm', false, 6), '/ward/permits/3/action', { action: 'REVOKE', suspensionMonths: undefined }],
+    ['addExhibit', () => complianceApi.addExhibit(11, { description: 'Bàn nhựa', quantity: 2, unit: 'cái', condition: 'Còn nguyên', holdGround: 'VERIFY', sealed: true, violatorSigned: true }), '/ward/violations/11/exhibits', { description: 'Bàn nhựa', quantity: 2, unit: 'cái', condition: 'Còn nguyên', holdGround: 'VERIFY', sealed: true, violatorSigned: true }],
+    ['decideExhibitHold', () => complianceApi.decideExhibitHold(11, '01/QĐ-TGTV', [5]), '/ward/violations/11/exhibits/hold-decision', { decisionNumber: '01/QĐ-TGTV', exhibitIds: [5] }],
+    ['extendExhibitHold', () => complianceApi.extendExhibitHold(11, { exhibitIds: [5], ground: 'COMPLEX', until: '2026-12-10', decisionNumber: '02/QĐ', reason: 'Phức tạp' }), '/ward/violations/11/exhibits/extend-hold', { exhibitIds: [5], ground: 'COMPLEX', until: '2026-12-10', decisionNumber: '02/QĐ', reason: 'Phức tạp' }],
+    ['returnExhibit', () => complianceApi.returnExhibit(11, 5, 'Giữ nhầm'), '/ward/violations/11/exhibits/5/return', { note: 'Giữ nhầm' }],
+    ['sanctionViolation with a warning, a suspension and confiscation', () => complianceApi.sanctionViolation(11, 2, 'QĐ-03', undefined, false, undefined, undefined, { sanctionForm: 'WARNING', warningReason: 'Lần đầu', permitSuspensionMonths: 3, permitSuspensionReason: 'Giảm nhẹ', confiscatedExhibitIds: [5], confiscationIntentional: true }), '/ward/violations/11/sanction', { sanctionForm: 'WARNING', warningReason: 'Lần đầu', permitSuspensionMonths: 3, permitSuspensionReason: 'Giảm nhẹ', confiscatedExhibitIds: [5], confiscationIntentional: true }],
     ['recordExplanation', () => complianceApi.recordExplanation(11, 'Tôi sẽ dọn ngay'), '/ward/violations/11/explanation', { content: 'Tôi sẽ dọn ngay' }],
     ['deliverViolation refused', () => complianceApi.deliverViolation(11, null, true, 'Không ký'), '/ward/violations/11/deliver', { deliveredToName: null, refused: true, refusalReason: 'Không ký' }],
     ['aiEncroachmentCheck', () => complianceApi.aiEncroachmentCheck('/api/uploads/evidence/2/a.jpg', 2, 3, 4), '/ward/ai/encroachment-check', { photoUrl: '/api/uploads/evidence/2/a.jpg', slotWidth: 2, slotLength: 3, slotId: 4 }],
@@ -161,8 +168,9 @@ describe('complianceApi', () => {
   it('downloads the enrollment and violation documents as blobs', async () => {
     await complianceApi.downloadEnrollmentDocument('5', 'pdf');
     await complianceApi.downloadViolationDocument(11);
+    await complianceApi.downloadExhibitHoldDocument(11, 6);
 
-    expect(api.apiGetBlob.mock.calls.map((c) => c[0])).toEqual(['/ward/enrollments/5/document?format=pdf', '/ward/violations/11/document']);
+    expect(api.apiGetBlob.mock.calls.map((c) => c[0])).toEqual(['/ward/enrollments/5/document?format=pdf', '/ward/violations/11/document', '/ward/violations/11/exhibits/6/document']);
   });
 
   it('uploads evidence as a multipart file field', async () => {

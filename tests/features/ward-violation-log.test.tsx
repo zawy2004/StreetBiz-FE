@@ -126,7 +126,9 @@ describe('ward violation log /ward/patrol/violations', () => {
     await screen.findByRole('list', { name: 'Biên bản vi phạm' });
 
     await user.click(screen.getByRole('tab', { name: 'Đã quyết định' }));
-    await waitFor(() => expect(list).toHaveBeenCalledWith('UNPAID,PAID,WAIVED,CANCELLED', 1));
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith('UNPAID,PAID,WARNED,WAIVED,CANCELLED', 1),
+    );
     await user.click(screen.getByRole('tab', { name: 'Tất cả' }));
     await waitFor(() => expect(list).toHaveBeenCalledWith(undefined, 1));
 

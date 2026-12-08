@@ -44,6 +44,7 @@ const STATUS_LABEL: Record<string, string> = {
   CANCELLED: 'Đã miễn',
   UNPAID: 'Chưa nộp',
   WAIVED: 'Đã miễn',
+  WARNED: 'Đã cảnh cáo',
 };
 
 /** A fine is CANCELLED when its decision was annulled; a fee instalment is CANCELLED when waived. */

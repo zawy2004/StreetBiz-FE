@@ -203,7 +203,7 @@ describe('W16 PermitActionScreen (live)', () => {
     await user.click(screen.getByRole('button', { name: 'Đã khắc phục vi phạm' }));
     await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
 
-    expect(action).toHaveBeenCalledWith(128, 'REINSTATE', 'Đã khắc phục vi phạm', false);
+    expect(action).toHaveBeenCalledWith(128, 'REINSTATE', 'Đã khắc phục vi phạm', false, undefined);
     expect(await screen.findByText('patrol')).toBeInTheDocument();
   });
 
@@ -220,7 +220,7 @@ describe('W16 PermitActionScreen (live)', () => {
     await user.type(screen.getByLabelText(/Lý do xử lý/), '  Tái phạm lần 3  ');
     await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
 
-    expect(action).toHaveBeenCalledWith(128, 'REVOKE', 'Tái phạm lần 3', true);
+    expect(action).toHaveBeenCalledWith(128, 'REVOKE', 'Tái phạm lần 3', true, undefined);
     expect(await screen.findByText('patrol')).toBeInTheDocument();
     expect(useToastStore.getState().message).toBe('Đã thu hồi giấy phép sử dụng hè phố');
   });
