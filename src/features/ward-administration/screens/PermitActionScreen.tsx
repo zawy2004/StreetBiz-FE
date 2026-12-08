@@ -17,6 +17,8 @@ import {
   StampPreview,
   type PermitActionKind,
 } from '../components/ops/permit-action/PermitActionParts';
+import { SuspensionTermField } from '../components/ops/violation/SanctionFormParts';
+import { parseSuspensionMonths } from '../components/ops/violation/sanction-form-utils';
 import { complianceApi } from '../ward-api';
 
 const DONE: Record<PermitActionKind, string> = {
@@ -56,6 +58,14 @@ export function PermitActionScreen() {
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [basedOnComplianceThreshold, setBasedOnComplianceThreshold] = useState(false);
+  // The ward suspends the permit it issued (a management measure, not the tước-giấy-phép sanction
+  // of Điều 25 Luật XLVPHC, which only a sanction decision imposes): 1 to 24 months, or '' to
+  // leave it open until reinstated.
+  const [suspensionMonths, setSuspensionMonths] = useState('');
+  const termInvalid =
+    action === 'SUSPEND' &&
+    suspensionMonths.trim() !== '' &&
+    parseSuspensionMonths(suspensionMonths) === null;
   const reasonRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
 
   if (!permit && !isLiveApi)
@@ -77,13 +87,25 @@ export function PermitActionScreen() {
       showToast('Vui lòng nhập lý do xử lý cụ thể (từ 5 đến 500 ký tự)');
       return;
     }
+    if (termInvalid) {
+      showToast('Thời hạn đình chỉ từ 1 đến 24 tháng.');
+      return;
+    }
+    const months =
+      action === 'SUSPEND' ? (parseSuspensionMonths(suspensionMonths) ?? undefined) : undefined;
 
     if (isLiveApi && permitId) {
       setLoading(true);
       try {
         const idNum = Number(permitId);
-        await complianceApi.permitAction(idNum, action, trimmed, basedOnComplianceThreshold);
-        showToast(DONE[action]);
+        await complianceApi.permitAction(
+          idNum,
+          action,
+          trimmed,
+          basedOnComplianceThreshold,
+          months,
+        );
+        showToast(months ? `${DONE[action]} trong ${months} tháng` : DONE[action]);
         navigate(-1);
         return;
       } catch (err) {
@@ -127,7 +149,7 @@ export function PermitActionScreen() {
           <Button
             label={loading ? 'Đang xử lý...' : 'Xác nhận xử lý'}
             variant={action === 'REINSTATE' ? 'approve' : 'danger'}
-            disabled={loading || reason.trim().length < 5}
+            disabled={loading || reason.trim().length < 5 || termInvalid}
             onPress={submit}
           />
         </StickyActions>
@@ -159,12 +181,28 @@ export function PermitActionScreen() {
 
         <div className="flex min-w-0 flex-col gap-lg">
           <ActionChoice
-            label="Hành động xử lý hành chính"
+            label="Biện pháp quản lý giấy phép"
             value={action}
             onChange={setAction}
             busy={loading}
             suspended={suspended}
           />
+
+          {action === 'SUSPEND' ? (
+            <>
+              <SuspensionTermField
+                label="Thời hạn đình chỉ"
+                value={suspensionMonths}
+                onChange={setSuspensionMonths}
+                allowNone
+              />
+              <p className="text-body-sm text-muted">
+                Đây là biện pháp của phường với tư cách cơ quan cấp phép. Tước quyền sử dụng giấy
+                phép theo Điều 25 Luật XLVPHC chỉ áp dụng bằng quyết định xử phạt vi phạm hành
+                chính.
+              </p>
+            </>
+          ) : null}
 
           <div className="flex flex-col gap-sm [&_textarea]:text-[16px]">
             <TextField

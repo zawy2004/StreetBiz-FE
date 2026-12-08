@@ -17,6 +17,9 @@ import {
   violationTypeLabels,
   wardApi,
   type PenaltyScheduleItem,
+  type SanctionForm,
+  type ViolationExhibit,
+  type ViolationExhibitInput,
   type WardViolationDetail,
 } from '../ward-api';
 import { hhmm, vnDateOf, wardConfigApi } from '../ward-config-api';
@@ -43,6 +46,22 @@ import {
   SanctionAmount,
   SignerBlock,
 } from '../components/ops/violation/FollowUpPanels';
+import {
+  ConfiscationChoice,
+  ExhibitDraftList,
+  ExhibitList,
+  HeldExhibitsPanel,
+  SuspensionTermField,
+  Tick,
+  type ExtendHoldInput,
+} from '../components/ops/violation/SanctionFormParts';
+import {
+  EMPTY_EXHIBIT,
+  exhibitFromDraft,
+  parseSuspensionMonths,
+  suspensionFrame,
+  type ExhibitDraft,
+} from '../components/ops/violation/sanction-form-utils';
 import { VendorPicker } from '../components/ops/violation/VendorPicker';
 import {
   ViolationTargetPicker,
@@ -57,6 +76,7 @@ import { violationDescriptionFromReport } from '../vendor-report-view';
 const DECIDED_LABELS: Record<string, string> = {
   UNPAID: 'Đã ra quyết định, chưa nộp phạt',
   PAID: 'Đã nộp phạt',
+  WARNED: 'Đã cảnh cáo, không phạt tiền',
   WAIVED: 'Đã miễn phạt',
   CANCELLED: 'Quyết định đã huỷ',
 };
@@ -178,6 +198,9 @@ export function RecordViolationScreen({
   // showing empty fields; switching one off clears what was typed, so nothing hidden is sent.
   const [witnessNeeded, setWitnessNeeded] = useState(false);
   const [containmentNeeded, setContainmentNeeded] = useState(false);
+  // Tang vật, phương tiện held at the scene (mục 9 of Mẫu 01); switched off = none sent.
+  const [exhibitsHeld, setExhibitsHeld] = useState(false);
+  const [exhibitDrafts, setExhibitDrafts] = useState<ExhibitDraft[]>([]);
   // Điều 61 Luật XLVPHC: the violator's right to giải trình before a sanction may issue.
   const [explanationRequired, setExplanationRequired] = useState(false);
   const [explanationMethod, setExplanationMethod] = useState<'DIRECT' | 'WRITTEN'>('WRITTEN');
@@ -236,6 +259,17 @@ export function RecordViolationScreen({
   // Luật XLVPHC) -- the amount is the configured rate unless they do, and then with a reason.
   const [fineOverride, setFineOverride] = useState<number | null>(null);
   const [fineReason, setFineReason] = useState('');
+  // Điều 21 Luật XLVPHC: the main sanction is a warning or a fine; the extra ones are tước
+  // quyền sử dụng giấy phép (Điều 25) and confiscating held exhibits (Điều 26) -- each only where
+  // the chosen rate row says the decree provides it.
+  const [sanctionForm, setSanctionForm] = useState<SanctionForm>('FINE');
+  const [warningReason, setWarningReason] = useState('');
+  const [suspendPermit, setSuspendPermit] = useState(false);
+  const [suspensionMonths, setSuspensionMonths] = useState('');
+  const [suspensionReason, setSuspensionReason] = useState('');
+  const [confiscatedIds, setConfiscatedIds] = useState<number[]>([]);
+  const [confiscationIntentional, setConfiscationIntentional] = useState(false);
+  const isWarning = sanctionForm === 'WARNING';
 
   useEffect(() => {
     if (!isLiveApi) return;
@@ -320,6 +354,17 @@ export function RecordViolationScreen({
       showToast('Vui lòng nhập mô tả hành vi vi phạm hiện trường');
       return;
     }
+    const exhibitInputs: ViolationExhibitInput[] = [];
+    if (exhibitsHeld) {
+      for (const [index, draft] of exhibitDrafts.entries()) {
+        const input = exhibitFromDraft(draft);
+        if (typeof input === 'string') {
+          showToast(`Tang vật ${index + 1}: ${input}`);
+          return;
+        }
+        exhibitInputs.push(input);
+      }
+    }
 
     if (isLiveApi) {
       if (photoUri && !photoFileUrl) {
@@ -345,6 +390,7 @@ export function RecordViolationScreen({
           explanationRequired,
           explanationMethod: explanationRequired ? explanationMethod : undefined,
           sourceReportId: sourceReportId ? Number(sourceReportId) : undefined,
+          exhibits: exhibitInputs.length > 0 ? exhibitInputs : undefined,
         });
         setCreatedViolation(res);
         // The rate that applies is the one in force on the violation date, for this violation's own type.
@@ -430,6 +476,9 @@ export function RecordViolationScreen({
         hasOverduePenalty: false,
         overduePenaltyDays: null,
       },
+      exhibits: exhibitInputs.map((input, index) =>
+        mockExhibit(mockViolId + index + 1, input, true),
+      ),
     });
 
     if (mockAiSuggestion.penaltyScheduleId) {
@@ -470,14 +519,43 @@ export function RecordViolationScreen({
       return;
     }
 
+    if (isWarning && !warningAllowed) {
+      showToast('Điều khoản đã dẫn không quy định hình thức cảnh cáo cho hành vi này.');
+      return;
+    }
+    if (isWarning && !warningReason.trim()) {
+      showToast('Nhập lý do áp dụng hình thức cảnh cáo.');
+      return;
+    }
+    const suspending = suspendPermit && frame != null;
+    const months = suspending ? parseSuspensionMonths(suspensionMonths, frame) : null;
+    if (suspending && months === null) {
+      showToast(`Thời hạn tước quyền sử dụng giấy phép từ ${frame.min} đến ${frame.max} tháng.`);
+      return;
+    }
+    if (suspending && months !== frame.middle && !suspensionReason.trim()) {
+      showToast(
+        `Thời hạn khác mức trung bình (${frame.middle} tháng) phải ghi tình tiết giảm nhẹ hoặc tăng nặng.`,
+      );
+      return;
+    }
+    const confiscating = confiscationAllowed ? confiscatedIds : [];
+    if (confiscating.length > 0 && !confiscationIntentional) {
+      showToast('Xác nhận vi phạm nghiêm trọng do lỗi cố ý trước khi tịch thu tang vật.');
+      return;
+    }
+
+    // A warning has no money in it, so neither a payment time nor a moved amount applies.
     const dueDays = Number(paymentDays);
-    if (!Number.isInteger(dueDays) || dueDays < 10 || dueDays > 180) {
+    if (!isWarning && (!Number.isInteger(dueDays) || dueDays < 10 || dueDays > 180)) {
       showToast('Thời hạn nộp phạt từ 10 đến 180 ngày.');
       return;
     }
 
     const moved =
-      fineOverride != null && fineOverride !== chosenSanction?.penaltyAmount ? fineOverride : null;
+      !isWarning && fineOverride != null && fineOverride !== chosenSanction?.penaltyAmount
+        ? fineOverride
+        : null;
     if (moved != null) {
       if (fineBracket && (moved < fineBracket.min || moved > fineBracket.max)) {
         showToast(
@@ -502,7 +580,16 @@ export function RecordViolationScreen({
           sanctionNotes.trim() || undefined,
           acknowledgeEarlySanction,
           moved != null ? { amount: moved, reason: fineReason.trim() } : undefined,
-          dueDays,
+          isWarning ? undefined : dueDays,
+          {
+            sanctionForm,
+            warningReason: isWarning ? warningReason.trim() : undefined,
+            permitSuspensionMonths: months ?? undefined,
+            permitSuspensionReason:
+              months != null && months !== frame?.middle ? suspensionReason.trim() : undefined,
+            confiscatedExhibitIds: heldExhibits.length > 0 ? confiscating : undefined,
+            confiscationIntentional: confiscating.length > 0 ? true : undefined,
+          },
         );
         setExplanationBlockedMessage(null);
       } else {
@@ -516,10 +603,15 @@ export function RecordViolationScreen({
             photoUris: photoUri ? [photoUri] : [],
             reportedBy: 'WARD',
           },
-          selectedSchedule?.penaltyAmount ?? 2500000,
+          // The demo store makes no penalty for a zero amount: a warning owes nothing.
+          isWarning ? 0 : (selectedSchedule?.penaltyAmount ?? 2500000),
         );
       }
-      showToast('Đã ban hành Quyết định xử phạt hành chính thành công');
+      showToast(
+        isWarning
+          ? 'Đã ban hành Quyết định xử phạt hình thức cảnh cáo'
+          : 'Đã ban hành Quyết định xử phạt hành chính thành công',
+      );
       navigate(-1);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Lỗi ban hành quyết định xử phạt';
@@ -581,6 +673,133 @@ export function RecordViolationScreen({
     }
   };
 
+  // Exhibits held after the record, or given back before the decision (live: the server's answer
+  // replaces the record; demo: the record in memory changes).
+  const heldExhibits = (createdViolation?.exhibits ?? []).filter((e) => e.status === 'HELD');
+  const addExhibit = async (input: ViolationExhibitInput) => {
+    if (!createdViolation) return false;
+    try {
+      if (isLiveApi) {
+        setCreatedViolation(await complianceApi.addExhibit(createdViolation.violationId, input));
+      } else {
+        setCreatedViolation({
+          ...createdViolation,
+          exhibits: [...(createdViolation.exhibits ?? []), mockExhibit(Date.now(), input)],
+        });
+      }
+      showToast('Đã ghi nhận tạm giữ tang vật');
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi ghi nhận tạm giữ tang vật');
+      return false;
+    }
+  };
+  const returnExhibit = async (exhibitId: number, note: string) => {
+    if (!createdViolation) return false;
+    try {
+      if (isLiveApi) {
+        setCreatedViolation(
+          await complianceApi.returnExhibit(createdViolation.violationId, exhibitId, note),
+        );
+      } else {
+        setCreatedViolation({
+          ...createdViolation,
+          exhibits: (createdViolation.exhibits ?? []).map((e) =>
+            e.exhibitId === exhibitId
+              ? {
+                  ...e,
+                  status: 'RETURNED',
+                  resolvedAt: new Date().toISOString(),
+                  resolutionNote: note,
+                }
+              : e,
+          ),
+        });
+      }
+      setConfiscatedIds((ids) => ids.filter((id) => id !== exhibitId));
+      showToast('Đã trả lại tang vật');
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi trả lại tang vật');
+      return false;
+    }
+  };
+  // Điều 125 khoản 2 and 8: the hold decision and its extension, by a sanction authority.
+  const decideHold = async (exhibitId: number, number: string) => {
+    if (!createdViolation) return false;
+    try {
+      if (isLiveApi) {
+        setCreatedViolation(
+          await complianceApi.decideExhibitHold(createdViolation.violationId, number, [exhibitId]),
+        );
+      } else {
+        setCreatedViolation({
+          ...createdViolation,
+          exhibits: (createdViolation.exhibits ?? []).map((e) =>
+            e.exhibitId === exhibitId
+              ? { ...e, holdDecisionNumber: number, holdDecidedAt: new Date().toISOString() }
+              : e,
+          ),
+        });
+      }
+      showToast('Đã ra quyết định tạm giữ');
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi ra quyết định tạm giữ');
+      return false;
+    }
+  };
+  const extendHold = async (exhibitId: number, input: ExtendHoldInput) => {
+    if (!createdViolation) return false;
+    try {
+      if (isLiveApi) {
+        setCreatedViolation(
+          await complianceApi.extendExhibitHold(createdViolation.violationId, {
+            exhibitIds: [exhibitId],
+            ...input,
+          }),
+        );
+      } else {
+        setCreatedViolation({
+          ...createdViolation,
+          exhibits: (createdViolation.exhibits ?? []).map((e) =>
+            e.exhibitId === exhibitId
+              ? {
+                  ...e,
+                  holdUntil: input.until,
+                  holdExtensionGround: input.ground,
+                  holdExtensionDecisionNumber: input.decisionNumber,
+                  holdExtensionReason: input.reason,
+                }
+              : e,
+          ),
+        });
+      }
+      showToast('Đã kéo dài thời hạn tạm giữ');
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi kéo dài thời hạn tạm giữ');
+      return false;
+    }
+  };
+  const downloadHoldRecord = async (exhibitId: number) => {
+    if (!createdViolation || !isLiveApi) return;
+    try {
+      const blob = await complianceApi.downloadExhibitHoldDocument(
+        createdViolation.violationId,
+        exhibitId,
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `BienBanTamGiu_${exhibitId}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi tải biên bản tạm giữ');
+    }
+  };
+
   /* ------------------------------------------------------------------------
    * Presentation only from here: everything below is derived from state the
    * screen already holds; nothing is fetched, sent or decided.
@@ -595,6 +814,7 @@ export function RecordViolationScreen({
     delivery: useId(),
     explanation2: useId(),
     decision: useId(),
+    exhibits: useId(),
   };
 
   const mockVendorChoices = useMemo<Choice[]>(
@@ -721,34 +941,54 @@ export function RecordViolationScreen({
   const chosenSanction = sanctionOptions.find(
     (s) => s.scheduleId === sanctionScheduleId && s.legalBasis,
   );
+  // What the decree provides for this behaviour, as the rate row records it (Điều 22, 25, 26).
+  // Demo mode has no rate rows with these facts, so everything stays open there.
+  const warningAllowed =
+    !isLiveApi ||
+    Boolean(chosenSanction?.allowsWarning) ||
+    Boolean(createdViolation?.violatorIsMinorForWarning);
+  const frame = isLiveApi ? suspensionFrame(chosenSanction) : { min: 1, max: 24, middle: 12 };
+  const confiscationAllowed = !isLiveApi || Boolean(chosenSanction?.allowsConfiscation);
   const fineBracket = parseFineBracket(chosenSanction?.legalBasis);
-  const step2Placard = decided
+  const step2Placard: {
+    state: 'amount' | 'missing' | 'unknown' | 'warning';
+    amount: number | null;
+    legalBasis: string | null;
+    caption: string;
+  } = decided
     ? {
-        state: 'amount' as const,
+        state: createdViolation.status === 'WARNED' ? 'warning' : 'amount',
         amount: createdViolation.penaltyAmount,
         legalBasis: null,
         caption: DECIDED_LABELS[createdViolation.status] ?? 'Đã ra quyết định.',
       }
-    : chosenSanction
+    : isWarning && chosenSanction
       ? {
-          state: 'amount' as const,
-          amount: chosenSanction.penaltyAmount,
+          state: 'warning',
+          amount: null,
           legalBasis: chosenSanction.legalBasis,
-          caption: 'Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng.',
+          caption: 'Hình thức cảnh cáo: người vi phạm không phải nộp tiền phạt.',
         }
-      : isLiveApi && !sanctionOptions.some((s) => s.legalBasis)
+      : chosenSanction
         ? {
-            state: 'missing' as const,
-            amount: null,
-            legalBasis: null,
-            caption: 'Cấu hình Biểu mức phạt trước khi ra quyết định.',
+            state: 'amount' as const,
+            amount: chosenSanction.penaltyAmount,
+            legalBasis: chosenSanction.legalBasis,
+            caption: 'Mức áp dụng khi không có tình tiết giảm nhẹ/tăng nặng.',
           }
-        : {
-            state: 'unknown' as const,
-            amount: null,
-            legalBasis: null,
-            caption: 'Chọn khung xử phạt trong phần Quyết định.',
-          };
+        : isLiveApi && !sanctionOptions.some((s) => s.legalBasis)
+          ? {
+              state: 'missing' as const,
+              amount: null,
+              legalBasis: null,
+              caption: 'Cấu hình Biểu mức phạt trước khi ra quyết định.',
+            }
+          : {
+              state: 'unknown' as const,
+              amount: null,
+              legalBasis: null,
+              caption: 'Chọn khung xử phạt trong phần Quyết định.',
+            };
   const placard = createdViolation ? step2Placard : step1Placard;
   // Said next to the disabled button, so it is clear why it cannot be pressed yet.
   const missingForRecord = [
@@ -759,7 +999,9 @@ export function RecordViolationScreen({
     !description.trim() ? 'mô tả hiện trường' : null,
   ].filter((m): m is string => m !== null);
   const placardTitle = decided
-    ? 'Mức phạt đã quyết định'
+    ? createdViolation.status === 'WARNED'
+      ? 'Hình thức đã quyết định'
+      : 'Mức phạt đã quyết định'
     : createdViolation
       ? 'Khung xử phạt đang chọn'
       : 'Mức phạt (trung bình khung)';
@@ -828,11 +1070,13 @@ export function RecordViolationScreen({
   ) : null;
 
   const amountSummary =
-    placard.state === 'amount' && placard.amount !== null
-      ? `${placard.amount.toLocaleString('vi-VN')} đ`
-      : placard.state === 'missing'
-        ? 'Thiếu căn cứ'
-        : 'Chưa có mức';
+    placard.state === 'warning'
+      ? 'Cảnh cáo'
+      : placard.state === 'amount' && placard.amount !== null
+        ? `${placard.amount.toLocaleString('vi-VN')} đ`
+        : placard.state === 'missing'
+          ? 'Thiếu căn cứ'
+          : 'Chưa có mức';
 
   return (
     <Screen
@@ -1218,6 +1462,18 @@ export function RecordViolationScreen({
                     placeholder="Ví dụ: Tạm giữ tang vật, yêu cầu chấm dứt ngay hành vi vi phạm..."
                   />
                 ) : null}
+                <OptionToggle
+                  checked={exhibitsHeld}
+                  onChange={(on) => {
+                    setExhibitsHeld(on);
+                    setExhibitDrafts(on ? [{ ...EMPTY_EXHIBIT }] : []);
+                  }}
+                >
+                  Tạm giữ tang vật, phương tiện vi phạm (ghi vào mục 9 của biên bản)
+                </OptionToggle>
+                {exhibitsHeld ? (
+                  <ExhibitDraftList items={exhibitDrafts} onChange={setExhibitDrafts} />
+                ) : null}
               </SheetSection>
 
               <SheetSection index={6} id={ids.explanation} title="Quyền giải trình">
@@ -1295,6 +1551,31 @@ export function RecordViolationScreen({
               ) : null}
 
               {decided ? (
+                (createdViolation.exhibits?.length ?? 0) > 0 ? (
+                  <SheetSection icon="package-variant" id={ids.exhibits} title="Tang vật tạm giữ">
+                    <ExhibitList exhibits={createdViolation.exhibits ?? []} />
+                  </SheetSection>
+                ) : null
+              ) : (
+                <SheetSection
+                  icon="package-variant"
+                  id={ids.exhibits}
+                  title="Tang vật tạm giữ"
+                  description="Quyết định xử phạt sẽ tịch thu hoặc trả lại từng tang vật đang tạm giữ."
+                >
+                  <HeldExhibitsPanel
+                    exhibits={createdViolation.exhibits ?? []}
+                    onAdd={addExhibit}
+                    onReturn={returnExhibit}
+                    canDecide={!isLiveApi || Boolean(sanctionAuthorityTitle)}
+                    onDecide={decideHold}
+                    onExtend={extendHold}
+                    onDownload={isLiveApi ? downloadHoldRecord : undefined}
+                  />
+                </SheetSection>
+              )}
+
+              {decided ? (
                 <SheetSection icon="gavel" id={ids.decision} title="Quyết định xử phạt">
                   <CaseFact label="Số quyết định">
                     {createdViolation.sanctionDecisionNumber ?? 'Chưa ghi'}
@@ -1309,7 +1590,24 @@ export function RecordViolationScreen({
                       {new Date(createdViolation.sanctionedAt).toLocaleString('vi-VN')}
                     </CaseFact>
                   ) : null}
-                  <SanctionAmount amount={createdViolation.penaltyAmount} />
+                  {createdViolation.status === 'WARNED' ? (
+                    <>
+                      <CaseFact label="Hình thức xử phạt">Cảnh cáo</CaseFact>
+                      {createdViolation.warningReason ? (
+                        <CaseFact label="Lý do cảnh cáo">{createdViolation.warningReason}</CaseFact>
+                      ) : null}
+                    </>
+                  ) : (
+                    <SanctionAmount amount={createdViolation.penaltyAmount} />
+                  )}
+                  {createdViolation.permitSuspensionMonths ? (
+                    <CaseFact label="Tước quyền sử dụng giấy phép">
+                      {createdViolation.permitSuspensionMonths} tháng
+                      {createdViolation.permitSuspendedUntil
+                        ? `, đến hết ngày ${new Date(createdViolation.permitSuspendedUntil).toLocaleDateString('vi-VN')}`
+                        : ''}
+                    </CaseFact>
+                  ) : null}
                 </SheetSection>
               ) : (
                 <SheetSection
@@ -1324,6 +1622,39 @@ export function RecordViolationScreen({
                     onChangeText={setDecisionNumber}
                     placeholder="Ví dụ: 01/QĐ-XPHC-HC1"
                   />
+
+                  {warningAllowed ? (
+                    <SegmentedControl
+                      value={sanctionForm}
+                      onChange={setSanctionForm}
+                      options={[
+                        { value: 'FINE', label: 'Phạt tiền' },
+                        { value: 'WARNING', label: 'Cảnh cáo' },
+                      ]}
+                    />
+                  ) : (
+                    <p className="text-body-sm text-muted">
+                      Hình thức xử phạt chính: phạt tiền. Điều khoản đã dẫn không quy định cảnh cáo
+                      cho hành vi này.
+                    </p>
+                  )}
+                  {createdViolation.violatorIsMinorForWarning ? (
+                    <p className="text-body-sm text-muted">
+                      Người vi phạm từ đủ 14 đến dưới 16 tuổi vào ngày vi phạm: được áp dụng cảnh
+                      cáo (Điều 22 Luật XLVPHC).
+                    </p>
+                  ) : null}
+                  {isWarning ? (
+                    <TextField
+                      label="Lý do áp dụng cảnh cáo *"
+                      value={warningReason}
+                      onChangeText={setWarningReason}
+                      multiline
+                      maxLength={500}
+                      helperText="Điều 22 Luật XLVPHC: vi phạm nhỏ, lần đầu, có tình tiết giảm nhẹ hoặc thuộc trường hợp chỉ bị cảnh cáo."
+                      placeholder="Ví dụ: Vi phạm lần đầu, đã tự khắc phục ngay tại chỗ..."
+                    />
+                  ) : null}
 
                   <div
                     className={`-m-xs rounded-[20px] p-xs transition-shadow duration-500 ${
@@ -1345,8 +1676,10 @@ export function RecordViolationScreen({
                         }))}
                     />
                   </div>
-                  <SanctionAmount amount={chosenSanction?.penaltyAmount ?? null} />
-                  {chosenSanction && fineBracket ? (
+                  {isWarning ? null : (
+                    <SanctionAmount amount={chosenSanction?.penaltyAmount ?? null} />
+                  )}
+                  {!isWarning && chosenSanction && fineBracket ? (
                     <>
                       <MoneyInput
                         label="Mức phạt quyết định (không bắt buộc)"
@@ -1378,14 +1711,76 @@ export function RecordViolationScreen({
 
                   <SignerBlock title={sanctionAuthorityTitle} />
 
-                  <TextField
-                    label="Thời hạn nộp tiền phạt (ngày) *"
-                    value={paymentDays}
-                    onChangeText={(value) => setPaymentDays(value.replace(/[^0-9]/g, ''))}
-                    keyboardType="number-pad"
-                    maxLength={3}
-                    helperText="Tối thiểu 10 ngày kể từ ngày nhận quyết định. Nộp chậm bị tính 0,05% mỗi ngày. Tài khoản Kho bạc của phường tự ghi trên quyết định."
-                  />
+                  {isWarning ? null : (
+                    <TextField
+                      label="Thời hạn nộp tiền phạt (ngày) *"
+                      value={paymentDays}
+                      onChangeText={(value) => setPaymentDays(value.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      maxLength={3}
+                      helperText="Tối thiểu 10 ngày kể từ ngày nhận quyết định. Nộp chậm bị tính 0,05% mỗi ngày. Tài khoản Kho bạc của phường tự ghi trên quyết định."
+                    />
+                  )}
+
+                  {createdViolation.contractId && frame ? (
+                    <>
+                      <OptionToggle
+                        checked={suspendPermit}
+                        onChange={(on) => {
+                          setSuspendPermit(on);
+                          // Điều 25 khoản 2: the term starts at the middle of the frame.
+                          setSuspensionMonths(on ? String(frame.middle) : '');
+                          setSuspensionReason('');
+                        }}
+                      >
+                        Hình thức bổ sung: tước quyền sử dụng giấy phép sử dụng hè phố có thời hạn
+                      </OptionToggle>
+                      {suspendPermit ? (
+                        <>
+                          <SuspensionTermField
+                            label={`Thời hạn tước quyền (khung ${frame.min} - ${frame.max} tháng)`}
+                            value={suspensionMonths}
+                            onChange={setSuspensionMonths}
+                            frame={frame}
+                          />
+                          {suspensionMonths.trim() !== '' &&
+                          Number(suspensionMonths) !== frame.middle ? (
+                            <TextField
+                              label="Tình tiết giảm nhẹ/tăng nặng *"
+                              value={suspensionReason}
+                              onChangeText={setSuspensionReason}
+                              multiline
+                              maxLength={500}
+                              helperText={`Mức trung bình của khung là ${frame.middle} tháng; thời hạn khác phải nêu lý do.`}
+                            />
+                          ) : null}
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  {heldExhibits.length > 0 && confiscationAllowed ? (
+                    <>
+                      <ConfiscationChoice
+                        exhibits={heldExhibits}
+                        confiscated={confiscatedIds}
+                        onChange={setConfiscatedIds}
+                      />
+                      {confiscatedIds.length > 0 ? (
+                        <Tick
+                          checked={confiscationIntentional}
+                          onChange={setConfiscationIntentional}
+                        >
+                          Xác nhận vi phạm là nghiêm trọng và do lỗi cố ý (Điều 26 Luật XLVPHC)
+                        </Tick>
+                      ) : null}
+                    </>
+                  ) : heldExhibits.length > 0 ? (
+                    <p className="text-body-sm text-muted">
+                      Điều khoản đã dẫn không quy định tịch thu tang vật: quyết định trả lại toàn bộ
+                      tang vật đang tạm giữ.
+                    </p>
+                  ) : null}
 
                   <TextField
                     label="Ghi chú thi hành quyết định"
@@ -1487,6 +1882,38 @@ export function RecordViolationScreen({
       </div>
     </Screen>
   );
+}
+
+/** Demo mode: an exhibit as the server would return it right after it is held. */
+function mockExhibit(
+  exhibitId: number,
+  input: ViolationExhibitInput,
+  heldWithRecord = false,
+): ViolationExhibit {
+  const holdUntil = new Date();
+  holdUntil.setDate(holdUntil.getDate() + 9); // about 7 working days
+  return {
+    exhibitId,
+    description: input.description,
+    quantity: input.quantity,
+    unit: input.unit,
+    photoUrl: input.photoUrl ?? null,
+    status: 'HELD',
+    heldAt: new Date().toISOString(),
+    resolvedAt: null,
+    resolutionNote: null,
+    condition: input.condition,
+    holdGround: input.holdGround,
+    sealed: input.sealed,
+    unsealedReason: input.unsealedReason ?? null,
+    heldWithRecord,
+    violatorSigned: heldWithRecord ? null : (input.violatorSigned ?? null),
+    witnessName: input.witnessName ?? null,
+    holdUntil: holdUntil.toISOString().slice(0, 10),
+    holdDecisionNumber: null,
+    holdDecisionOverdue: false,
+    holdExpired: false,
+  };
 }
 
 /** One optional part of the record, opened by ticking the line that says when it applies. */

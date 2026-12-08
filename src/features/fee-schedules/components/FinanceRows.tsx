@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { formatVnd, Icon, KerbTag } from '@/components/common';
 import { StatusChip } from '@/components/status';
 import type { FeeItemDto, InvoiceDto, PenaltyListDto } from '@/core/api';
-import { invoiceKindLine, type Urgency } from '../finance-view';
+import { invoiceKindLine, isWarning, type Urgency } from '../finance-view';
 import { INK, RULE } from './finance-styles';
 import { FeeItemStatusChip } from './ScheduleComponents';
 
@@ -112,7 +112,9 @@ export function PenaltyRow({
         <span className="line-clamp-2 min-w-0 font-sign text-[17px] font-semibold leading-6 text-text">
           {penalty.violationLabel}
         </span>
-        <span className={amountClass}>{formatVnd(penalty.amount)}</span>
+        <span className={amountClass}>
+          {isWarning(penalty.penaltyStatus) ? 'Cảnh cáo' : formatVnd(penalty.amount)}
+        </span>
       </span>
       <span className="flex flex-wrap items-center justify-between gap-x-sm gap-y-xs">
         <span className="flex flex-wrap items-center gap-x-sm gap-y-1 text-body-md text-muted">

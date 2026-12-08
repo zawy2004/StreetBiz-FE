@@ -222,6 +222,40 @@ describe('WARD-03 penalty schedule', () => {
     );
   });
 
+  it('records what the decree allows besides the fine, off unless ticked', async () => {
+    vi.spyOn(wardConfigApi, 'penaltyOverview').mockResolvedValue(types);
+    const save = vi.spyOn(wardConfigApi, 'setPenaltyRate').mockResolvedValue(types[0]!);
+    mount(<PenaltyScheduleScreen />);
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Đặt mức mới' }))[0]!);
+    fireEvent.change(screen.getByLabelText('Văn bản (số hiệu)'), { target: { value: 'Nghị định 168/2024/NĐ-CP' } });
+    fireEvent.change(screen.getByLabelText('Điều'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Khoản'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Hành vi theo văn bản'), { target: { value: 'kinh doanh trái phép' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Cảnh cáo/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tước quyền sử dụng giấy phép/ }));
+
+    // A frame half filled, or upside down, cannot be saved.
+    fireEvent.change(screen.getByLabelText('Tước giấy phép tối thiểu (tháng)'), { target: { value: '3' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nhập đủ khung');
+    fireEvent.change(screen.getByLabelText('Tước giấy phép tối đa (tháng)'), { target: { value: '2' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('không được nhỏ hơn');
+    expect(screen.getByRole('button', { name: 'Lưu mức phạt' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Tước giấy phép tối đa (tháng)'), { target: { value: '6' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mức phạt' }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowsWarning: true,
+          permitSuspensionMinMonths: 3,
+          permitSuspensionMaxMonths: 6,
+          allowsConfiscation: false,
+        }),
+      ),
+    );
+  });
+
   it('explains a concurrent edit instead of a generic error', async () => {
     vi.spyOn(wardConfigApi, 'penaltyOverview').mockResolvedValue(types);
     vi.spyOn(wardConfigApi, 'setPenaltyRate').mockRejectedValue(new ApiError('conflict', 409, 'stale'));
