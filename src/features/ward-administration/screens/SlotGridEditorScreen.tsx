@@ -163,6 +163,16 @@ function SlotGridContent() {
   // open. Once only: the link is dropped, so a later pick or a reload is not pulled back to it.
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedSlotId = searchParams.get('slot');
+  // The editor opens on "Tất cả" showing the whole ward: every zone's area and every slot, once.
+  // Not when it was opened on one slot, which is framed below instead.
+  const [openedOnSlot] = useState(linkedSlotId != null);
+  const wardFramed = useRef(false);
+  useEffect(() => {
+    if (wardFramed.current || openedOnSlot || !gridSlots || !zones.data) return;
+    wardFramed.current = true;
+    const area = [...zoneAreas.flatMap((z) => z.rectangles.flat()), ...gridSlots];
+    if (area.length > 0) setFocus((f) => ({ area, key: (f?.key ?? 0) + 1 }));
+  }, [openedOnSlot, gridSlots, zones.data, zoneAreas]);
   useEffect(() => {
     if (!linkedSlotId || !gridSlots) return;
     setSearchParams(

@@ -590,7 +590,8 @@ describe('WARD-01 slot grid', () => {
     mount(<SlotGridEditorScreen />);
     await screen.findByRole('button', { name: 'map-click' });
     expect(screen.getByLabelText('map-zone-areas')).toHaveTextContent(`${zone.zoneName}:1`);
-    expect(screen.getByLabelText('map-focus-area')).toHaveTextContent('none');
+    // Opened on "Tất cả": the whole ward is framed straight away.
+    expect(await screen.findByLabelText('map-focus-area')).toHaveTextContent('4');
 
     fireEvent.click(screen.getByRole('button', { name: /^Khu vực: / }));
     fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(zone.zoneName) }));
