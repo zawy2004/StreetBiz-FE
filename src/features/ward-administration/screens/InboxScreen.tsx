@@ -252,6 +252,44 @@ function ChipRail({ children }: { children: ReactNode }) {
   );
 }
 
+/** The queue's filters: a kind of file (the chips) or a figure at the top (the counters). */
+type LiveFilter =
+  'ALL' | 'REG' | 'RENTAL' | 'RENEWAL' | 'FAST_RENEWAL' | 'REPORT' | 'RISKY' | 'OVERDUE';
+
+/**
+ * Says which figure the queue is filtered by when that filter has no chip of its own, with
+ * the way back to the whole queue.
+ */
+function FigureFilterNote({
+  label,
+  count,
+  onClear,
+}: {
+  label: string;
+  count: number;
+  onClear: () => void;
+}) {
+  return (
+    <p
+      role="status"
+      className="flex flex-wrap items-center gap-xs rounded-[14px] bg-tint-primary px-sm py-xs text-body-sm text-text"
+    >
+      <Icon name="filter-variant" size={16} color="currentColor" className="text-primary" />
+      <span>
+        Đang lọc: <strong>{label}</strong> ({count} hồ sơ)
+      </span>
+      <button
+        type="button"
+        onClick={onClear}
+        className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-full px-sm font-semibold text-primary hover:bg-card"
+      >
+        <Icon name="close" size={14} color="currentColor" />
+        Bỏ lọc
+      </button>
+    </p>
+  );
+}
+
 /** Live: registration review queue, sourced from the same /ward/enrollments the officer
  * decides through (RegistrationReviewScreen), plus a link into WardCasesScreen for the
  * slot-side kinds. */
@@ -265,9 +303,7 @@ function LiveInboxScreen() {
   // a slow report list never holds up the review queue.
   const [reports, setReports] = useState<WardVendorReportSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [category, setCategory] = useState<
-    'ALL' | 'REG' | 'RENTAL' | 'RENEWAL' | 'FAST_RENEWAL' | 'REPORT'
-  >('ALL');
+  const [category, setCategory] = useState<LiveFilter>('ALL');
 
   useEffect(() => {
     let cancelled = false;
@@ -414,7 +450,11 @@ function LiveInboxScreen() {
       ? items
       : category === 'FAST_RENEWAL'
         ? items.filter((i) => i.category === 'RENEWAL' && i.fastTrack)
-        : items.filter((i) => i.category === category);
+        : category === 'RISKY'
+          ? items.filter((i) => i.riskScore > 0)
+          : category === 'OVERDUE'
+            ? items.filter((i) => i.isOverdue)
+            : items.filter((i) => i.category === category);
   const regCount = items.filter((i) => i.category === 'REG').length;
   const rentalCount = items.filter((i) => i.category === 'RENTAL').length;
   const renewalCount = items.filter((i) => i.category === 'RENEWAL').length;
@@ -422,32 +462,52 @@ function LiveInboxScreen() {
   const fastTrackRenewals = renewals.filter((r) => r.isFastTrackEligible);
   const fastRenewalCount = fastTrackRenewals.length;
 
+  // Each figure filters the queue to the files it counts; pressing the applied one clears it.
+  const toggle = (filter: LiveFilter) => () =>
+    setCategory((current) => (current === filter ? 'ALL' : filter));
   const counters: Counter[] = [
-    { label: 'Đang chờ', value: items.length, tone: 'ink' },
-    { label: 'Cần xem kỹ', value: items.filter((i) => i.riskScore > 0).length, tone: 'pending' },
+    {
+      label: 'Đang chờ',
+      value: items.length,
+      tone: 'ink',
+      onPress: () => setCategory('ALL'),
+      active: category === 'ALL',
+    },
+    {
+      label: 'Cần xem kỹ',
+      value: items.filter((i) => i.riskScore > 0).length,
+      tone: 'pending',
+      onPress: toggle('RISKY'),
+      active: category === 'RISKY',
+    },
     {
       label: 'Quá hạn xử lý',
-      value: renewals.filter((r) => r.isOverdue).length + reports.filter((r) => r.isOverdue).length,
+      value: items.filter((i) => i.isOverdue).length,
       tone: 'danger',
       icon: 'timer-outline',
+      onPress: toggle('OVERDUE'),
+      active: category === 'OVERDUE',
     },
-    { label: '[AI] Xét nhanh', value: fastRenewalCount, tone: 'ai', icon: 'creation' },
+    {
+      label: '[AI] Xét nhanh',
+      value: fastRenewalCount,
+      tone: 'ai',
+      icon: 'creation',
+      onPress: toggle('FAST_RENEWAL'),
+      active: category === 'FAST_RENEWAL',
+    },
   ];
 
   return (
     <Screen width="wide">
       <AppHeader title="Hộp duyệt" subtitle="Tất cả hồ sơ cần thẩm định & cấp phép" />
 
-      <div className="grid items-start gap-md xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-lg">
-        <InboxCounters counters={counters} loading={loading} />
-        {isLiveApi ? (
-          <InboxSignposts
-            onSlots={() => navigate('/ward/inbox/reviews')}
-            onFoodSafety={() => navigate('/ward/inbox/food-safety')}
-            onReports={() => navigate('/ward/inbox/vendor-reports')}
-          />
-        ) : null}
-      </div>
+      <InboxCounters counters={counters} loading={loading} />
+      <InboxSignposts
+        onSlots={() => navigate('/ward/inbox/reviews')}
+        onFoodSafety={() => navigate('/ward/inbox/food-safety')}
+        onReports={() => navigate('/ward/inbox/vendor-reports')}
+      />
 
       <Section
         title="Hồ sơ đăng ký, cấp phép & gia hạn"
@@ -455,7 +515,7 @@ function LiveInboxScreen() {
         action={<PriorityExplainer live />}
       >
         <ChipRail>
-          <FilterChips
+          <FilterChips<LiveFilter>
             value={category}
             onChange={setCategory}
             options={[
@@ -469,6 +529,13 @@ function LiveInboxScreen() {
           />
         </ChipRail>
 
+        {category === 'RISKY' || category === 'OVERDUE' ? (
+          <FigureFilterNote
+            label={category === 'RISKY' ? 'Cần xem kỹ' : 'Quá hạn xử lý'}
+            count={visible.length}
+            onClear={() => setCategory('ALL')}
+          />
+        ) : null}
         {category === 'FAST_RENEWAL' ? (
           <FastTrackBatchPanel candidates={fastTrackRenewals} onDone={reload} />
         ) : null}
@@ -493,7 +560,7 @@ function LiveInboxScreen() {
   );
 }
 
-type Category = 'ALL' | 'REG' | 'RENTAL' | 'RENEWAL' | 'REPORT';
+type Category = 'ALL' | 'REG' | 'RENTAL' | 'RENEWAL' | 'REPORT' | 'RISKY';
 
 function MockInboxScreen() {
   const navigate = useNavigate();
@@ -582,14 +649,48 @@ function MockInboxScreen() {
     return list.sort((a, b) => b.riskScore - a.riskScore);
   }, [registrations, applications, renewals, slots, reports, navigate]);
 
-  const visible = category === 'ALL' ? items : items.filter((i) => i.category === category);
-  const count = (c: Exclude<Category, 'ALL'>) => items.filter((i) => i.category === c).length;
+  const visible =
+    category === 'ALL'
+      ? items
+      : category === 'RISKY'
+        ? items.filter((i) => i.riskScore > 0)
+        : items.filter((i) => i.category === category);
+  const count = (c: Exclude<Category, 'ALL' | 'RISKY'>) =>
+    items.filter((i) => i.category === c).length;
+  const toggle = (filter: Category) => () =>
+    setCategory((current) => (current === filter ? 'ALL' : filter));
 
   const counters: Counter[] = [
-    { label: 'Đang chờ', value: items.length, tone: 'ink' },
-    { label: 'Cần xem kỹ', value: items.filter((i) => i.riskScore > 0).length, tone: 'pending' },
-    { label: 'Gia hạn', value: count('RENEWAL'), tone: 'ink', icon: 'history' },
-    { label: 'Phản ánh', value: count('REPORT'), tone: 'danger', icon: 'flag-outline' },
+    {
+      label: 'Đang chờ',
+      value: items.length,
+      tone: 'ink',
+      onPress: () => setCategory('ALL'),
+      active: category === 'ALL',
+    },
+    {
+      label: 'Cần xem kỹ',
+      value: items.filter((i) => i.riskScore > 0).length,
+      tone: 'pending',
+      onPress: toggle('RISKY'),
+      active: category === 'RISKY',
+    },
+    {
+      label: 'Gia hạn',
+      value: count('RENEWAL'),
+      tone: 'ink',
+      icon: 'history',
+      onPress: toggle('RENEWAL'),
+      active: category === 'RENEWAL',
+    },
+    {
+      label: 'Phản ánh',
+      value: count('REPORT'),
+      tone: 'danger',
+      icon: 'flag-outline',
+      onPress: toggle('REPORT'),
+      active: category === 'REPORT',
+    },
   ];
 
   return (
@@ -613,6 +714,13 @@ function MockInboxScreen() {
           </ChipRail>
           <PriorityExplainer live={false} />
         </div>
+        {category === 'RISKY' ? (
+          <FigureFilterNote
+            label="Cần xem kỹ"
+            count={visible.length}
+            onClear={() => setCategory('ALL')}
+          />
+        ) : null}
         <QueueBoard items={visible.map(toBoard)} emptyTitle="Không có việc cần xử lý" />
       </div>
     </Screen>

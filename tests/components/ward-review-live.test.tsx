@@ -204,6 +204,58 @@ describe('ward review screens (live)', () => {
     );
   });
 
+  it('inbox: each figure filters the queue to the files it counts, and pressing it again clears it', async () => {
+    const renewal = (id: string, vendorName: string, isOverdue: boolean) =>
+      ({
+        id,
+        contractId: Number(id),
+        slotCode: `NVL-0${id}`,
+        slotStreet: 'Nguyễn Văn Linh',
+        vendorName,
+        status: 'PENDING',
+        requestedTermDays: 30,
+        currentEndDate: '2026-10-15',
+        proposedEndDate: '2026-11-14',
+        pricePerDay: 50000,
+        totalFee: 1500000,
+        isFastTrackEligible: false,
+        violationCount: 0,
+        createdAt: '2026-10-05T02:00:00',
+        slaDueAt: '2026-10-08T10:00:00',
+        isOverdue,
+      }) as WardRenewalItem;
+    vi.spyOn(complianceApi, 'listEnrollments').mockResolvedValue([]);
+    vi.spyOn(complianceApi, 'listRentalApplications').mockResolvedValue([]);
+    vi.spyOn(complianceApi, 'listRenewals').mockImplementation((status?: string) =>
+      Promise.resolve(
+        status === 'PENDING'
+          ? [renewal('1', 'Quán Đúng Hạn', false), renewal('2', 'Quán Trễ Hạn', true)]
+          : [],
+      ),
+    );
+    vi.spyOn(complianceApi, 'riskQueue').mockResolvedValue([]);
+    vi.spyOn(wardVendorReportsApi, 'list').mockResolvedValue([]);
+    mount('/ward/inbox', '/ward/inbox', <InboxScreen />);
+    expect(await screen.findByText('Quán Đúng Hạn - Gia hạn ô NVL-01')).toBeInTheDocument();
+
+    const overdue = screen.getByRole('button', { name: /^Quá hạn xử lý: 1\./ });
+    fireEvent.click(overdue);
+
+    expect(overdue).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Quán Đúng Hạn - Gia hạn ô NVL-01')).not.toBeInTheDocument();
+    expect(screen.getByText('Quán Trễ Hạn - Gia hạn ô NVL-02')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Đang lọc: Quá hạn xử lý (1 hồ sơ)');
+
+    fireEvent.click(overdue);
+
+    expect(overdue).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^Đang chờ: 2\./ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('Quán Đúng Hạn - Gia hạn ô NVL-01')).toBeInTheDocument();
+  });
+
   it('renewal already decided: shows the recorded decision and no decision controls', async () => {
     vi.spyOn(complianceApi, 'getRenewal').mockResolvedValue({
       id: '9',

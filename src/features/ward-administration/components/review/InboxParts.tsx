@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 
 import { Icon, KerbTag, type IconName } from '@/components/common';
 import { EmptyState, Skeleton } from '@/components/feedback';
@@ -147,6 +147,7 @@ export function QueueBoard({
   emptyTitle: string;
 }) {
   const wide = useMediaQuery('(min-width: 768px)');
+  const allColumns = useMediaQuery('(min-width: 1280px)');
   if (loading) return <QueueSkeleton />;
   if (items.length === 0)
     return (
@@ -202,7 +203,7 @@ export function QueueBoard({
               <tr>
                 <th
                   scope="colgroup"
-                  colSpan={7}
+                  colSpan={allColumns ? 7 : 5}
                   className="bg-bg/60 px-md pb-1.5 pt-sm text-left font-sign text-[14px] font-bold text-text"
                 >
                   <span className="flex items-center gap-sm">
@@ -394,16 +395,27 @@ function QueueSkeleton() {
 }
 
 export type Counter = {
-  label: ReactNode;
+  label: string;
   value: number;
   tone: 'ink' | 'pending' | 'danger' | 'ai';
   icon?: IconName;
+  /** Filters the queue below to what this figure counts; without it the figure is display only. */
+  onPress?: () => void;
+  /** This figure's filter is the one applied. */
+  active?: boolean;
 };
 
-/** The head of the queue: how much, how risky, how late, in big signage figures. */
+/**
+ * The head of the queue: how much, how risky, how late, in big signage figures. A figure with
+ * `onPress` is a toggle that filters the queue below to the files it counts.
+ */
 export function InboxCounters({ counters, loading }: { counters: Counter[]; loading?: boolean }) {
   return (
-    <dl className="grid grid-cols-2 gap-sm md:grid-cols-4">
+    <div
+      role="group"
+      aria-label="Lọc hồ sơ theo số liệu"
+      className="grid grid-cols-2 gap-sm md:grid-cols-4"
+    >
       {counters.map((c, i) => {
         const zero = c.value === 0;
         const tone =
@@ -412,19 +424,24 @@ export function InboxCounters({ counters, loading }: { counters: Counter[]; load
             : c.tone === 'pending'
               ? `${VERDICT_TONES.pending.wash} ${VERDICT_TONES.pending.ink}`
               : `${VERDICT_TONES.danger.wash} ${VERDICT_TONES.danger.ink}`;
-        return (
-          <div
-            key={i}
-            className={`relative flex min-h-[96px] flex-col justify-between gap-xs overflow-hidden rounded-[16px] p-sm pl-md shadow-card ring-1 ring-border md:p-md ${tone || 'bg-card text-text'}`}
-          >
+        const body = (
+          <>
             {c.tone === 'ai' ? (
               <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-secondary" />
             ) : null}
-            <dt className="flex items-center gap-1.5 text-[14px] font-medium leading-5">
+            <span className="flex w-full items-center gap-1.5 text-[14px] font-medium leading-5">
               {c.icon ? <Icon name={c.icon} size={16} color="currentColor" /> : null}
-              {c.label}
-            </dt>
-            <dd className="flex items-center gap-xs font-sign text-[36px] font-extrabold leading-none [font-stretch:88%] font-tabular md:text-[40px]">
+              <span className="min-w-0 flex-1">{c.label}</span>
+              {c.active ? (
+                <Icon
+                  name="filter-variant"
+                  size={16}
+                  color="currentColor"
+                  className="text-primary"
+                />
+              ) : null}
+            </span>
+            <span className="flex items-center gap-xs font-sign text-[36px] font-extrabold leading-none [font-stretch:88%] font-tabular md:text-[40px]">
               {loading ? <Skeleton className="h-9 w-14" /> : c.value}
               {!loading && i === 0 && zero ? (
                 <Icon
@@ -434,11 +451,30 @@ export function InboxCounters({ counters, loading }: { counters: Counter[]; load
                   className="text-tertiary"
                 />
               ) : null}
-            </dd>
+            </span>
+          </>
+        );
+        const frame = `relative flex min-h-[96px] flex-col justify-between gap-xs overflow-hidden rounded-[16px] p-sm pl-md text-left shadow-card md:p-md ${tone || 'bg-card text-text'}`;
+        return c.onPress ? (
+          <button
+            key={i}
+            type="button"
+            onClick={c.onPress}
+            aria-pressed={!!c.active}
+            aria-label={`${c.label}: ${c.value}. ${c.active ? 'Đang lọc theo mục này' : 'Bấm để lọc danh sách'}`}
+            className={`${frame} transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              c.active ? 'ring-2 ring-primary' : 'ring-1 ring-border'
+            }`}
+          >
+            {body}
+          </button>
+        ) : (
+          <div key={i} className={`${frame} ring-1 ring-border`}>
+            {body}
           </div>
         );
       })}
-    </dl>
+    </div>
   );
 }
 
@@ -494,7 +530,26 @@ function FoodSafetyPictogram() {
   );
 }
 
-/** The two signposts out of the inbox (live only), set like road direction signs. */
+/** A megaphone with a warning mark: citizens' reports about a vendor. */
+function ReportsPictogram() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" className="h-12 w-12">
+      <path
+        d="M6 20h6l16-9v26l-16-9H6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"
+        className="fill-[#FFF3D1] stroke-text"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M12 28l3 10h5l-3-10" className="fill-none stroke-text" strokeWidth="2" />
+      <circle cx="39" cy="15" r="7" className="fill-brand" />
+      <rect x="38" y="10.5" width="2" height="5.5" rx="1" className="fill-white" />
+      <circle cx="39" cy="18.6" r="1.2" className="fill-white" />
+      <rect x="0" y="41" width="48" height="4" rx="1" className="fill-brand" />
+    </svg>
+  );
+}
+
+/** The signposts out of the inbox to the other queues, set like road direction signs. */
 export function InboxSignposts({
   onSlots,
   onFoodSafety,
@@ -524,7 +579,7 @@ export function InboxSignposts({
       ? [
           {
             key: 'reports',
-            art: <SlotsPictogram />,
+            art: <ReportsPictogram />,
             title: 'Phản ánh về hộ bán hàng',
             text: 'Người dân báo vi phạm; hệ thống đọc ảnh và kiểm tra giấy phép giúp bạn',
             onPress: onReports,
@@ -533,19 +588,22 @@ export function InboxSignposts({
       : []),
   ];
   return (
-    <nav aria-label="Hồ sơ khác" className="grid gap-sm md:grid-cols-2 xl:grid-cols-1">
+    <nav aria-label="Hàng chờ khác" className="grid gap-sm sm:grid-cols-3">
       {signs.map((s) => (
         <button
           key={s.key}
           type="button"
           onClick={s.onPress}
-          className="group relative flex min-h-[88px] items-center gap-sm overflow-hidden rounded-[16px] bg-card p-sm pl-md text-left shadow-card ring-1 ring-border transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-card-hover"
+          className="group relative flex min-h-[72px] items-center gap-sm overflow-hidden rounded-[16px] bg-card p-sm pl-md text-left xl:min-h-[88px] shadow-card ring-1 ring-border transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-card-hover"
         >
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-brand" />
           <span className="shrink-0 transition-transform group-hover:translate-x-0.5">{s.art}</span>
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold leading-6 text-text">{s.title}</span>
-            <span className="mt-0.5 block text-[13px] leading-[19px] text-muted">{s.text}</span>
+            {/* Phones show it (one sign per row); 640-1279px the three signs are too narrow for it. */}
+            <span className="mt-0.5 block text-[13px] leading-[19px] text-muted sm:hidden xl:block">
+              {s.text}
+            </span>
           </span>
           <Icon
             name="chevron-right"
@@ -562,10 +620,11 @@ export function InboxSignposts({
 /** How the queue is ordered, in the officer's words (static, matches the code). */
 export function PriorityExplainer({ live }: { live: boolean }) {
   return (
-    <details className="group rounded-[14px] bg-card ring-1 ring-border open:shadow-card">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-sm text-body-sm font-semibold text-text [&::-webkit-details-marker]:hidden">
+    <details className="group relative shrink-0 rounded-[14px] bg-card ring-1 ring-border open:shadow-card">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap px-sm text-body-sm font-semibold text-text [&::-webkit-details-marker]:hidden">
         <Icon name="information-outline" size={17} color="currentColor" className="text-primary" />
-        Cách xếp ưu tiên
+        <span className="hidden sm:inline">Cách xếp ưu tiên</span>
+        <span className="sm:hidden">Ưu tiên</span>
         <Icon
           name="chevron-down"
           size={16}
@@ -573,7 +632,7 @@ export function PriorityExplainer({ live }: { live: boolean }) {
           className="text-muted transition-transform group-open:rotate-180"
         />
       </summary>
-      <ul className="flex flex-col gap-1 px-md pb-sm text-body-sm text-text/80">
+      <ul className="absolute right-0 top-[calc(100%+6px)] z-20 flex w-[min(340px,calc(100vw-32px))] flex-col gap-1 rounded-[14px] bg-card px-md py-sm text-body-sm text-text/80 shadow-sheet ring-1 ring-border">
         {live ? (
           <>
             <li>+20 điểm cho mỗi vi phạm trong hợp đồng của hồ sơ gia hạn.</li>
