@@ -107,7 +107,14 @@ export function SlotPanel({
     l !== slot.lengthMeters ||
     bearingChanged ||
     code.trim() !== slot.slotCode;
-  const check = usePlacementCheck(zoneId, geometryChanged ? position : null, w, l, slot.slotId);
+  const check = usePlacementCheck(
+    zoneId,
+    geometryChanged ? position : null,
+    w,
+    l,
+    slot.slotId,
+    bearingChanged ? turning : undefined,
+  );
   const issues = geometryChanged ? (check.data?.issues ?? []) : [];
   const onError = (error: unknown) => {
     showToast(errorMessage(error));

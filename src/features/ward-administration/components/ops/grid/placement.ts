@@ -36,6 +36,7 @@ export function usePlacementCheck(
   width: number | null,
   length: number | null,
   ignoreSlotId?: number,
+  bearing?: number | null,
 ) {
   const userId = useAuthStore((state) => state.user?.id);
   return useQuery({
@@ -49,6 +50,7 @@ export function usePlacementCheck(
       width,
       length,
       ignoreSlotId,
+      bearing,
     ],
     queryFn: () =>
       wardConfigApi.checkPlacement(
@@ -58,6 +60,7 @@ export function usePlacementCheck(
           longitude: point!.longitude,
           widthMeters: width!,
           lengthMeters: length!,
+          bearingDegrees: bearing,
         },
         ignoreSlotId,
       ),

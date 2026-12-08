@@ -71,6 +71,8 @@ export type SlotPlacementInput = {
   longitude: number;
   widthMeters: number;
   lengthMeters: number;
+  /** Omit to use the standing slot's bearing, else the street's. */
+  bearingDegrees?: number | null;
 };
 
 export type SlotFacilities = {

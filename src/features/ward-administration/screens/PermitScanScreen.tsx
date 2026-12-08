@@ -9,6 +9,7 @@ import { showToast } from '@/components/feedback';
 import { errorMessage } from '@/core/api';
 import { env, isLiveApi } from '@/core/config/env';
 import { useMockDb } from '@/mocks/db';
+import { SlotSurveyPanel } from '@/features/sidewalk-slots/components/SlotSurveyPanel';
 import { AiSuggestionCard } from '../components/AiSuggestionCard';
 import { GeofenceDriftPanel } from '../components/GeofenceDriftPanel';
 import { complianceApi, type InspectPermitResult, type WardPatrolHeatmapPoint } from '../ward-api';
@@ -269,26 +270,29 @@ export function PermitScanScreen() {
           )
         }
         details={
-          <PermitFacts
-            rows={[
-              { label: 'Vị trí ô cấp phép', value: `${slotCode} · ${slotStreet}` },
-              { label: 'Kích thước được phép sử dụng', value: sizeText },
-              validity
-                ? {
-                    label: 'Hiệu lực đến',
-                    value: validity.label,
-                    note:
-                      validity.daysLeft != null ? (
-                        <ValidityNote daysLeft={validity.daysLeft} />
-                      ) : undefined,
-                    extra:
-                      validity.used != null && validity.daysLeft != null ? (
-                        <ValidityRing used={validity.used} daysLeft={validity.daysLeft} />
-                      ) : undefined,
-                  }
-                : { label: 'Hiệu lực đến', value: 'Đang hiệu lực' },
-            ]}
-          />
+          <div className="flex flex-col gap-md">
+            <PermitFacts
+              rows={[
+                { label: 'Vị trí ô cấp phép', value: `${slotCode} · ${slotStreet}` },
+                { label: 'Kích thước được phép sử dụng', value: sizeText },
+                validity
+                  ? {
+                      label: 'Hiệu lực đến',
+                      value: validity.label,
+                      note:
+                        validity.daysLeft != null ? (
+                          <ValidityNote daysLeft={validity.daysLeft} />
+                        ) : undefined,
+                      extra:
+                        validity.used != null && validity.daysLeft != null ? (
+                          <ValidityRing used={validity.used} daysLeft={validity.daysLeft} />
+                        ) : undefined,
+                    }
+                  : { label: 'Hiệu lực đến', value: 'Đang hiệu lực' },
+              ]}
+            />
+            {liveResult?.survey ? <SlotSurveyPanel survey={liveResult.survey} /> : null}
+          </div>
         }
         hints={
           locationHint || visionHint ? (
