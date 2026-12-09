@@ -16,6 +16,7 @@ import {
   SubmittedInfo,
   WardFeedbackNote,
 } from '../components/detail/DetailParts';
+import { ProcedureCard } from '../components/detail/ProcedureCard';
 import { useRegistrationDetail, useWithdrawRegistration } from '../useRegistrations';
 
 /** REG-03 detail, plus REG-04 (edit) and REG-05 (withdraw). */
@@ -240,6 +241,8 @@ export function RegistrationDetailScreen() {
               }
             />
           ) : null}
+
+          <ProcedureCard registration={registration} />
 
           <div className="xl:hidden">{nextSteps}</div>
 

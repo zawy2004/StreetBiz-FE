@@ -25,6 +25,7 @@ import { DecisionClosedNote, DecisionDeskCard } from '../components/review/Permi
 import { LiveReviewFailure } from '../components/review/LiveReviewFailure';
 import { useLiveReviewDetail } from '../components/review/useLiveReviewDetail';
 import { RegistrationIntegrityPanel } from '../components/review/RegistrationIntegrityPanel';
+import { EnrollmentProcedurePanel } from '../components/review/EnrollmentProcedurePanel';
 import {
   AiMatchGauge,
   EvidenceLightTable,
@@ -236,6 +237,17 @@ export function RegistrationReviewScreen() {
       showToast('Cán bộ phải xác nhận đã đối chiếu CCCD thủ công trước khi duyệt hồ sơ.');
       return;
     }
+    // Step 2 of the procedure: name, business line and fee must pass before a certificate is issued.
+    const unmet = liveDetail?.procedure?.checks.filter(
+      (c) => !c.passed && ['NAME', 'BUSINESS_LINE', 'FEE'].includes(c.key),
+    );
+    if (action === 'APPROVE' && unmet && unmet.length > 0) {
+      showToast(`Chưa đủ điều kiện cấp giấy chứng nhận: ${unmet.map((c) => c.detail).join(' ')}`);
+      document
+        .getElementById('procedure')
+        ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      return;
+    }
 
     if (isLiveApi && id) {
       try {
@@ -243,12 +255,12 @@ export function RegistrationReviewScreen() {
         await complianceApi.decideEnrollment(
           id,
           action,
-          note.trim() || 'Hồ sơ đủ điều kiện về trật tự đô thị',
+          note.trim() || 'Hồ sơ hợp lệ, đủ điều kiện cấp Giấy chứng nhận đăng ký hộ kinh doanh',
           status,
         );
         showToast(
           action === 'APPROVE'
-            ? 'Đã xác nhận đủ điều kiện điểm bán vỉa hè'
+            ? 'Đã cấp Giấy chứng nhận đăng ký hộ kinh doanh'
             : action === 'MORE_INFO'
               ? 'Đã yêu cầu bổ sung giấy tờ'
               : 'Đã từ chối hồ sơ',
@@ -285,7 +297,9 @@ export function RegistrationReviewScreen() {
   const goToIdentity = () =>
     document.getElementById('reg-identity')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  const approveLabel = identityVerified ? 'Duyệt điểm bán' : 'Duyệt (cần xác nhận CCCD trước)';
+  const approveLabel = identityVerified
+    ? 'Duyệt & cấp giấy chứng nhận'
+    : 'Duyệt (cần xác nhận CCCD trước)';
   const approveIcon = (
     <Icon
       key={identityVerified ? 'open' : 'locked'}
@@ -334,11 +348,7 @@ export function RegistrationReviewScreen() {
         )
       }
     >
-      <AppHeader
-        title={displayName}
-        subtitle="Thẩm định điểm kinh doanh vỉa hè"
-        back
-      />
+      <AppHeader title={displayName} subtitle="Thẩm định hồ sơ đăng ký hộ kinh doanh" back />
       <div className="flex flex-col gap-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-xs">
           <StatusChip code={status} />
@@ -405,6 +415,15 @@ export function RegistrationReviewScreen() {
           />
 
           <SectionIndex entries={INDEX} />
+
+          {liveDetail?.procedure && id ? (
+            <EnrollmentProcedurePanel
+              id={id}
+              status={status}
+              procedure={liveDetail.procedure}
+              onUpdated={setLiveDetail}
+            />
+          ) : null}
 
           {liveDetail?.reviewReason || liveDetail?.reviewedBy ? (
             <RecordedDecision
@@ -481,8 +500,8 @@ export function RegistrationReviewScreen() {
                 Đây là kết quả do máy chủ ghi nhận khi hộ kinh doanh nộp hồ sơ. Kiểm tra người thật
                 chỉ cho biết ảnh chân dung được chụp từ người thật — <strong>không</strong> so ảnh
                 đó với ảnh trên CCCD, cũng không chứng minh CCCD là thật hay có trong Cơ sở dữ liệu
-                quốc gia về dân cư. Cán bộ so khuôn mặt ở ảnh chân dung với ảnh CCCD mặt trước
-                trong phần giấy tờ bên dưới.
+                quốc gia về dân cư. Cán bộ so khuôn mặt ở ảnh chân dung với ảnh CCCD mặt trước trong
+                phần giấy tờ bên dưới.
               </p>
             </DossierBlock>
           ) : null}
@@ -579,11 +598,7 @@ export function RegistrationReviewScreen() {
             />
           </DossierBlock>
 
-          <DossierBlock
-            id="reg-owner"
-            title="Chủ hộ kinh doanh"
-            icon="clipboard-text-outline"
-          >
+          <DossierBlock id="reg-owner" title="Chủ hộ kinh doanh" icon="clipboard-text-outline">
             <FactGrid
               facts={[
                 {
@@ -690,7 +705,9 @@ export function RegistrationReviewScreen() {
                       size={16}
                       color="currentColor"
                     />
-                    {identityVerified ? 'Đã xác minh danh tính, có thể duyệt' : 'Chờ đối chiếu CCCD gốc (bước 2)'}
+                    {identityVerified
+                      ? 'Đã xác minh danh tính, có thể duyệt'
+                      : 'Chờ đối chiếu CCCD gốc (bước 2)'}
                   </p>
                   {noteField}
                   <div className="flex flex-col gap-sm">
@@ -724,6 +741,7 @@ export function RegistrationReviewScreen() {
 }
 
 const INDEX: IndexEntry[] = [
+  { id: 'procedure', label: 'Thủ tục' },
   { id: 'reg-evidence', label: 'Giấy tờ' },
   { id: 'reg-identity', label: 'Danh tính' },
   { id: 'reg-business', label: 'Điểm bán' },

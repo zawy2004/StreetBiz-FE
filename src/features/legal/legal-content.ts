@@ -772,7 +772,7 @@ export const LEGAL_BASIS: LegalDocument = {
   updatedAt: UPDATED,
   highlights: [
     'Việc cho phép dùng hè phố kinh doanh thuộc thẩm quyền của chính quyền địa phương; StreetBiz chỉ hỗ trợ thực hiện thủ tục.',
-    'Thủ tục trên StreetBiz không thay thế đăng ký hộ kinh doanh khi pháp luật yêu cầu.',
+    'Phường là cơ quan đăng ký kinh doanh cấp xã: hồ sơ đăng ký hộ kinh doanh nộp trên StreetBiz được tiếp nhận, hẹn trả kết quả trong 03 ngày làm việc và cấp giấy chứng nhận hoặc thông báo bằng văn bản.',
     'Tiền phạt nộp Kho bạc Nhà nước; phí thuê ô nộp theo quy định về phí, lệ phí.',
     'Thuế: StreetBiz không khai, không nộp, không thu thuế thay hộ kinh doanh; số liệu chỉ để tham khảo và tự đối chiếu.',
     'Văn bản pháp luật có thể thay đổi: luôn đối chiếu văn bản đang có hiệu lực.',
@@ -835,8 +835,8 @@ export const LEGAL_BASIS: LegalDocument = {
         {
           kind: 'note',
           tone: 'info',
-          title: 'Thủ tục trên StreetBiz không thay đăng ký hộ kinh doanh',
-          text: 'Việc thẩm định điểm bán vỉa hè xác nhận điều kiện trật tự đô thị, an toàn giao thông và vệ sinh môi trường tại địa bàn phường. Hộ kinh doanh thuộc diện phải đăng ký vẫn đăng ký riêng, theo Mẫu số 01 (giấy đề nghị đăng ký hộ kinh doanh) ban hành kèm Thông tư 68/2025/TT-BTC.',
+          title: 'Quy trình đăng ký hộ kinh doanh trên StreetBiz',
+          text: 'Bước 1: phường tiếp nhận hồ sơ (Mẫu số 01 kèm Thông tư 68/2025/TT-BTC) và cấp Giấy tiếp nhận hồ sơ, hẹn trả kết quả. Bước 2: trong 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ, phường kiểm tra hồ sơ, tên hộ kinh doanh (không trùng trong phường), ngành nghề (không thuộc danh mục cấm đầu tư kinh doanh) và việc nộp lệ phí. Bước 3: nếu đủ điều kiện, phường cấp Giấy chứng nhận đăng ký hộ kinh doanh; nếu chưa, phường thông báo bằng văn bản nội dung cần sửa đổi, bổ sung hoặc lý do từ chối. Sau khi được cấp giấy, hộ kinh doanh làm việc với cơ quan thuế, treo biển hiệu và xin giấy phép con nếu ngành nghề có điều kiện.',
         },
       ],
     },
