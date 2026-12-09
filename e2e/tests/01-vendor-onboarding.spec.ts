@@ -94,7 +94,14 @@ test('a new household signs up, files its registration and the ward approves it'
       .getByRole('textbox', { name: 'Ghi chú đối chiếu CCCD' })
       .fill('Đã đối chiếu CCCD gốc tại UBND phường.');
     await ward.page.getByRole('button', { name: 'Xác nhận đã đối chiếu CCCD' }).click();
-    await ward.page.getByRole('button', { name: 'Duyệt điểm bán' }).click();
+
+    // The procedure: the filing was received with a receipt, and the fee is recorded before
+    // the certificate can be issued.
+    await expect(ward.page.getByText(/Giấy tiếp nhận số \d+\.1\/TNHS/)).toBeVisible();
+    await ward.page.getByLabel('Miễn lệ phí').check();
+    await ward.page.getByRole('button', { name: 'Ghi nhận lệ phí' }).click();
+    await expect(ward.page.getByText(/^Lệ phí: miễn/)).toBeVisible();
+    await ward.page.getByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' }).click();
 
     await expect(ward.page).toHaveURL(/\/ward\/inbox$/);
     await expect(ward.page.getByRole('row', { name: `Mở hồ sơ ${shopName}` })).toHaveCount(0);
