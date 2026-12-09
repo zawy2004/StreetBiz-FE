@@ -4,8 +4,15 @@ import {
   type StreetFeatureType,
   type WardSlot,
   type WardStreetFeature,
+  type ZoneStreetAxis,
 } from '../../../ward-config-api';
-import { OFF_STREET_METERS, sideOf, type AxisFrame, type Side } from './street-axis';
+import {
+  MIN_STRETCH_METERS,
+  OFF_STREET_METERS,
+  sideOf,
+  type AxisFrame,
+  type Side,
+} from './street-axis';
 
 /** The slot plan's model: where things sit along the street, and the sizes it offers. No React. */
 
@@ -244,4 +251,95 @@ export function nearestBay(row: RowPlan, alongMeters: number): Bay | null {
 /** The first free position of a row (where a tray item pressed rather than dragged goes). */
 export function firstFreeBay(row: RowPlan): Bay | null {
   return row.bays.find((b) => !b.item) ?? null;
+}
+
+/** A stretch is offered for splitting where nothing stands for more than this many metres. */
+export const SPLIT_GAP_METERS = 10;
+
+/**
+ * Where along a stretch to cut it so that each piece holds one cluster of slots: the middle of
+ * every gap wider than SPLIT_GAP_METERS between the slots standing on either side of the street.
+ * Street furniture does not count, or a lone hydrant would make a stretch of its own; it goes with
+ * the nearest piece. A cut that would leave a piece shorter than the shortest stretch the server
+ * saves is dropped.
+ */
+export function stretchCuts(layout: DesignerLayout, lengthMeters: number): number[] {
+  const taken = layout.slots
+    .map((placed) => extent({ kind: 'slot', placed }))
+    .sort((a, b) => a[0] - b[0]);
+  const cuts: number[] = [];
+  let reach = -Infinity;
+  for (const [start, end] of taken) {
+    if (reach !== -Infinity && start - reach > SPLIT_GAP_METERS) cuts.push((reach + start) / 2);
+    reach = Math.max(reach, end);
+  }
+  const kept: number[] = [];
+  let from = 0;
+  for (const cut of cuts) {
+    if (cut - from < MIN_STRETCH_METERS || lengthMeters - cut < MIN_STRETCH_METERS) continue;
+    kept.push(cut);
+    from = cut;
+  }
+  return kept;
+}
+
+/** One piece of a stretch that is being split, as the server takes it. */
+export type StretchPiece = {
+  axis: ZoneStreetAxis;
+  plannedSlotsA: number | null;
+  plannedSlotsB: number | null;
+};
+
+/**
+ * The pieces a stretch is cut into at `cuts` (metres along it). The pieces share their cut points
+ * and keep the stretch's own two ends, so together they run exactly where it ran.
+ *
+ * A side with no planned count stays unplanned. A planned side gives each piece the items it holds
+ * and shares the positions still free out by length, the last piece taking the remainder, so the
+ * total stays what the ward set.
+ */
+export function splitPieces(
+  frame: AxisFrame,
+  layout: DesignerLayout,
+  cuts: readonly number[],
+  planned: { a: number | null; b: number | null },
+): StretchPiece[] {
+  const bounds = [0, ...cuts, frame.lengthMeters];
+  const point = (i: number) =>
+    i === 0 ? frame.start : i === bounds.length - 1 ? frame.end : frame.toPoint(bounds[i]!, 0);
+  // An item belongs to the piece after the last cut it has passed (items past an end stay on it).
+  const holds = (i: number, side: Side) =>
+    [...layout.slots, ...layout.features].filter(
+      (p) => p.side === side && cuts.filter((c) => p.alongMeters >= c).length === i,
+    ).length;
+  const spread = (side: Side, total: number | null) => {
+    const filled = bounds.slice(0, -1).map((_, i) => holds(i, side));
+    if (total == null) return filled.map(() => null);
+    const free = Math.max(0, total - filled.reduce((sum, n) => sum + n, 0));
+    let given = 0;
+    return filled.map((n, i) => {
+      const last = i === filled.length - 1;
+      const share = last
+        ? free - given
+        : Math.floor((free * (bounds[i + 1]! - bounds[i]!)) / frame.lengthMeters);
+      given += share;
+      return n + share;
+    });
+  };
+  const a = spread('A', planned.a);
+  const b = spread('B', planned.b);
+  return a.map((plannedSlotsA, i) => {
+    const start = point(i);
+    const end = point(i + 1);
+    return {
+      axis: {
+        startLatitude: start.latitude,
+        startLongitude: start.longitude,
+        endLatitude: end.latitude,
+        endLongitude: end.longitude,
+      },
+      plannedSlotsA,
+      plannedSlotsB: b[i]!,
+    };
+  });
 }

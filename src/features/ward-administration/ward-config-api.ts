@@ -406,6 +406,17 @@ export const wardConfigApi = {
       plannedSlotsB: segment.plannedSlotsB,
       versionToken,
     }),
+  /** Cuts a stretch into pieces along its own line: the first keeps the stretch's id. */
+  splitStreetSegment: (
+    zoneId: number,
+    segmentId: number,
+    pieces: readonly Pick<ZoneStreetSegment, 'axis' | 'plannedSlotsA' | 'plannedSlotsB'>[],
+    versionToken: string,
+  ) =>
+    apiPost<WardZone>(`/ward/pricing-zones/${zoneId}/street-segments/${segmentId}/split`, {
+      pieces,
+      versionToken,
+    }),
   deleteStreetSegment: (zoneId: number, segmentId: number, versionToken: string) =>
     apiDelete<WardZone>(
       `/ward/pricing-zones/${zoneId}/street-segments/${segmentId}?${token(versionToken)}`,

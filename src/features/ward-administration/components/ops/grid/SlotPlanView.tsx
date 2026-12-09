@@ -47,6 +47,9 @@ import {
   nearestBay,
   planRow,
   SLOT_TEMPLATES,
+  SPLIT_GAP_METERS,
+  splitPieces,
+  stretchCuts,
   type SlotTemplate,
 } from './street-plan-model';
 import { HelpLine } from '@/components/forms';
@@ -211,6 +214,13 @@ export function SlotPlanView({
     [frame, layout, plannedA, plannedB],
   );
 
+  // Where the saved stretch could be cut so each cluster of slots has its own plan.
+  const cuts = useMemo(
+    () => (frame && layout && saved && !drawing ? stretchCuts(layout, frame.lengthMeters) : []),
+    [frame, layout, saved, drawing],
+  );
+  const [splitting, setSplitting] = useState(false);
+
   const saveAxis = useMutation({
     mutationFn: (next: ZoneStreetAxis) => {
       const token = (latestRef.current ?? zone!).versionToken;
@@ -325,6 +335,32 @@ export function SlotPlanView({
     } catch (error) {
       latestRef.current = null;
       showToast(errorMessage(error));
+      onRefresh();
+    }
+  };
+
+  /** Cuts the shown stretch at the gaps between its clusters: one stretch, and one plan, each. */
+  const splitStretch = async () => {
+    if (!current || !frame || !layout || splitting || busy() || blockedWhileDrawing()) return;
+    const pieces = splitPieces(frame, layout, cuts, { a: plannedA, b: plannedB });
+    setSplitting(true);
+    try {
+      const live = latestRef.current ?? zone;
+      const liveSegment =
+        (live.streetSegments ?? []).find((s) => s.segmentId === current.segmentId) ?? current;
+      latestRef.current = await wardConfigApi.splitStreetSegment(
+        zone.zoneId,
+        liveSegment.segmentId,
+        pieces,
+        live.versionToken,
+      );
+      showToast(`Đã tách đoạn ${index + 1} thành ${pieces.length} đoạn`);
+      clearWork();
+    } catch (error) {
+      latestRef.current = null;
+      showToast(errorMessage(error));
+    } finally {
+      setSplitting(false);
       onRefresh();
     }
   };
@@ -965,6 +1001,22 @@ export function SlotPlanView({
                     Thêm đoạn
                   </button>
                 )}
+              </div>
+            )}
+            {cuts.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-xs rounded-[14px] bg-sunken px-sm py-xs text-body-sm text-text">
+                <span>
+                  Giữa các ô có {cuts.length} khoảng trống trên {SPLIT_GAP_METERS} m, nên dãy hiện
+                  liền nhau.
+                </span>
+                <Button
+                  label={`Tách thành ${cuts.length + 1} đoạn`}
+                  variant="ghost"
+                  fullWidth={false}
+                  loading={splitting}
+                  disabled={!!pending || clearing}
+                  onPress={() => void splitStretch()}
+                />
               </div>
             )}
             {frame && layout ? (

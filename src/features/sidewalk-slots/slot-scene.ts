@@ -11,6 +11,7 @@ import {
   type LngLat,
   type SlotShape,
 } from './slot-3d';
+import { formatSize } from './slot-format';
 
 type Polygon = { type: 'Polygon'; coordinates: LngLat[][] };
 type Point = { type: 'Point'; coordinates: LngLat };
@@ -109,7 +110,14 @@ export function slotBlocks(
   };
 }
 
-export type SlotPinProps = { slotId: number; slotCode: string; color: string; selected: boolean };
+export type SlotPinProps = {
+  slotId: number;
+  slotCode: string;
+  /** What the map writes beside the slot; without it, the slot code. */
+  label?: string;
+  color: string;
+  selected: boolean;
+};
 
 /**
  * One point per slot (at its draft position while it is being moved), for the round pins and the
@@ -124,9 +132,17 @@ export function slotPins(
     draft?: SlotDraft | null;
     /** A slot whose code is already shown another way (the preview's own tag): no map label. */
     unlabelledId?: number | null;
+    /** Write the slot's size after its code ("BD-11 · 3 × 2 m"), for a map that shows footprints. */
+    withSize?: boolean;
   } = {},
 ): SceneCollection<Point, SlotPinProps> {
-  const { selectedId = null, highlightedIds, draft, unlabelledId = null } = options;
+  const {
+    selectedId = null,
+    highlightedIds,
+    draft,
+    unlabelledId = null,
+    withSize = false,
+  } = options;
   return {
     type: 'FeatureCollection',
     features: slots.map((slot) => {
@@ -138,12 +154,59 @@ export function slotPins(
         properties: {
           slotId: slot.slotId,
           slotCode: slot.slotId === unlabelledId ? '' : slot.slotCode,
+          ...(withSize && slot.slotId !== unlabelledId ? { label: sizedLabel(slot) } : {}),
           color: selected ? SCENE_SELECTED_COLOR : SCENE_SLOT_COLORS[slot.status],
           selected,
         },
       };
     }),
   };
+}
+
+/** "BD-11 · 3 × 2 m": the code, and the size when it has been measured (never a guessed one). */
+function sizedLabel(slot: SceneSlot) {
+  const size = formatSize(slot.lengthMeters ?? null, slot.widthMeters ?? null);
+  return size ? `${slot.slotCode} · ${size}` : slot.slotCode;
+}
+
+const sideText = (meters: number) =>
+  `${meters.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} m`;
+
+/**
+ * The two measurements of one slot, written at the middle of the sides they measure: the length
+ * along its bearing and the width across it. Empty for a slot that has not been measured.
+ */
+export function slotEdgeLabels(
+  slot: SlotShape,
+  bearing: number,
+  at?: GeoPoint | null,
+): SceneCollection<Point, { text: string }> {
+  const features: SceneFeature<Point, { text: string }>[] = [];
+  if (slot.lengthMeters != null && slot.widthMeters != null) {
+    const ring = slotRing(
+      {
+        ...slot,
+        latitude: at?.latitude ?? slot.latitude,
+        longitude: at?.longitude ?? slot.longitude,
+      },
+      bearing,
+    );
+    const middle = (a: LngLat, b: LngLat): LngLat => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    // The ring runs (-l,-w) -> (l,-w) -> (l,w) -> (-l,w): the first side is a length, the second a width.
+    features.push(
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: middle(ring[0]!, ring[1]!) },
+        properties: { text: sideText(slot.lengthMeters) },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: middle(ring[1]!, ring[2]!) },
+        properties: { text: sideText(slot.widthMeters) },
+      },
+    );
+  }
+  return { type: 'FeatureCollection', features };
 }
 
 export type SceneObstacle = GeoPoint & {

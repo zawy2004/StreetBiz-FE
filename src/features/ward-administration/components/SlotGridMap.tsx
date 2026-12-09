@@ -15,8 +15,10 @@ import {
   ObstacleBlocks,
   OccupancyHeat,
   SLOT_BLOCK_LAYER,
+  SLOT_PAD_LAYER,
   SLOT_PIN_LAYER,
   SlotBlocks,
+  SlotEdgeLabels,
   SlotPins,
 } from '@/features/sidewalk-slots/components/SceneLayers';
 import { MapRail } from '@/features/sidewalk-slots/components/MapRail';
@@ -32,6 +34,7 @@ import {
   occupancyHeat,
   sceneStyle,
   slotBlocks,
+  slotEdgeLabels,
   slotPins,
   type SlotDraft,
 } from '@/features/sidewalk-slots/slot-scene';
@@ -129,6 +132,19 @@ const NO_AREAS: readonly ZoneAreaShape[] = [];
 
 /** What a tap in 3D can hit: a block or its pin (one constant, not a new list each render). */
 const SLOT_TAP_LAYERS = [SLOT_BLOCK_LAYER, SLOT_PIN_LAYER];
+/** What a tap on the flat map can hit once slots are drawn as their rectangles. */
+const SLOT_PAD_TAP_LAYERS = [SLOT_PAD_LAYER];
+
+/**
+ * From this zoom the flat map draws each slot as its own rectangle, to scale, with its code and
+ * size, and drops the round dots: a dot is wider than a 3 x 2 m stall from here on, so it only
+ * hid the very thing it stood for. Below it a rectangle would be a speck, so the dots stay.
+ */
+const FOOTPRINT_ZOOM = 18;
+const NO_EDGE_LABELS = slotEdgeLabels(
+  { latitude: 0, longitude: 0, widthMeters: null, lengthMeters: null },
+  0,
+);
 
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
 
@@ -506,6 +522,7 @@ export function SlotGridMap({
         selectedId: selectedSlotId,
         highlightedIds: highlightedSlotIds,
         draft: stableDraft,
+        withSize: true,
       }),
     [sceneSlots, selectedSlotId, highlightedSlotIds, stableDraft],
   );
@@ -527,6 +544,17 @@ export function SlotGridMap({
   const selectedBearing = selected
     ? (drafting?.bearing ?? effectiveBearing(selected, selectedStreet))
     : 0;
+
+  // Flat map, zoomed in far enough to read slots as rectangles (see FOOTPRINT_ZOOM).
+  const showFootprints = !raised && viewport.zoom >= FOOTPRINT_ZOOM;
+  // The selected slot's two measurements, at the middle of the sides they measure.
+  const edgeLabels = useMemo(
+    () =>
+      showFootprints && selected && selectedAt
+        ? slotEdgeLabels({ ...selected, ...selectedAt }, selectedBearing)
+        : NO_EDGE_LABELS,
+    [showFootprints, selected, selectedAt, selectedBearing],
+  );
 
   const toggleRaised = () => {
     const next = !raised;
@@ -695,7 +723,9 @@ export function SlotGridMap({
         mapStyle={raised ? sceneMapStyle : mapStyle}
         goongApiAccessToken={env.goongMaptilesKey}
         onError={onError}
-        interactiveLayerIds={raised ? SLOT_TAP_LAYERS : undefined}
+        interactiveLayerIds={
+          raised ? SLOT_TAP_LAYERS : showFootprints ? SLOT_PAD_TAP_LAYERS : undefined
+        }
         onViewportChange={(v: SceneViewport) => camera.onUserMove(v)}
         // A view asked for before the map had loaded is overwritten by its first viewport report.
         onLoad={applyFocus}
@@ -766,7 +796,8 @@ export function SlotGridMap({
 
         <SlotBlocks data={blocks} raised={raised} />
         <ObstacleBlocks data={obstacles} visible={raised} />
-        <SlotPins data={pinData} visible={raised} />
+        <SlotPins data={pinData} visible={raised} labelsVisible={raised || showFootprints} />
+        <SlotEdgeLabels data={edgeLabels} />
 
         {myLocation && accuracy != null && accuracy > 0 && accuracyData && (
           <Source id="ward-gps-accuracy" type="geojson" data={accuracyData}>
@@ -857,7 +888,7 @@ export function SlotGridMap({
         {/* In 3D the blocks are the slots (tap one to select it); only the selected slot keeps its dot, as the drag handle. */}
         {slots.map((s) => {
           const isSelected = s.slotId === selectedSlotId;
-          if (raised && !isSelected) return null;
+          if ((raised || showFootprints) && !isSelected) return null;
           const highlighted = highlightedSlotIds?.has(s.slotId) ?? false;
           const at = isSelected && selectedAt ? selectedAt : s;
           return (

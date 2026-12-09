@@ -22,6 +22,8 @@ import {
   nearestBay,
   planRow,
   shareOut,
+  splitPieces,
+  stretchCuts,
 } from '@/features/ward-administration/components/ops/grid/street-plan-model';
 import {
   DesignerDnd,
@@ -378,6 +380,77 @@ describe('slot plan: layout read from coordinates', () => {
   });
 });
 
+describe('slot plan: cutting a stretch where its clusters are apart', () => {
+  const frame = axisFrame(EAST);
+  const layoutOf = (...along: [number, number][]) =>
+    layoutOnAxis(
+      frame,
+      along.map(([a, cross], i) => slot(i + 1, ...pt(frame.toPoint(a, cross)))),
+      [],
+    );
+
+  it('cuts in the middle of a gap wider than 10 m that neither side of the street crosses', () => {
+    // 2 m slots: 9-11 and 19-21 on side A, 69-71 and 79-81 on side B; nothing from 21 to 69.
+    const layout = layoutOf([10, 5], [20, 5], [70, -5], [80, -5]);
+    const cuts = stretchCuts(layout, frame.lengthMeters);
+    expect(cuts).toHaveLength(1);
+    // Coordinates are rounded to 6 decimals (~0.1 m), so the slots sit a little off their metres.
+    expect(cuts[0]).toBeCloseTo(45, 0);
+    // Side B filling the gap, 8 m apart, keeps the stretch whole.
+    const bridged = layoutOf(
+      [10, 5],
+      [20, 5],
+      ...[30, 40, 50, 60, 70, 80].map((a): [number, number] => [a, -5]),
+    );
+    expect(stretchCuts(bridged, frame.lengthMeters)).toEqual([]);
+  });
+
+  it('measures gaps between slots only: furniture neither closes a gap nor makes a piece', () => {
+    const slots = [10, 20, 70, 80].map((a, i) => slot(i + 1, ...pt(frame.toPoint(a, 5))));
+    // A hydrant and a lamp stand in the gap, 8 m apart: the gap is still 48 m between the slots.
+    const furniture = [30, 38, 46, 54, 62].map((a, i) =>
+      feature(i + 1, ...pt(frame.toPoint(a, 5))),
+    );
+    const cuts = stretchCuts(layoutOnAxis(frame, slots, furniture), frame.lengthMeters);
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]).toBeCloseTo(45, 0);
+  });
+
+  it('leaves gaps of 10 m or less, and cuts that would leave a piece under 10 m', () => {
+    // 8 m between neighbours.
+    expect(stretchCuts(layoutOf([10, 5], [20, 5], [30, 5]), frame.lengthMeters)).toEqual([]);
+    // A 13 m gap, but its middle is 8.5 m from the start.
+    expect(stretchCuts(layoutOf([1, 5], [16, 5]), frame.lengthMeters)).toEqual([]);
+  });
+
+  it('cuts the stretch into pieces that share their cut and keep its own ends', () => {
+    const layout = layoutOf([10, 5], [20, 5], [70, -5], [80, -5]);
+    const [first, second] = splitPieces(frame, layout, [45], { a: 5, b: null });
+
+    expect(first!.axis.startLatitude).toBe(EAST.startLatitude);
+    expect(first!.axis.startLongitude).toBe(EAST.startLongitude);
+    expect(second!.axis.endLatitude).toBe(EAST.endLatitude);
+    expect(second!.axis.endLongitude).toBe(EAST.endLongitude);
+    expect(first!.axis.endLatitude).toBe(second!.axis.startLatitude);
+    expect(first!.axis.endLongitude).toBe(second!.axis.startLongitude);
+    expect(axisFrame(first!.axis).lengthMeters).toBeCloseTo(45, 0);
+  });
+
+  it('keeps a side unplanned, and shares a planned side out without changing its total', () => {
+    const layout = layoutOf([10, 5], [20, 5], [70, -5], [80, -5]);
+    const pieces = splitPieces(frame, layout, [45], { a: 5, b: null });
+    // Side A holds two slots, in the first piece; the other three positions go by length.
+    expect(pieces.map((p) => p.plannedSlotsA)).toEqual([3, 2]);
+    expect(pieces.map((p) => p.plannedSlotsB)).toEqual([null, null]);
+
+    const planned = splitPieces(frame, layout, [45], { a: 2, b: 2 });
+    expect(planned.map((p) => [p.plannedSlotsA, p.plannedSlotsB])).toEqual([
+      [2, 0],
+      [0, 2],
+    ]);
+  });
+});
+
 describe('slot plan view', () => {
   const zone = {
     zoneId: 1,
@@ -429,6 +502,36 @@ describe('slot plan view', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0]![0]).toBe(1);
     expect(save.mock.calls[0]![2]).toBe('z1');
+  });
+
+  it('offers to split a saved stretch at a gap between its clusters, and saves the pieces', async () => {
+    const split = vi.spyOn(wardConfigApi, 'splitStreetSegment').mockResolvedValue(zone);
+    renderView(onStretch(6, 4), [
+      slot(1, ...pt(frame.toPoint(10, 5))),
+      slot(2, ...pt(frame.toPoint(80, 5))),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tách thành 2 đoạn' }));
+
+    await waitFor(() => expect(split).toHaveBeenCalledTimes(1));
+    const [zoneId, segmentId, pieces, token] = split.mock.calls[0]!;
+    expect([zoneId, segmentId, token]).toEqual([1, 1, 'z1']);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]!.axis.startLatitude).toBe(EAST.startLatitude);
+    expect(pieces[1]!.axis.endLongitude).toBe(EAST.endLongitude);
+    // 6 positions on side A and 4 on side B, kept in total.
+    expect(pieces.map((p) => p.plannedSlotsA)).toEqual([2, 4]);
+    expect(pieces.reduce((sum, p) => sum + (p.plannedSlotsB ?? 0), 0)).toBe(4);
+  });
+
+  it('does not offer a split when the slots stand close together, or the stretch is not saved', () => {
+    const close = [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(20, 5)))];
+    const { unmount } = renderView(onStretch(), close);
+    expect(screen.queryByRole('button', { name: /^Tách thành/ })).not.toBeInTheDocument();
+    unmount();
+    // Far apart, but the axis is only read from the slots, not saved yet.
+    renderView(zone, [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(80, 5)))]);
+    expect(screen.queryByRole('button', { name: /^Tách thành/ })).not.toBeInTheDocument();
   });
 
   it('asks for the two ends of the street when there is nothing to read it from', () => {
