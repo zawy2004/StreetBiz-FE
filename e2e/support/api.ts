@@ -143,7 +143,8 @@ export async function enrollmentStatus(
   return body.status;
 }
 
-/** The ward officer checks the CCCD (BR-41) and approves the registration. */
+/** The ward officer checks the CCCD (BR-41), records the registration fee (here: exempt) and
+ * approves the registration, which issues the household business registration certificate. */
 export async function approveRegistration(
   request: APIRequestContext,
   wardToken: string,
@@ -155,6 +156,13 @@ export async function approveRegistration(
       data: { note: 'Đã đối chiếu CCCD gốc (E2E).' },
     }),
     'confirm identity',
+  );
+  await ok(
+    await request.post(api(`/ward/enrollments/${registrationId}/fee`), {
+      headers: bearer(wardToken),
+      data: { exempt: true, amount: null, receiptNumber: null },
+    }),
+    'record fee',
   );
   await ok(
     await request.post(api(`/ward/enrollments/${registrationId}/decision`), {
