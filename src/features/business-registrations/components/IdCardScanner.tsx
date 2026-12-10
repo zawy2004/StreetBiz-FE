@@ -260,9 +260,10 @@ export function IdCardScanner({ id, onExtracted, onExtraction }: Props) {
           onChange={(checked) => draft.setField('biometricConsent', checked)}
           invalid={consentMissing}
         >
-          Tôi đồng ý (đồng ý <strong>riêng</strong> cho mục này) để hệ thống xử lý ảnh CCCD và ảnh chân dung
-          của tôi bằng công nghệ nhận dạng (đọc CCCD, kiểm tra người thật (liveness)). Không đồng ý vẫn nộp hồ sơ được — bạn tự nhập thông tin và cán
-          bộ phường đối chiếu giấy tờ trực tiếp. <LegalBasisLink anchor="du-lieu" />
+          Tôi đồng ý (đồng ý <strong>riêng</strong> cho mục này) để hệ thống xử lý ảnh CCCD và ảnh
+          chân dung của tôi bằng công nghệ nhận dạng (đọc CCCD, kiểm tra người thật (liveness)).
+          Không đồng ý vẫn nộp hồ sơ được — bạn tự nhập thông tin và cán bộ phường đối chiếu giấy tờ
+          trực tiếp. <LegalBasisLink anchor="du-lieu" />
         </ConsentRow>
       </div>
 

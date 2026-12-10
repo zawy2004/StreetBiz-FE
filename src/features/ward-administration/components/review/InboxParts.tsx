@@ -5,7 +5,7 @@ import { EmptyState, Skeleton } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
 import { useMediaQuery } from '@/hooks/useBreakpoint';
-import { formatDueVi, formatWaitVi } from './format';
+import { formatDueVi, formatWaitVi, workingDaysLabel } from './format';
 import { useGrowOnMount } from './helpers';
 
 /** What the queue board needs of a row; built by InboxScreen, never re-sorted here. */
@@ -21,6 +21,10 @@ export type BoardItem = {
   submittedAt?: string;
   slaDueAt?: string;
   isOverdue?: boolean;
+  /** Bước 4: working days left until the due day (0 = due today, negative = overdue). */
+  workingDaysLeft?: number | null;
+  /** Bước 4: the receipt number given at reception. */
+  receiptNumber?: string | null;
   onPress: () => void;
 };
 
@@ -111,15 +115,35 @@ function OverdueChip() {
   );
 }
 
+/** Bước 4: the days left as a chip, amber at one working day or less, red once overdue. */
+function WorkingDaysChip({ left }: { left: number }) {
+  const t = VERDICT_TONES[left < 0 ? 'danger' : left <= 1 ? 'pending' : 'neutral'];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-body-xs font-bold ${t.wash} ${t.ink}`}
+    >
+      <Icon name="timer-outline" size={13} color="currentColor" />
+      {workingDaysLabel(left)}
+    </span>
+  );
+}
+
+function DueSignal({ item }: { item: BoardItem }) {
+  if (item.workingDaysLeft != null) return <WorkingDaysChip left={item.workingDaysLeft} />;
+  return item.isOverdue ? <OverdueChip /> : null;
+}
+
 function WaitLine({ item }: { item: BoardItem }) {
   const wait = formatWaitVi(item.submittedAt);
   const due = item.isOverdue ? null : formatDueVi(item.slaDueAt);
-  if (!wait && !due && !item.isOverdue) return <span className="text-muted">—</span>;
+  const signal = item.workingDaysLeft != null || item.isOverdue;
+  if (!wait && !due && !signal) return <span className="text-muted">—</span>;
   return (
     <span className="flex flex-col items-start gap-1 text-[13px] leading-[19px] text-muted">
       {wait ? <span>{wait}</span> : null}
-      {item.isOverdue ? <OverdueChip /> : null}
+      <DueSignal item={item} />
       {due ? <span className="font-medium text-text/80">{due}</span> : null}
+      {item.receiptNumber ? <span className="font-mono text-[12px]">{item.receiptNumber}</span> : null}
     </span>
   );
 }
@@ -186,8 +210,8 @@ export function QueueBoard({
             <th scope="col" className="w-[190px] py-sm xl:w-[210px]">
               Mức ưu tiên
             </th>
-            <th scope="col" className="hidden py-sm xl:table-cell xl:w-[150px]">
-              Chờ / hạn
+            <th scope="col" className="hidden py-sm xl:table-cell xl:w-[170px]">
+              Hạn xử lý
             </th>
             <th scope="col" className="w-[150px] py-sm">
               Trạng thái
@@ -364,7 +388,7 @@ function InlineWait({ item }: { item: BoardItem }) {
   return (
     <>
       {wait ? <span className="text-[13px] text-muted">{wait}</span> : null}
-      {item.isOverdue ? <OverdueChip /> : null}
+      <DueSignal item={item} />
       {due ? <span className="text-[13px] font-medium text-text/80">{due}</span> : null}
     </>
   );

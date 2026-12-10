@@ -5,8 +5,14 @@ import {
   EVIDENCE_MAX_BYTES,
   EVIDENCE_TYPE,
   VENDOR_TYPE,
+  ENTRY_ROUTE,
+  REGISTRATION_FORM,
+  VAT_METHOD,
+  type ApiEntryRoute,
   type ApiEvidenceType,
   type ApiHouseholdMember,
+  type ApiRegistrationForm,
+  type ApiVatMethod,
   type ApiOwnerGender,
   type ApiOwnerIdType,
   type ApiVendorType,
@@ -38,6 +44,21 @@ export type DraftHouseholdMember = {
   idNumber: string;
   relationshipToOwner: string;
   capitalContribution: string;
+  // ---- Mẫu số 1 mục 7 (10 columns) ----
+  gender: ApiOwnerGender | '';
+  nationality: string;
+  ethnicity: string;
+  permanentAddress: string;
+  currentAddress: string;
+};
+
+/** A row of the business-lines table (Mẫu số 1 mục 3). The main line carries a level-4 code. */
+export type DraftBusinessLine = {
+  lineCode: string;
+  lineName: string;
+  isMain: boolean;
+  /** From the catalogue: a conditional line needs a sub-licence before trading (HKD-07). */
+  isConditional?: boolean;
 };
 
 /**
@@ -90,6 +111,33 @@ type Draft = {
   // ---- Cam kết ATTP / thành viên hộ gia đình ----
   foodSafetyCommitment: boolean;
   householdMembers: DraftHouseholdMember[];
+
+  // ---- Bước 0: lối vào (Bước 2 of the backend) ----
+  entryRoute: ApiEntryRoute;
+  householdBusinessCode: string;
+  existingCertificateIssuedOn: string;
+  existingCertificateIssuer: string;
+  lowIncomeDeclared: boolean;
+
+  // ---- Mẫu số 1 (Phụ lục II, Thông tư 68/2025/TT-BTC) ----
+  registrationForm: ApiRegistrationForm;
+  businessNameForeign: string;
+  businessNameShort: string;
+  hqPhone: string;
+  noFixedLocation: boolean;
+  currentAddress: string;
+  idExpiryDate: string;
+  taxNoticeAddress: string;
+  vatMethod: ApiVatMethod;
+  businessLines: DraftBusinessLine[];
+  /** The owner checked the fields read from the CCCD ("Tôi đã kiểm tra đúng"). */
+  ocrConfirmed: boolean;
+  /** Separate consent to record the ethnicity (sensitive data), only to print the form. */
+  ethnicityConsent: boolean;
+  commitDataSharing: boolean;
+  commitEligibility: boolean;
+  commitPremises: boolean;
+  commitTruthful: boolean;
 };
 
 type NewRegistrationState = Draft & {
@@ -134,6 +182,27 @@ const initial: Draft = {
   plannedStartDate: '',
   foodSafetyCommitment: false,
   householdMembers: [],
+  entryRoute: ENTRY_ROUTE.newRegistration,
+  householdBusinessCode: '',
+  existingCertificateIssuedOn: '',
+  existingCertificateIssuer: '',
+  lowIncomeDeclared: false,
+  registrationForm: REGISTRATION_FORM.individual,
+  businessNameForeign: '',
+  businessNameShort: '',
+  hqPhone: '',
+  noFixedLocation: true,
+  currentAddress: '',
+  idExpiryDate: '',
+  taxNoticeAddress: '',
+  vatMethod: VAT_METHOD.declaration,
+  businessLines: [{ lineCode: '', lineName: '', isMain: true }],
+  ocrConfirmed: false,
+  ethnicityConsent: false,
+  commitDataSharing: false,
+  commitEligibility: false,
+  commitPremises: false,
+  commitTruthful: false,
 };
 
 /**
@@ -143,7 +212,8 @@ const initial: Draft = {
  * Both sides of the owner's CCCD, for every vendor type: the Mẫu số 01 fields are split across
  * them (the front carries số/họ tên/ngày sinh/giới tính/quốc tịch/địa chỉ, the back dân tộc,
  * ngày cấp and nơi cấp). When household members register the business together, also each
- * member's ID, the members' meeting minutes and the authorisation of the household head. No
+ * member's ID; the members' meeting minutes OR the authorisation of the household head (either one,
+ * HKD-10) is checked through the slots' `oneOf` group, not listed here. No
  * business licence: the household business certificate is what this procedure issues. The
  * portrait is offered (step 3) but not required — failing a third-party AI call must never be
  * what blocks a citizen from filing their registration.
@@ -151,12 +221,7 @@ const initial: Draft = {
 export function requiredEvidence(householdMemberCount: number): ApiEvidenceType[] {
   const identity = [EVIDENCE_TYPE.identityDocument, EVIDENCE_TYPE.identityDocumentBack];
   return householdMemberCount > 0
-    ? [
-        ...identity,
-        EVIDENCE_TYPE.householdMemberId,
-        EVIDENCE_TYPE.householdMeetingMinutes,
-        EVIDENCE_TYPE.householdAuthorization,
-      ]
+    ? [...identity, EVIDENCE_TYPE.householdMemberId]
     : identity;
 }
 
@@ -170,6 +235,9 @@ export const EVIDENCE_LABELS: Record<ApiEvidenceType, string> = {
   HOUSEHOLD_MEMBER_ID: 'Giấy tờ pháp lý của thành viên hộ gia đình',
   HOUSEHOLD_MEETING_MINUTES: 'Biên bản họp thành viên hộ gia đình',
   HOUSEHOLD_AUTHORIZATION: 'Văn bản ủy quyền làm chủ hộ kinh doanh',
+  BUSINESS_CERTIFICATE: 'Giấy chứng nhận đăng ký hộ kinh doanh',
+  FILER_AUTHORIZATION: 'Văn bản ủy quyền nộp hồ sơ thay',
+  FOOD_SAFETY_CERTIFICATE: 'Giấy chứng nhận cơ sở đủ điều kiện an toàn thực phẩm',
 };
 
 /** The slot a picked file sits in (see `DraftEvidence.slot`). */
@@ -181,7 +249,25 @@ export const memberIdSlot = (index: number): string =>
   `${EVIDENCE_TYPE.householdMemberId}:${index}`;
 
 /** One document card of step 4. */
-export type EvidenceSlot = { slot: string; type: ApiEvidenceType; label: string };
+export type EvidenceSlot = {
+  slot: string;
+  type: ApiEvidenceType;
+  label: string;
+  /** Bước 7 (HKD-10): slots of one group need only one file between them. */
+  oneOf?: string;
+};
+
+/** The meeting minutes or the authorisation of the household head: either one (HKD-10). */
+export const HOUSEHOLD_AUTHORIZATION_GROUP = 'household-authorization';
+
+/** Required slots still empty, a `oneOf` group counting as filled once any of its slots is. */
+export function missingSlots(required: EvidenceSlot[], filled: (slot: string) => boolean): EvidenceSlot[] {
+  return required.filter(
+    (s) =>
+      !filled(s.slot) &&
+      !(s.oneOf && required.some((other) => other.oneOf === s.oneOf && filled(other.slot))),
+  );
+}
 
 /** Indexes of the household members who will be filed (the submit step drops nameless rows). */
 export function registeringMemberIndexes(members: DraftHouseholdMember[]): number[] {
@@ -192,8 +278,9 @@ export function registeringMemberIndexes(members: DraftHouseholdMember[]): numbe
  * The document cards of step 4 that the filing needs: the owner's CCCD, then — when household
  * members register together — one ID card per member, the meeting minutes and the authorisation.
  */
-export function requiredSlots(members: DraftHouseholdMember[]): EvidenceSlot[] {
-  const registering = registeringMemberIndexes(members);
+export function requiredSlots(members: DraftHouseholdMember[], ownerFirst = false): EvidenceSlot[] {
+  // Mẫu số 1 mục 7: with a household filing the owner is row 1, whose CCCD is already asked for.
+  const registering = registeringMemberIndexes(members).filter((index) => !ownerFirst || index > 0);
   const one = (type: ApiEvidenceType): EvidenceSlot => ({
     slot: type,
     type,
@@ -208,8 +295,8 @@ export function requiredSlots(members: DraftHouseholdMember[]): EvidenceSlot[] {
       type: EVIDENCE_TYPE.householdMemberId,
       label: `CCCD/hộ chiếu của ${members[index]!.fullName.trim()}`,
     })),
-    one(EVIDENCE_TYPE.householdMeetingMinutes),
-    one(EVIDENCE_TYPE.householdAuthorization),
+    { ...one(EVIDENCE_TYPE.householdMeetingMinutes), oneOf: HOUSEHOLD_AUTHORIZATION_GROUP },
+    { ...one(EVIDENCE_TYPE.householdAuthorization), oneOf: HOUSEHOLD_AUTHORIZATION_GROUP },
   ];
 }
 
@@ -256,6 +343,11 @@ const emptyHouseholdMember: DraftHouseholdMember = {
   idNumber: '',
   relationshipToOwner: '',
   capitalContribution: '',
+  gender: '',
+  nationality: 'Việt Nam',
+  ethnicity: '',
+  permanentAddress: '',
+  currentAddress: '',
 };
 
 /** Converts a submitted household member row back into draft (string) form for REG-04 edit. */
@@ -266,6 +358,11 @@ export function householdMemberToDraft(m: ApiHouseholdMember): DraftHouseholdMem
     idNumber: m.idNumber ?? '',
     relationshipToOwner: m.relationshipToOwner ?? '',
     capitalContribution: m.capitalContribution != null ? String(m.capitalContribution) : '',
+    gender: m.gender ?? '',
+    nationality: m.nationality ?? 'Việt Nam',
+    ethnicity: m.ethnicity ?? '',
+    permanentAddress: m.permanentAddress ?? '',
+    currentAddress: m.currentAddress ?? '',
   };
 }
 

@@ -85,7 +85,11 @@ export function LiveSelfieCapture({
         <div className={`relative aspect-square w-full ${className}`}>
           <button
             type="button"
-            aria-label={need ? `${label}, ${need}, chưa chụp. Mở camera trước` : `${label}, chưa chụp. Mở camera trước`}
+            aria-label={
+              need
+                ? `${label}, ${need}, chưa chụp. Mở camera trước`
+                : `${label}, chưa chụp. Mở camera trước`
+            }
             onClick={() => setOpen(true)}
             className="group flex h-full w-full flex-col items-center justify-center rounded-full border-[2.5px] border-dashed border-brand/45 bg-[#FFF3E8] p-xs text-center transition-colors hover:bg-[#FFEBD9] dark:bg-[#2A2420] dark:hover:bg-[#33291F]"
           >
@@ -178,9 +182,12 @@ function SelfieCamera({ label, onCancel, onDone }: CameraProps) {
   }, [shot, attempt, stop]);
 
   // The still's preview URL belongs to this sheet until it is handed over.
-  useEffect(() => () => {
-    if (shot) URL.revokeObjectURL(shot.preview);
-  }, [shot]);
+  useEffect(
+    () => () => {
+      if (shot) URL.revokeObjectURL(shot.preview);
+    },
+    [shot],
+  );
 
   const capture = () => {
     const video = videoRef.current;
@@ -231,10 +238,16 @@ function SelfieCamera({ label, onCancel, onDone }: CameraProps) {
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-card text-muted shadow-card">
               <Icon name="camera-plus-outline" size={28} color="currentColor" />
             </span>
-            <p className="max-w-[30ch] text-[15px] font-medium leading-[22px] text-white">{problem}</p>
+            <p className="max-w-[30ch] text-[15px] font-medium leading-[22px] text-white">
+              {problem}
+            </p>
           </div>
         ) : shot ? (
-          <img src={shot.preview} alt={`${label} vừa chụp`} className="h-full w-full object-cover" />
+          <img
+            src={shot.preview}
+            alt={`${label} vừa chụp`}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <>
             <video

@@ -94,10 +94,14 @@ export const usePlatformSession = create<PlatformSession>()(
  * database on every call. Without it (the offline demo) the separate connect form is used.
  */
 export const useSharedAdminSession = (): boolean =>
-  useAuthStore((state) => isLiveApi && state.user?.role_code === 'PLATFORM_ADMIN' && Boolean(getAccessToken()));
+  useAuthStore(
+    (state) => isLiveApi && state.user?.role_code === 'PLATFORM_ADMIN' && Boolean(getAccessToken()),
+  );
 
 const sharedAdminToken = (): string | null =>
-  isLiveApi && useAuthStore.getState().user?.role_code === 'PLATFORM_ADMIN' ? getAccessToken() : null;
+  isLiveApi && useAuthStore.getState().user?.role_code === 'PLATFORM_ADMIN'
+    ? getAccessToken()
+    : null;
 
 /** The token the next admin call carries: the app session's when there is one, else the connected one. */
 const currentToken = (): string => sharedAdminToken() ?? usePlatformSession.getState().token;
@@ -133,10 +137,7 @@ async function platformFetch(
       },
     });
   } catch {
-    throw new PlatformApiError(
-      0,
-      'Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.',
-    );
+    throw new PlatformApiError(0, 'Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.');
   }
 
   if (!response.ok) {
@@ -188,7 +189,10 @@ export type PlatformFile = { blob: Blob; fileName: string; exportId: number | nu
 
 /** A file answer (ADM-07): the bytes plus the name the server chose in Content-Disposition. */
 async function platformFile(path: string, init: RequestInit = {}): Promise<PlatformFile> {
-  const response = await platformFetch(path, { ...init, signal: init.signal ?? AbortSignal.timeout(60_000) });
+  const response = await platformFetch(path, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(60_000),
+  });
   const disposition = response.headers.get('Content-Disposition') ?? '';
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
@@ -345,6 +349,12 @@ export const platformApi = {
       method: 'PUT',
       body: JSON.stringify({ title }),
     }),
+  /** Bước 5: the officer's steps on a registration file (RECEPTION, SPECIALIST, APPROVER). */
+  setOfficerFunctions: (userId: number, functions: OfficerFunction[]) =>
+    platformRequest<PlatformOfficer>(`/platform/officers/${userId}/functions`, {
+      method: 'PUT',
+      body: JSON.stringify({ functions }),
+    }),
   resetOfficerPassword: (userId: number) =>
     platformRequest<OfficerCredential>(`/platform/officers/${userId}/reset-password`, {
       method: 'POST',
@@ -376,7 +386,17 @@ export type PlatformOfficer = {
   createdAt: string;
   lastLoginAt: string | null;
   activeSessions: number;
+  /** Empty or missing = legacy officer, who still holds all three steps. */
+  functions?: OfficerFunction[];
 };
+
+export type OfficerFunction = 'RECEPTION' | 'SPECIALIST' | 'APPROVER';
+
+export const OFFICER_FUNCTIONS: { code: OfficerFunction; label: string }[] = [
+  { code: 'RECEPTION', label: 'Tiếp nhận hồ sơ' },
+  { code: 'SPECIALIST', label: 'Chuyên viên thẩm định' },
+  { code: 'APPROVER', label: 'Lãnh đạo phê duyệt' },
+];
 
 export type OfficerCredential = { officer: PlatformOfficer; temporaryPassword: string };
 
@@ -385,6 +405,7 @@ export type CreateOfficerRequest = {
   fullName: string;
   wardUnitId: number;
   sanctionAuthorityTitle: string | null;
+  functions?: OfficerFunction[];
 };
 
 export type OfficerListParams = {

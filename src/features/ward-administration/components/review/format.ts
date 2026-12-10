@@ -111,3 +111,10 @@ export function canAnimate(): boolean {
     !prefersReducedMotion()
   );
 }
+
+/** Bước 4: "Còn 2 ngày làm việc", "Hạn hôm nay", "Quá hạn 1 ngày làm việc". */
+export function workingDaysLabel(left: number): string {
+  if (left < 0) return `Quá hạn ${-left} ngày làm việc`;
+  if (left === 0) return 'Hạn hôm nay';
+  return `Còn ${left} ngày làm việc`;
+}

@@ -4,7 +4,14 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
 import { AppHeader, Screen } from '@/components/layout';
-import { ApiError, errorMessage, EVIDENCE_TYPE, VENDOR_TYPE, type ApiEvidenceType } from '@/core/api';
+import {
+  ApiError,
+  errorMessage,
+  EVIDENCE_TYPE,
+  VENDOR_TYPE,
+  WITH_WARD_STATUSES,
+  type ApiEvidenceType,
+} from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
 import { useWards } from '@/core/auth/useWards';
 import { LegalBasisLink } from '@/features/legal/components/LegalBasisLink';
@@ -37,6 +44,7 @@ import { cardValues, copyInterviewToWizard, editedFields, fileAssistedRegistrati
 import { voiceRegistrationApi } from './voice-registration-api';
 import type { AssistAudio, AssistDraft, AssistTurnResult } from './voice-registration.types';
 import { useVoiceSessionStore, type VoicePhase } from './voice-session-store';
+import { commitments } from '../form68';
 
 const STEPS: { phase: VoicePhase[]; label: string }[] = [
   { phase: ['consent'], label: 'Đồng ý' },
@@ -128,9 +136,7 @@ function ConsentStep() {
   const [voice, setVoice] = useState(false);
   const [biometric, setBiometric] = useState(false);
   // BR-09: the server refuses a second registration while one is SUBMITTED / UNDER_REVIEW.
-  const pending = registrations.find(
-    (r) => r.registrationStatus === 'SUBMITTED' || r.registrationStatus === 'UNDER_REVIEW',
-  );
+  const pending = registrations.find((r) => WITH_WARD_STATUSES.includes(r.registrationStatus));
   // Not blocked, but the ward is waiting on that one; voice does not edit it in v1.
   const needsInfo = registrations.find((r) => r.registrationStatus === 'MORE_INFORMATION_REQUIRED');
 
@@ -621,6 +627,17 @@ function CardStep() {
     else session.setFoodSafety(value);
   };
 
+  // Mẫu số 1's four commitments: in the session until handed off, then on the wizard store.
+  const form68Agreed = session.handedOff
+    ? wizard.commitDataSharing && wizard.commitEligibility && wizard.commitTruthful
+    : session.form68Commitments;
+  const setForm68 = (value: boolean) => {
+    if (session.handedOff) {
+      for (const key of ['commitDataSharing', 'commitEligibility', 'commitTruthful'] as const) wizard.setField(key, value);
+      wizard.setField('commitPremises', value && !wizard.noFixedLocation);
+    } else session.setForm68Commitments(value);
+  };
+
   const submit = async () => {
     reader.stop();
     setSubmitting(true);
@@ -648,6 +665,9 @@ function CardStep() {
       groups={groups}
       foodSafety={!!values.foodSafetyCommitment}
       onFoodSafety={setFoodSafety}
+      form68={form68Agreed}
+      onForm68={setForm68}
+      form68Text={commitments(false, values.vendorType === 'ITINERANT').map((c) => c.text)}
       onEdit={edit}
       onSubmit={() => void submit()}
       submitting={submitting}

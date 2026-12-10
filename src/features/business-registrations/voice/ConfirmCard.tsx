@@ -16,6 +16,11 @@ type Props = {
   groups: CardGroup[];
   foodSafety: boolean;
   onFoodSafety: (value: boolean) => void;
+  /** The four commitments of Mẫu số 1 (Giấy đề nghị đăng ký hộ kinh doanh). */
+  form68: boolean;
+  onForm68: (value: boolean) => void;
+  /** Mẫu số 1's commitments, as the form prints them for this household. */
+  form68Text: string[];
   onEdit: (target: EditTarget) => void;
   onSubmit: () => void;
   submitting: boolean;
@@ -35,6 +40,9 @@ export function ConfirmCard({
   groups,
   foodSafety,
   onFoodSafety,
+  form68,
+  onForm68,
+  form68Text,
   onEdit,
   onSubmit,
   submitting,
@@ -43,7 +51,7 @@ export function ConfirmCard({
 }: Props) {
   const blockedId = useId();
   const missing = missingRows(groups);
-  const blocked = missing.length > 0 || !foodSafety;
+  const blocked = missing.length > 0 || !foodSafety || !form68;
 
   return (
     <div className="flex flex-col gap-md">
@@ -68,6 +76,14 @@ export function ConfirmCard({
         </div>
         <ConsentRow checked={foodSafety} onChange={onFoodSafety} invalid={!foodSafety && missing.length === 0}>
           {FOOD_SAFETY_TEXT}
+        </ConsentRow>
+        <ConsentRow checked={form68} onChange={onForm68} invalid={!form68 && missing.length === 0}>
+          <span className="block font-semibold">Tôi xin cam kết (Giấy đề nghị đăng ký hộ kinh doanh, Mẫu số 1):</span>
+          <ul className="mt-1 list-disc pl-md">
+            {form68Text.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
         </ConsentRow>
       </section>
 
@@ -95,7 +111,7 @@ export function ConfirmCard({
           <p id={blockedId} className="text-body-md font-medium text-[#8A5300] dark:text-[#FFD27A]">
             {missing.length > 0
               ? `Còn thiếu: ${missing.map((r) => r.label.charAt(0).toLocaleLowerCase('vi-VN') + r.label.slice(1)).join(', ')}. Bấm "Sửa" ở nhóm đó để bổ sung.`
-              : 'Bật cam kết an toàn thực phẩm để nộp.'}
+              : 'Bật đủ các cam kết (an toàn thực phẩm và Mẫu số 1) để nộp.'}
           </p>
         ) : null}
       </div>

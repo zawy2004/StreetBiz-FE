@@ -4,12 +4,14 @@ import { Button, Icon } from '@/components/common';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { ErrorState } from '@/components/feedback';
 import { errorMessage } from '@/core/api';
+import { isLiveApi } from '@/core/config/env';
 import {
   FolderSkeleton,
   RegisterThenRentStrip,
   RegistrationFolderCard,
   RegistrationsSummary,
 } from '../components/list/ListParts';
+import { FilingConsentsCard } from '../components/FilingConsentsCard';
 import { EmptyFolderArt } from '../components/registration-art';
 import { useNewRegistrationStore } from '../new-registration-store';
 import { useRegistrations } from '../useRegistrations';
@@ -108,6 +110,7 @@ export function RegistrationsListScreen() {
         back
         right={<div className="hidden min-w-[240px] lg:block">{newButton}</div>}
       />
+      {isLiveApi ? <FilingConsentsCard /> : null}
       {!isLoading && !isError && registrations.length >= 2 ? (
         <RegistrationsSummary registrations={registrations} />
       ) : null}

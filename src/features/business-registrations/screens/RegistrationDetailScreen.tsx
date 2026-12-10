@@ -16,7 +16,11 @@ import {
   SubmittedInfo,
   WardFeedbackNote,
 } from '../components/detail/DetailParts';
+import { OfficialDocumentsCard } from '../components/detail/OfficialDocumentsCard';
 import { ProcedureCard } from '../components/detail/ProcedureCard';
+import { RegistrationPartiesCard } from '../components/detail/RegistrationPartiesCard';
+import { ChangeProceduresCard } from '../components/detail/ChangeProceduresCard';
+import { RegistrationFeeCard } from '../components/detail/RegistrationFeeCard';
 import { useRegistrationDetail, useWithdrawRegistration } from '../useRegistrations';
 
 /** REG-03 detail, plus REG-04 (edit) and REG-05 (withdraw). */
@@ -116,6 +120,36 @@ export function RegistrationDetailScreen() {
       // never resets this back to false.
       foodSafetyCommitment: registration.foodSafetyCommitmentAt != null,
       householdMembers: registration.householdMembers.map(householdMemberToDraft),
+      // ---- Mẫu số 1 and the entry route (absent from older servers: the defaults stand) ----
+      ...(registration.entryRoute ? { entryRoute: registration.entryRoute } : {}),
+      ...(registration.registrationForm ? { registrationForm: registration.registrationForm } : {}),
+      ...(registration.vatMethod ? { vatMethod: registration.vatMethod } : {}),
+      householdBusinessCode: registration.householdBusinessCode ?? '',
+      existingCertificateIssuedOn: registration.existingCertificateIssuedOn ?? '',
+      existingCertificateIssuer: registration.existingCertificateIssuer ?? '',
+      lowIncomeDeclared: registration.lowIncomeDeclaredAt != null,
+      businessNameForeign: registration.businessNameForeign ?? '',
+      businessNameShort: registration.businessNameShort ?? '',
+      hqPhone: registration.hqPhone ?? '',
+      noFixedLocation: registration.noFixedLocation ?? registration.vendorType === 'ITINERANT',
+      currentAddress: registration.currentAddress ?? registration.contactAddress ?? '',
+      idExpiryDate: registration.idExpiryDate ?? '',
+      taxNoticeAddress: registration.taxNoticeAddress ?? '',
+      ocrConfirmed: registration.ocrConfirmedAt != null,
+      ethnicityConsent: registration.ethnicityConsentAt != null,
+      commitDataSharing: registration.commitDataSharingAt != null,
+      commitEligibility: registration.commitEligibilityAt != null,
+      commitPremises: registration.commitPremisesAt != null,
+      commitTruthful: registration.commitTruthfulAt != null,
+      ...(registration.businessLines && registration.businessLines.length > 0
+        ? {
+            businessLines: registration.businessLines.map((l) => ({
+              lineCode: l.lineCode ?? '',
+              lineName: l.lineName,
+              isMain: l.isMain,
+            })),
+          }
+        : {}),
     });
     navigate('/vendor/registrations/new/type');
   };
@@ -242,7 +276,31 @@ export function RegistrationDetailScreen() {
             />
           ) : null}
 
+          <RegistrationFeeCard registration={registration} onPaid={() => void refetch()} />
+
           <ProcedureCard registration={registration} />
+
+          {isLiveApi ? (
+            <RegistrationPartiesCard registration={registration} editable={canEdit} />
+          ) : null}
+
+          {isLiveApi && registration.registrationStatus !== 'DRAFT' ? (
+            <ChangeProceduresCard registration={registration} onChanged={() => void refetch()} />
+          ) : null}
+
+          {isLiveApi ? (
+            <Link
+              to="/legal/data-policy"
+              className="inline-flex min-h-11 items-center gap-1.5 text-body-md font-semibold text-primary hover:underline"
+            >
+              <Icon name="shield-account-outline" size={18} color="currentColor" />
+              Chính sách xử lý dữ liệu và quyền đồng ý của bạn
+            </Link>
+          ) : null}
+
+          {isLiveApi && registration.registrationStatus !== 'DRAFT' ? (
+            <OfficialDocumentsCard registrationId={registration.registrationId} />
+          ) : null}
 
           <div className="xl:hidden">{nextSteps}</div>
 

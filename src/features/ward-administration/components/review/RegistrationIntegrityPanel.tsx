@@ -18,6 +18,7 @@ const SEVERITY: Record<IntegritySeverity, { tone: StatusTone; label: string }> =
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: 'Nháp',
   SUBMITTED: 'Đã nộp',
+  RECEIVED: 'Đã tiếp nhận',
   UNDER_REVIEW: 'Đang xem xét',
   MORE_INFORMATION_REQUIRED: 'Cần bổ sung',
   APPROVED: 'Đã duyệt',

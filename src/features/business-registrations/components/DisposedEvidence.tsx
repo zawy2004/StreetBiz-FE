@@ -15,7 +15,9 @@ export function DisposedEvidence({ compact = false }: { compact?: boolean }) {
       className="flex h-full w-full flex-col items-center justify-center gap-1 bg-sunken p-xs text-center text-muted"
     >
       <Icon name="calendar-clock-outline" size={compact ? 22 : 28} color="currentColor" />
-      <span className={`${compact ? 'text-[12px] leading-4' : 'text-body-sm'} font-semibold text-text`}>
+      <span
+        className={`${compact ? 'text-[12px] leading-4' : 'text-body-sm'} font-semibold text-text`}
+      >
         {DISPOSED_EVIDENCE_LABEL}
       </span>
     </span>

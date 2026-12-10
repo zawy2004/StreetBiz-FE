@@ -39,12 +39,18 @@ const ResetPasswordScreen = lazyScreen(
 );
 const TermsScreen = lazyScreen(() => import('@/features/legal/screens'), 'TermsScreen');
 const PrivacyScreen = lazyScreen(() => import('@/features/legal/screens'), 'PrivacyScreen');
+const DataPolicyScreen = lazyScreen(() => import('@/features/legal/screens'), 'DataPolicyScreen');
 const SlotRulesScreen = lazyScreen(() => import('@/features/legal/screens'), 'SlotRulesScreen');
 const LegalBasisScreen = lazyScreen(() => import('@/features/legal/screens'), 'LegalBasisScreen');
 // BUY-06: what a phone camera opens from a printed price board, signed in or not.
 const PublicPermitScreen = lazyScreen(
   () => import('@/features/price-board/screens/PublicPermitScreen'),
   'PublicPermitScreen',
+);
+// Bước 6: what the QR on a household business certificate opens, signed in or not.
+const PublicHouseholdScreen = lazyScreen(
+  () => import('@/features/price-board/screens/PublicHouseholdScreen'),
+  'PublicHouseholdScreen',
 );
 const PrintPriceBoardScreen = lazyScreen(
   () => import('@/features/price-board/screens/PrintPriceBoardScreen'),
@@ -419,6 +425,18 @@ const WardVendorReportsScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardVendorReportsScreen'),
   'WardVendorReportsScreen',
 );
+const VendorLevelsScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/VendorLevelsScreen'),
+  'VendorLevelsScreen',
+);
+const ChangeRequestsScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ChangeRequestsScreen'),
+  'ChangeRequestsScreen',
+);
+const QualityScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/QualityScreen'),
+  'QualityScreen',
+);
 const WardDashboardScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardDashboardScreen'),
   'WardDashboardScreen',
@@ -530,11 +548,13 @@ export function AppRouter() {
 
         <Route path="/legal/terms" element={<TermsScreen />} />
         <Route path="/legal/privacy" element={<PrivacyScreen />} />
+        <Route path="/legal/data-policy" element={<DataPolicyScreen />} />
         <Route path="/legal/slot-rules" element={<SlotRulesScreen />} />
         <Route path="/legal/basis" element={<LegalBasisScreen />} />
 
         <Route path="/q/:token" element={<PublicPermitScreen />} />
         <Route path="/q/:token/print" element={<PrintPriceBoardScreen />} />
+        <Route path="/tra-cuu-ho-kinh-doanh/:code" element={<PublicHouseholdScreen />} />
 
         <Route
           path="/account"
@@ -642,7 +662,13 @@ export function AppRouter() {
           <Route path="registrations/new/type" element={<NewRegistrationTypeScreen />} />
           <Route
             path="registrations/new/voice"
-            element={env.enableVoiceRegistration ? <VoiceRegistrationScreen /> : <Navigate to="/vendor/registrations/new/type" replace />}
+            element={
+              env.enableVoiceRegistration ? (
+                <VoiceRegistrationScreen />
+              ) : (
+                <Navigate to="/vendor/registrations/new/type" replace />
+              )
+            }
           />
           <Route path="registrations/new/details" element={<NewRegistrationDetailsScreen />} />
           <Route path="registrations/new/owner" element={<NewRegistrationOwnerScreen />} />
@@ -714,6 +740,9 @@ export function AppRouter() {
           <Route path="inbox/reviews/:kind/:id" element={<WardCaseScreen />} />
           <Route path="inbox/registrations/:id" element={<RegistrationReviewScreen />} />
           <Route path="inbox/food-safety" element={<WardFoodSafetyListScreen />} />
+          <Route path="inbox/vendor-levels" element={<VendorLevelsScreen />} />
+          <Route path="inbox/change-requests" element={<ChangeRequestsScreen />} />
+          <Route path="inbox/quality" element={<QualityScreen />} />
           <Route path="inbox/food-safety/:id" element={<WardFoodSafetyReviewScreen />} />
           <Route path="inbox/rental-applications/:id" element={<RentalApplicationReviewScreen />} />
           <Route path="inbox/renewals/:id" element={<RenewalReviewScreen />} />

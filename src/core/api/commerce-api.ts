@@ -77,11 +77,7 @@ export type MarketplaceCategory = { categoryId: number; categoryName: string; it
 
 /** REV-03: why a storefront or dish is reported; the server turns the code into the moderator's text. */
 export type ContentReportReason =
-  | 'MISLEADING'
-  | 'INAPPROPRIATE'
-  | 'UNSAFE_OR_ILLEGAL'
-  | 'COUNTERFEIT'
-  | 'OTHER';
+  'MISLEADING' | 'INAPPROPRIATE' | 'UNSAFE_OR_ILLEGAL' | 'COUNTERFEIT' | 'OTHER';
 export type ContentReportInput = { reasonCode: ContentReportReason; detail?: string | null };
 export type ContentReportReceipt = { reportId: number; status: string };
 
@@ -220,8 +216,7 @@ export type CustomerComplaint = {
 };
 
 export const commerceApi = {
-  review: (orderId: string | number) =>
-    apiGet<OrderReview | null>(`/orders/${orderId}/review`),
+  review: (orderId: string | number) => apiGet<OrderReview | null>(`/orders/${orderId}/review`),
   saveReview: (orderId: number, rating: number, text: string) =>
     apiPut<OrderReview>(`/orders/${orderId}/review`, { rating, text }),
   paymentOptions: () => apiGet<PaymentOptions>('/orders/payment-options'),
@@ -277,8 +272,7 @@ export const commerceApi = {
   removeCartItem: (menuItemId: number) =>
     apiDelete<CommerceCart | null>(`/cart/items/${menuItemId}`),
   /** One stall's cart, or every cart when no stall is named. */
-  clearCart: (storefrontId?: number) =>
-    apiDelete<void>(`/cart${queryString({ storefrontId })}`),
+  clearCart: (storefrontId?: number) => apiDelete<void>(`/cart${queryString({ storefrontId })}`),
 
   placeOrder: (provider: 'MOMO' | 'ZALOPAY', idempotencyKey: string) =>
     apiPost<CommerceOrder>('/orders', { provider, idempotencyKey }),

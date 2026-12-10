@@ -26,6 +26,7 @@ import { LiveReviewFailure } from '../components/review/LiveReviewFailure';
 import { useLiveReviewDetail } from '../components/review/useLiveReviewDetail';
 import { RegistrationIntegrityPanel } from '../components/review/RegistrationIntegrityPanel';
 import { EnrollmentProcedurePanel } from '../components/review/EnrollmentProcedurePanel';
+import { RegistrationWorkflowPanel } from '../components/review/RegistrationWorkflowPanel';
 import {
   AiMatchGauge,
   EvidenceLightTable,
@@ -34,6 +35,7 @@ import {
   SectionIndex,
   type IndexEntry,
 } from '../components/review/RegistrationParts';
+import { RevealIdNumber } from '../components/RevealIdNumber';
 
 export function RegistrationReviewScreen() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +133,11 @@ export function RegistrationReviewScreen() {
   const status = liveDetail?.status ?? mockRegistration?.registration_status ?? 'SUBMITTED';
   // The ward decides only a file still waiting for it (RegistrationStatuses.Transitions on the
   // server); every other status shows the recorded outcome instead of the buttons.
-  const decidable = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  // Bước 5: against the backend the four steps (tiếp nhận, phân công, thẩm định, quyết định) are taken
+  // in RegistrationWorkflowPanel, each by the officer holding that function; the one-officer buttons
+  // below remain for the demo data only.
+  const decidable =
+    !isLiveApi && (status === 'SUBMITTED' || status === 'RECEIVED' || status === 'UNDER_REVIEW');
   const address = liveDetail?.address ?? mockRegistration?.address ?? '';
   const fastTrack = liveDetail?.fastTrack ?? mockRegistration?.fast_track ?? false;
 
@@ -416,6 +422,15 @@ export function RegistrationReviewScreen() {
 
           <SectionIndex entries={INDEX} />
 
+          {isLiveApi && liveDetail && id ? (
+            <RegistrationWorkflowPanel
+              id={id}
+              entryRoute={liveDetail.entryRoute}
+              declaredCode={liveDetail.householdBusinessCode}
+              onChanged={live.retry}
+            />
+          ) : null}
+
           {liveDetail?.procedure && id ? (
             <EnrollmentProcedurePanel
               id={id}
@@ -581,6 +596,7 @@ export function RegistrationReviewScreen() {
                         {idNumber}
                       </span>{' '}
                       (CCCD 12 số)
+                      {isLiveApi && id ? <RevealIdNumber registrationId={Number(id)} /> : null}
                     </span>
                   ) : (
                     'Chưa có thông tin CCCD'

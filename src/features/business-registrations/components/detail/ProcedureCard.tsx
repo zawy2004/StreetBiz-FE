@@ -5,6 +5,7 @@ import { showToast } from '@/components/feedback';
 import {
   errorMessage,
   vendorRegistrationApi,
+  WITH_WARD_STATUSES,
   type ApiRegistration,
   type ProcedureDocumentKind,
 } from '@/core/api';
@@ -34,7 +35,17 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
   const hasNotice =
     (status === 'MORE_INFORMATION_REQUIRED' || status === 'REJECTED') &&
     !!registration.reviewDecisionReason;
-  const waiting = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  const waiting = WITH_WARD_STATUSES.includes(status);
+  // Bước 4: filed, but the ward's desk has not received it yet (no receipt number or due day).
+  const notReceived = status === 'SUBMITTED' && !p.receivedAt;
+  const daysLeft =
+    p.workingDaysLeft == null
+      ? ''
+      : p.workingDaysLeft < 0
+        ? ` · quá hạn ${-p.workingDaysLeft} ngày làm việc`
+        : p.workingDaysLeft === 0
+          ? ' · hạn hôm nay'
+          : ` · còn ${p.workingDaysLeft} ngày làm việc`;
 
   const download = async (kind: ProcedureDocumentKind) => {
     if (busy) return;
@@ -54,16 +65,20 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
   const steps = [
     {
       label: 'Tiếp nhận hồ sơ',
-      done: true,
-      text: `Số ${p.receiptNumber} · ${new Date(p.submittedAt).toLocaleString('vi-VN')}`,
+      done: !notReceived,
+      text: notReceived
+        ? `Đã gửi ${new Date(p.submittedAt).toLocaleString('vi-VN')} · chờ phường tiếp nhận`
+        : `Số biên nhận ${p.receiptNumber} · ${new Date(p.receivedAt ?? p.submittedAt).toLocaleString('vi-VN')}`,
     },
     {
       label: 'Kiểm tra hồ sơ',
       done: !waiting,
       text: waiting
-        ? p.resultDueOn
-          ? `Hẹn trả kết quả ngày ${dateVi(p.resultDueOn)} (03 ngày làm việc)`
-          : 'Đang kiểm tra'
+        ? notReceived
+          ? 'Hạn trả kết quả được tính từ ngày phường tiếp nhận'
+          : p.resultDueOn
+            ? `Hẹn trả kết quả ngày ${dateVi(p.resultDueOn)}${daysLeft}`
+            : 'Đang kiểm tra'
         : 'Đã kiểm tra',
     },
     {
@@ -117,7 +132,7 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
         <p className="text-body-sm text-muted">
           Lệ phí đăng ký:{' '}
           {p.feeStatus === 'PAID'
-            ? `đã nộp ${p.feeAmount?.toLocaleString('vi-VN')} đ (biên lai ${p.feeReceiptNumber})`
+            ? `đã nộp ${p.feeAmount?.toLocaleString('vi-VN')} đ${p.feePaidAt ? ' qua payOS' : ''} (biên lai ${p.feeReceiptNumber})`
             : p.feeStatus === 'EXEMPT'
               ? 'được miễn'
               : 'phường sẽ hướng dẫn nộp trước khi cấp giấy chứng nhận'}

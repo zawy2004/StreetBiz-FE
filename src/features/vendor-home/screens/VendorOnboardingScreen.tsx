@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Icon, type IconName } from '@/components/common';
 import { AppHeader, Screen } from '@/components/layout';
 import { ErrorState } from '@/components/feedback';
-import type { ApiRegistration } from '@/core/api';
+import { WITH_WARD_STATUSES, type ApiRegistration } from '@/core/api';
 import { useRegistrations } from '@/features/business-registrations/useRegistrations';
 
 type StepState = 'done' | 'current' | 'todo';
@@ -18,7 +18,7 @@ type StepModel = {
   cta?: { label: string; to: string };
 };
 
-const ACTIVE_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFORMATION_REQUIRED'];
+const ACTIVE_STATUSES: string[] = [...WITH_WARD_STATUSES, 'MORE_INFORMATION_REQUIRED'];
 
 /** Picks the registration that best represents where the vendor stands. */
 function pickActive(registrations: ApiRegistration[]): ApiRegistration | undefined {
@@ -36,7 +36,7 @@ function buildSteps(registrations: ApiRegistration[]): StepModel[] {
   const regPath = active ? `/vendor/registrations/${active.registrationId}` : null;
 
   const approved = status === 'APPROVED';
-  const pending = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  const pending = !!status && WITH_WARD_STATUSES.includes(status);
   const needInfo = status === 'MORE_INFORMATION_REQUIRED';
   const rejected = status === 'REJECTED';
   const hasFiled = Boolean(active) && ACTIVE_STATUSES.includes(status ?? '');
@@ -193,7 +193,10 @@ export function VendorOnboardingScreen() {
       />
 
       {isError ? (
-        <ErrorState message={error ? String(error) : 'Không tải được hồ sơ.'} onRetry={() => refetch()} />
+        <ErrorState
+          message={error ? String(error) : 'Không tải được hồ sơ.'}
+          onRetry={() => refetch()}
+        />
       ) : (
         <div className="flex flex-col gap-lg">
           <p className="flex flex-wrap items-baseline gap-x-sm">

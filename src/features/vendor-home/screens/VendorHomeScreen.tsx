@@ -27,6 +27,7 @@ import {
   TodayBoard,
 } from '../components/HomeParts';
 import { InstallAppCard } from '../components/InstallAppCard';
+import { VendorLevelCard } from '../components/VendorLevelCard';
 import { PermitPass, PermitPassSkeleton, type PermitCard } from '../components/PermitPass';
 import { buildTodos, upcomingFees, vietnamToday, type SlotsNearApproval } from '../todos';
 
@@ -78,6 +79,7 @@ export function VendorHomeScreen() {
       <div className="grid items-start gap-lg xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-xl">
         <div className="flex min-w-0 flex-col gap-lg">
           <RefundDueBanner />
+          {isLiveApi ? <VendorLevelCard /> : null}
           <TodayBoard
             todos={todos}
             upcoming={upcoming}
@@ -213,7 +215,8 @@ function useCurrentPermit(): { card: PermitCard | null; loading: boolean } {
   const loading = contracts.isLoading || permits.some((q) => q.isLoading);
   // No signal and nothing fresh: show the copy saved on this phone, marked with when it was read.
   // Only then: with a connection, "no permit" is the server's answer and must be shown as it is.
-  const saved = !withPermit && isNoSignal(contracts) ? (loadOfflinePermits(user?.id)[0] ?? null) : null;
+  const saved =
+    !withPermit && isNoSignal(contracts) ? (loadOfflinePermits(user?.id)[0] ?? null) : null;
   if (saved) {
     return {
       card: {

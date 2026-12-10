@@ -441,7 +441,9 @@ export const financeApi = {
 
   /** A year's receipts and instalments as an .xlsx statement. */
   statementXlsx: (year?: number) =>
-    apiGetBlob(`/vendor/finance/statement${queryString({ year: year ? String(year) : undefined })}`),
+    apiGetBlob(
+      `/vendor/finance/statement${queryString({ year: year ? String(year) : undefined })}`,
+    ),
 };
 
 /** WARD-14 collections. */
@@ -581,7 +583,9 @@ export const wardReportApi = {
 
   /** In-app reminder to one household; the server allows one per contract per day (409 after). */
   remindDebtor: (contractId: number) =>
-    apiPost<{ contractId: number; remindedAt: string }>(`/ward/reports/debtors/${contractId}/remind`),
+    apiPost<{ contractId: number; remindedAt: string }>(
+      `/ward/reports/debtors/${contractId}/remind`,
+    ),
 
   /** On-time rate for fees falling due in the period, and figures by zone. */
   performance: (from?: string, to?: string) =>
@@ -602,7 +606,9 @@ export const wardReportApi = {
 
   /** The ward records that it paid a REFUND_REQUIRED payment back. */
   markRefunded: (transactionId: number, note?: string) =>
-    apiPost<WardRefundDto>(`/ward/reports/refunds/${transactionId}/mark-refunded`, { note: note ?? null }),
+    apiPost<WardRefundDto>(`/ward/reports/refunds/${transactionId}/mark-refunded`, {
+      note: note ?? null,
+    }),
 
   /** Collections month by month. */
   trend: (months = 6) =>

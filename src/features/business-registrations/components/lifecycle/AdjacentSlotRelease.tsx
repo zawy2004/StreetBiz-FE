@@ -29,7 +29,9 @@ export function ReleaseSlotPicker({
   if (contracts.length === 0) return null;
   return (
     <fieldset className="flex max-w-[600px] flex-col gap-xs">
-      <legend className="text-label font-semibold text-text">Ô liền kề cũ cần trả (không bắt buộc)</legend>
+      <legend className="text-label font-semibold text-text">
+        Ô liền kề cũ cần trả (không bắt buộc)
+      </legend>
       <p className="text-body-sm text-muted">
         Ô được trả sau {RELEASE_GRACE_DAYS} ngày ân hạn kể từ khi gửi yêu cầu, và chỉ khi không còn
         phí quá hạn hoặc tiền phạt chưa nộp. Phường có thể gia hạn hoặc để bạn giữ ô.
@@ -114,7 +116,12 @@ function ReleaseLine({ change }: { change: AddressChangeRequest }) {
   if (change.releaseState === 'RELEASED') {
     return (
       <p className="flex items-start gap-xs text-body-sm text-text">
-        <Icon name="check-circle-outline" size={18} color="currentColor" className="mt-px shrink-0 text-tertiary" />
+        <Icon
+          name="check-circle-outline"
+          size={18}
+          color="currentColor"
+          className="mt-px shrink-0 text-tertiary"
+        />
         Đã trả ô {change.releasedSlotCode}.
       </p>
     );

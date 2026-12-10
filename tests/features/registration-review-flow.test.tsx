@@ -365,7 +365,7 @@ describe('the registration procedure at the ward', () => {
     mount('42');
 
     expect(await screen.findByText('Thủ tục đăng ký hộ kinh doanh')).toBeInTheDocument();
-    expect(screen.getByText(/Giấy tiếp nhận số 42\.1\/TNHS/)).toBeInTheDocument();
+    expect(screen.getByText(/Số biên nhận 42\.1\/TNHS/)).toBeInTheDocument();
     expect(screen.getByText(/Quá hạn trả kết quả 5\/11\/2026/)).toBeInTheDocument();
     expect(screen.getByText('Tên hộ kinh doanh không trùng trong phường')).toBeInTheDocument();
 
@@ -389,6 +389,35 @@ describe('the registration procedure at the ward', () => {
       }),
     );
     expect(await screen.findByText(/100\.000 đ, biên lai BL-7/)).toBeInTheDocument();
+  });
+
+  it('receives a filed registration, which gives it its receipt number and due day', async () => {
+    const filed = detail({
+      status: 'SUBMITTED',
+      procedure: procedure({ receiptNumber: '42.1/TNHS', isOverdue: false, receivedAt: null }),
+    });
+    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(filed as never);
+    const receive = vi.spyOn(complianceApi, 'receiveEnrollment').mockResolvedValue(
+      detail({
+        status: 'RECEIVED',
+        procedure: procedure({
+          receiptNumber: '00001-261102-0001',
+          receivedAt: '2026-11-02T03:00:00Z',
+          resultDueOn: '2026-11-05',
+          isOverdue: false,
+          workingDaysLeft: 1,
+        }),
+      }) as never,
+    );
+    mount('42');
+
+    expect(await screen.findByText(/chưa tiếp nhận/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp nhận hồ sơ' }));
+
+    await waitFor(() => expect(receive).toHaveBeenCalledWith('42'));
+    expect(await screen.findByText(/Số biên nhận 00001-261102-0001/)).toBeInTheDocument();
+    expect(screen.getByText(/Hẹn trả kết quả 5\/11\/2026 · còn 1 ngày làm việc/)).toBeInTheDocument();
+    expect(toast()).toMatch(/00001-261102-0001/);
   });
 
   it('records an exemption without an amount', async () => {
