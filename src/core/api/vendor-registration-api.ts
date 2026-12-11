@@ -140,6 +140,8 @@ export type ApiBusinessLine = {
   name: string;
   isConditional: boolean;
   isFoodRelated: boolean;
+  /** Everyday words for the line ("trà đá, cà phê"), shown as examples in the picker. */
+  keywords?: string | null;
 };
 
 /** A non-blocking finding returned with the registration (for example HKD-07, a conditional line). */

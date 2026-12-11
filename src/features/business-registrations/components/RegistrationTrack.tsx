@@ -8,6 +8,8 @@ type Props = {
   status: RegistrationStatus | string;
   createdAt: string | null | undefined;
   reviewedAt: string | null | undefined;
+  /** Lối C: a street seller confirmed without a household code or certificate. */
+  exempt?: boolean;
   /** Larger stops and labels, for the detail cover. */
   size?: 'md' | 'lg';
 };
@@ -24,8 +26,8 @@ const LINE_TONE = {
  * line runs out to the stop the file is at once the card has mounted; the
  * current stop breathes slowly. Every stop says its state in words.
  */
-export function RegistrationTrack({ status, createdAt, reviewedAt, size = 'md' }: Props) {
-  const model = registrationTrack(status, createdAt, reviewedAt);
+export function RegistrationTrack({ status, createdAt, reviewedAt, exempt, size = 'md' }: Props) {
+  const model = registrationTrack(status, createdAt, reviewedAt, exempt);
   const mounted = useMounted();
   const withdrawn = status === 'WITHDRAWN';
   const returned = status === 'MORE_INFORMATION_REQUIRED';

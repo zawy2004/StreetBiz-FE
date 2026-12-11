@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/core/api/problem';
 import { vendorRegistrationApi } from '@/core/api';
+import { resetBusinessLineCatalog } from '@/features/business-registrations/business-line-catalog';
 import { BusinessLinesTable } from '@/features/business-registrations/components/wizard/BusinessLinesTable';
 import {
   commitments,
@@ -23,6 +24,7 @@ vi.mock('@/core/config/env', () => ({
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  resetBusinessLineCatalog();
 });
 
 describe('Mẫu số 1 wording', () => {
@@ -114,18 +116,84 @@ function Table({ start }: { start: DraftBusinessLine[] }) {
 const state = () => JSON.parse(screen.getByTestId('state').textContent!) as DraftBusinessLine[];
 
 describe('business lines table (mục 3)', () => {
-  it('picks the main line from the catalogue and warns about a conditional one', async () => {
-    const search = vi.spyOn(vendorRegistrationApi, 'searchBusinessLines').mockResolvedValue([
-      { code: '5610', name: 'Nhà hàng và các dịch vụ ăn uống phục vụ lưu động', isConditional: true, isFoodRelated: true },
-    ]);
+  const CATALOGUE = [
+    { code: '4724', name: 'Bán lẻ sản phẩm thuốc lá, thuốc lào trong các cửa hàng chuyên doanh', isConditional: true, isFoodRelated: false, keywords: 'bán thuốc lá, thuốc lào' },
+    { code: '5610', name: 'Nhà hàng và các dịch vụ ăn uống phục vụ lưu động', isConditional: false, isFoodRelated: true, keywords: 'quán ăn, phở, bánh mì' },
+    { code: '5630', name: 'Dịch vụ phục vụ đồ uống', isConditional: false, isFoodRelated: true, keywords: 'trà đá, cà phê, nước mía' },
+  ];
+  const loadCatalogue = () =>
+    vi.spyOn(vendorRegistrationApi, 'searchBusinessLines').mockResolvedValue(CATALOGUE);
+
+  it('opens the whole catalogue on a tap, with everyday examples, and loads it once', async () => {
+    const search = loadCatalogue();
     render(<Table start={[{ lineCode: '', lineName: '', isMain: true }]} />);
 
-    fireEvent.change(screen.getByLabelText('Tên ngành 1'), { target: { value: 'ăn uống' } });
-    fireEvent.click(await screen.findByRole('button', { name: /5610/ }));
+    fireEvent.focus(screen.getByLabelText('Tên ngành 1'));
 
-    await waitFor(() => expect(search).toHaveBeenCalledWith('ăn uống'));
-    expect(state()[0]).toMatchObject({ lineCode: '5610', isMain: true, isConditional: true });
+    expect(await screen.findAllByRole('option')).toHaveLength(3);
+    expect(screen.getByText('VD: trà đá, cà phê, nước mía')).toBeInTheDocument();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith('');
+  });
+
+  it('finds a line by the dish a vendor sells, accents ignored, and fills its code', async () => {
+    loadCatalogue();
+    render(<Table start={[{ lineCode: '', lineName: '', isMain: true }]} />);
+    const name = screen.getByLabelText('Tên ngành 1');
+    fireEvent.focus(name);
+    await screen.findAllByRole('option');
+
+    fireEvent.change(name, { target: { value: 'tra da' } });
+
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(1);
+    fireEvent.click(options[0]!);
+    expect(state()[0]).toMatchObject({ lineCode: '5630', lineName: 'Dịch vụ phục vụ đồ uống', isMain: true });
+  });
+
+  it('picks with the keyboard and warns about a conditional line', async () => {
+    loadCatalogue();
+    render(<Table start={[{ lineCode: '', lineName: '', isMain: true }]} />);
+    const name = screen.getByLabelText('Tên ngành 1');
+    fireEvent.focus(name);
+    await screen.findAllByRole('option');
+
+    fireEvent.change(name, { target: { value: 'thuốc' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+
+    expect(state()[0]).toMatchObject({ lineCode: '4724', isConditional: true });
     expect(screen.getByText(/HKD-07/)).toBeInTheDocument();
+  });
+
+  it('fills the name from a known code and flags an unknown one', async () => {
+    loadCatalogue();
+    render(<Table start={[{ lineCode: '', lineName: '', isMain: true }]} />);
+    fireEvent.focus(screen.getByLabelText('Tên ngành 1'));
+    await screen.findAllByRole('option');
+    const code = screen.getByLabelText('Mã ngành 1');
+
+    fireEvent.change(code, { target: { value: '5610' } });
+    expect(state()[0]).toMatchObject({ lineCode: '5610', lineName: 'Nhà hàng và các dịch vụ ăn uống phục vụ lưu động' });
+
+    fireEvent.change(code, { target: { value: '9999' } });
+    expect(screen.getByText('Mã không có trong danh mục')).toBeInTheDocument();
+  });
+
+  it('offers the catalogue on an extra line too, which may still be typed freely', async () => {
+    loadCatalogue();
+    render(<Table start={[{ lineCode: '5610', lineName: 'Ăn uống', isMain: true }]} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm ngành' }));
+    const second = screen.getByLabelText('Tên ngành 2');
+
+    fireEvent.focus(second);
+    expect(await screen.findAllByRole('option')).toHaveLength(3);
+    fireEvent.change(second, { target: { value: 'cà phê' } });
+    fireEvent.click(screen.getByRole('option'));
+    expect(state()[1]).toMatchObject({ lineCode: '5630', isMain: false });
+
+    fireEvent.change(second, { target: { value: 'Bán vé số' } });
+    expect(screen.getByText(/dòng này vẫn được ghi theo tên bạn gõ/)).toBeInTheDocument();
+    expect(state()[1]).toMatchObject({ lineCode: '', lineName: 'Bán vé số' });
   });
 
   it('adds a free-typed line and moves the main mark; removing the main line passes it on', () => {

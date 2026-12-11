@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 
 import { EmptySlotArt } from '@/components/illustrations';
@@ -122,6 +122,11 @@ const VoiceRegistrationScreen = lazyScreen(
   () => import('@/features/business-registrations/voice/VoiceRegistrationScreen'),
   'VoiceRegistrationScreen',
 );
+// BR-06 / HKD-03: the new-registration wizard is closed to an account that already holds a live file.
+const NewRegistrationGuard = lazy(async () => ({
+  default: (await import('@/features/business-registrations/components/NewRegistrationGuard'))
+    .NewRegistrationGuard,
+}));
 const RegistrationDetailScreen = lazyScreen(
   () => import('@/features/business-registrations/screens/RegistrationDetailScreen'),
   'RegistrationDetailScreen',
@@ -659,20 +664,50 @@ export function AppRouter() {
           <Route path="account" element={<AccountScreen />} />
           <Route path="assistant" element={<VendorAssistantScreen />} />
           <Route path="registrations" element={<RegistrationsListScreen />} />
-          <Route path="registrations/new/type" element={<NewRegistrationTypeScreen />} />
+          <Route
+            path="registrations/new/type"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationTypeScreen />
+              </NewRegistrationGuard>
+            }
+          />
           <Route
             path="registrations/new/voice"
             element={
               env.enableVoiceRegistration ? (
-                <VoiceRegistrationScreen />
+                <NewRegistrationGuard>
+                  <VoiceRegistrationScreen />
+                </NewRegistrationGuard>
               ) : (
                 <Navigate to="/vendor/registrations/new/type" replace />
               )
             }
           />
-          <Route path="registrations/new/details" element={<NewRegistrationDetailsScreen />} />
-          <Route path="registrations/new/owner" element={<NewRegistrationOwnerScreen />} />
-          <Route path="registrations/new/evidence" element={<NewRegistrationEvidenceScreen />} />
+          <Route
+            path="registrations/new/details"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationDetailsScreen />
+              </NewRegistrationGuard>
+            }
+          />
+          <Route
+            path="registrations/new/owner"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationOwnerScreen />
+              </NewRegistrationGuard>
+            }
+          />
+          <Route
+            path="registrations/new/evidence"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationEvidenceScreen />
+              </NewRegistrationGuard>
+            }
+          />
           <Route path="registrations/:id" element={<RegistrationDetailScreen />} />
           <Route path="registrations/:id/address" element={<AddressUpdateScreen />} />
           <Route path="registrations/:id/adjacent-slot" element={<AdjacentSlotScreen />} />

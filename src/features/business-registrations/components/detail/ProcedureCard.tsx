@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { Button, Icon } from '@/components/common';
 import { showToast } from '@/components/feedback';
 import {
+  ENTRY_ROUTE,
   errorMessage,
   vendorRegistrationApi,
   WITH_WARD_STATUSES,
@@ -32,6 +33,10 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
 
   const status = registration.registrationStatus;
   const approved = status === 'APPROVED' && !!p.certificateNumber;
+  // Lối C (khoản 3 Điều 82 Nghị định 168/2025): a street seller who need not register is confirmed
+  // by the ward and gets no certificate, so an approved file without one still has its result.
+  const exempt = registration.entryRoute === ENTRY_ROUTE.exemptItinerant;
+  const confirmed = status === 'APPROVED' && !p.certificateNumber;
   const hasNotice =
     (status === 'MORE_INFORMATION_REQUIRED' || status === 'REJECTED') &&
     !!registration.reviewDecisionReason;
@@ -83,10 +88,14 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
     },
     {
       label: 'Kết quả',
-      done: approved || hasNotice || status === 'REJECTED',
+      done: approved || confirmed || hasNotice || status === 'REJECTED',
       text: approved
         ? `Đã cấp Giấy chứng nhận số ${p.certificateNumber}`
-        : status === 'MORE_INFORMATION_REQUIRED'
+        : confirmed
+          ? exempt
+            ? 'Phường đã xác nhận người bán hàng rong · không phải đăng ký hộ kinh doanh nên không cấp Giấy chứng nhận'
+            : 'Phường đã phê duyệt hồ sơ'
+          : status === 'MORE_INFORMATION_REQUIRED'
           ? 'Cần sửa đổi, bổ sung hồ sơ (xem thông báo)'
           : status === 'REJECTED'
             ? 'Từ chối cấp giấy chứng nhận (xem thông báo)'

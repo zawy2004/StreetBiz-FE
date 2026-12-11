@@ -4,7 +4,7 @@ import { Button, Icon } from '@/components/common';
 import { Skeleton } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
-import { vendorRegistrationApi, type ApiEvidence, type ApiRegistration } from '@/core/api';
+import { ENTRY_ROUTE, vendorRegistrationApi, type ApiEvidence, type ApiRegistration } from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
 import { isDisposedEvidence } from '@/core/security/disposed-evidence';
 import type { StatusTone } from '@/theme';
@@ -166,6 +166,7 @@ export function RegistrationCover({ registration: r }: { registration: ApiRegist
             status={r.registrationStatus}
             createdAt={r.createdAt}
             reviewedAt={r.reviewedAt}
+            exempt={r.entryRoute === ENTRY_ROUTE.exemptItinerant}
             size="lg"
           />
         </div>

@@ -13,6 +13,7 @@ import {
 } from '../components/list/ListParts';
 import { FilingConsentsCard } from '../components/FilingConsentsCard';
 import { EmptyFolderArt } from '../components/registration-art';
+import { findLiveRegistration, LIVE_REGISTRATION_NOTICE } from '../live-registration';
 import { useNewRegistrationStore } from '../new-registration-store';
 import { useRegistrations } from '../useRegistrations';
 
@@ -30,7 +31,17 @@ export function RegistrationsListScreen() {
     navigate('/vendor/registrations/new/type');
   };
 
-  const newButton = (
+  // BR-06 / HKD-03: an account with a live file opens that file instead of starting another.
+  const live = isLoading || isError ? undefined : findLiveRegistration(registrations);
+  const newButton = live ? (
+    <Button
+      label={`Mở hồ sơ #${live.registrationId}`}
+      variant="outline"
+      icon={<Icon name="file-document-outline" size={18} color="currentColor" />}
+      describedBy="live-registration-notice"
+      onPress={() => navigate(`/vendor/registrations/${live.registrationId}`)}
+    />
+  ) : (
     <Button
       label="Đăng ký kinh doanh mới"
       icon={<Icon name="plus" size={18} color="currentColor" />}
@@ -110,6 +121,15 @@ export function RegistrationsListScreen() {
         back
         right={<div className="hidden min-w-[240px] lg:block">{newButton}</div>}
       />
+      {live ? (
+        <p
+          id="live-registration-notice"
+          className="mb-lg flex items-start gap-2 rounded-[20px] bg-card px-md py-sm text-body-md text-text ring-1 ring-border"
+        >
+          <Icon name="information-outline" size={18} color="currentColor" />
+          <span>{LIVE_REGISTRATION_NOTICE}</span>
+        </p>
+      ) : null}
       {isLiveApi ? <FilingConsentsCard /> : null}
       {!isLoading && !isError && registrations.length >= 2 ? (
         <RegistrationsSummary registrations={registrations} />

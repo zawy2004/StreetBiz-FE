@@ -63,14 +63,23 @@ const IN_PROGRESS: Record<string, { index: number; note: string }> = {
   AWAITING_TAX_CODE: { index: 4, note: 'Đang cấp mã số hộ' },
 };
 
-/** Pure mapping from a registration status (+ its dates) to the six stops. */
+/**
+ * Pure mapping from a registration status (+ its dates) to the six stops. A street seller who need
+ * not register (lối C, `exempt`) is confirmed by the ward: no household code is issued and no
+ * certificate granted, so the last two stops say so instead of "Đang cấp mã số" / "Đã cấp".
+ */
 export function registrationTrack(
   status: RegistrationStatus | string,
   createdAt: string | null | undefined,
   reviewedAt: string | null | undefined,
+  exempt = false,
 ): RegistrationTrackModel {
   const submittedOn = dayMonth(createdAt);
   const reviewedOn = dayMonth(reviewedAt);
+  const routeLabels: Partial<Record<number, string>> = exempt
+    ? { [LAST - 1]: 'Không cấp mã số', [LAST]: 'Đã xác nhận' }
+    : {};
+  const granted = exempt ? 'Xác nhận' : 'Đã cấp';
   const build = (
     stateAt: (i: number) => TrackStepState,
     notes: Partial<Record<number, string>>,
@@ -78,7 +87,7 @@ export function registrationTrack(
   ): TrackStep[] =>
     TRACK_STEPS.map((s, i) => ({
       key: s.key,
-      label: labels[i] ?? s.label,
+      label: labels[i] ?? routeLabels[i] ?? s.label,
       note: notes[i],
       state: stateAt(i),
     }));
@@ -118,7 +127,7 @@ export function registrationTrack(
       return {
         steps: build((i) => (i === LAST ? 'approved' : 'done'), {
           0: submittedOn,
-          [LAST]: reviewedOn ? `Đã cấp ${reviewedOn}` : 'Đã cấp',
+          [LAST]: reviewedOn ? `${granted} ${reviewedOn}` : granted,
         }),
         currentIndex: LAST,
         tone: 'ok',

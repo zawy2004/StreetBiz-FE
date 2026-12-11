@@ -1,13 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 
 import { Button, Icon } from '@/components/common';
-import { vendorRegistrationApi, type ApiBusinessLine } from '@/core/api';
-import { isLiveApi } from '@/core/config/env';
+import type { ApiBusinessLine } from '@/core/api';
+import {
+  filterBusinessLines,
+  findBusinessLine,
+  useBusinessLineCatalog,
+} from '../../business-line-catalog';
 import type { DraftBusinessLine } from '../../new-registration-store';
 
 /**
- * Mẫu số 1 mục 3: STT | Tên ngành | Mã ngành | Ngành chính. The main line is picked from the
- * catalogue (a level-4 code, ghi chú 2 of the form); other lines may be typed freely. A conditional
+ * Mẫu số 1 mục 3: STT | Tên ngành | Mã ngành | Ngành chính. Every line opens the catalogue on a
+ * tap and filters it by code, official name or everyday words ("trà đá" finds 5630), each entry
+ * showing examples; a known code typed in fills its name. The main line must come from the
+ * catalogue (a level-4 code, ghi chú 2 of the form); other lines may stay free text. A conditional
  * line shows a yellow warning (HKD-07): it is registered, but trading needs its sub-licence first.
  */
 export function BusinessLinesTable({
@@ -19,6 +25,7 @@ export function BusinessLinesTable({
   onChange: (lines: DraftBusinessLine[]) => void;
   error?: string;
 }) {
+  const catalogue = useBusinessLineCatalog();
   const update = (index: number, patch: Partial<DraftBusinessLine>) =>
     onChange(lines.map((l, i) => (i === index ? { ...l, ...patch } : l)));
   const setMain = (index: number) => onChange(lines.map((l, i) => ({ ...l, isMain: i === index })));
@@ -58,6 +65,7 @@ export function BusinessLinesTable({
                 key={index}
                 index={index}
                 line={line}
+                catalogue={catalogue}
                 onChange={(patch) => update(index, patch)}
                 onMain={() => setMain(index)}
                 onRemove={() => remove(index)}
@@ -94,93 +102,141 @@ export function BusinessLinesTable({
 function LineRow({
   index,
   line,
+  catalogue,
   onChange,
   onMain,
   onRemove,
 }: {
   index: number;
   line: DraftBusinessLine;
+  catalogue: ApiBusinessLine[];
   onChange: (patch: Partial<DraftBusinessLine>) => void;
   onMain: () => void;
   onRemove: () => void;
 }) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<ApiBusinessLine[]>([]);
+  const [active, setActive] = useState(0);
+  const results = open ? filterBusinessLines(catalogue, query) : [];
+  const unknownCode =
+    line.lineCode.length === 4 && catalogue.length > 0 && !findBusinessLine(catalogue, line.lineCode);
 
-  // The main line is chosen from the catalogue: search as the name is typed (debounced).
-  useEffect(() => {
-    if (!line.isMain || !isLiveApi || query.trim().length < 2) {
-      setResults([]);
-      return;
+  const pick = (r: ApiBusinessLine) => {
+    onChange({ lineCode: r.code, lineName: r.name, isConditional: r.isConditional });
+    setOpen(false);
+    setQuery('');
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      const n = Math.max(results.length, 1);
+      setActive((i) => (e.key === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n));
+    } else if (e.key === 'Enter' && open && results[active]) {
+      e.preventDefault();
+      pick(results[active]);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
     }
-    const handle = window.setTimeout(() => {
-      vendorRegistrationApi
-        .searchBusinessLines(query.trim())
-        .then((found) => setResults(found.slice(0, 6)))
-        .catch(() => setResults([]));
-    }, 300);
-    return () => window.clearTimeout(handle);
-  }, [query, line.isMain]);
+  };
 
   return (
     <tr className="border-t border-border align-top">
       <td className="px-sm py-xs font-tabular">{index + 1}</td>
       <td className="relative px-sm py-xs">
         <input
+          role="combobox"
           aria-label={`Tên ngành ${index + 1}`}
+          aria-expanded={open && results.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && results[active] ? `${listId}-${active}` : undefined}
           value={line.lineName}
+          onFocus={() => {
+            setActive(0);
+            setOpen(true);
+          }}
+          onBlur={() => setOpen(false)}
+          onKeyDown={onKeyDown}
           onChange={(e) => {
-            // A typed name no longer matches the code picked from the catalogue.
+            // A typed name no longer matches the code picked from the catalogue. The main line must
+            // come from the catalogue; other lines may stay free text (ghi chú 2 of the form).
             onChange({
               lineName: e.target.value,
-              ...(line.isMain ? { lineCode: '', isConditional: false } : {}),
+              ...(line.isMain || line.lineCode ? { lineCode: '', isConditional: false } : {}),
             });
             setQuery(e.target.value);
+            setActive(0);
+            setOpen(true);
           }}
-          placeholder={line.isMain ? 'Gõ để tìm trong danh mục ngành' : 'Ngành khác (gõ tự do)'}
+          placeholder={line.isMain ? 'Bấm để chọn, hoặc gõ món bạn bán' : 'Chọn trong danh mục hoặc gõ tự do'}
           className="input-shell w-full rounded-sm border border-border bg-card px-xs py-1.5 text-[15px] text-text"
         />
-        {results.length > 0 ? (
+        {open && results.length > 0 ? (
           <ul
+            id={listId}
             role="listbox"
             aria-label="Ngành trong danh mục"
-            className="absolute inset-x-sm top-full z-20 mt-1 max-h-60 overflow-auto rounded-[12px] bg-card shadow-sheet ring-1 ring-border"
+            className="absolute inset-x-sm top-full z-20 mt-1 max-h-72 overflow-auto rounded-[12px] bg-card shadow-sheet ring-1 ring-border"
           >
-            {results.map((r) => (
-              <li key={r.code} role="option" aria-selected={false}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange({
-                      lineCode: r.code,
-                      lineName: r.name,
-                      isConditional: r.isConditional,
-                    });
-                    setResults([]);
-                    setQuery('');
-                  }}
-                  className="flex w-full items-start gap-xs px-sm py-xs text-left text-body-sm hover:bg-sunken/70"
-                >
+            {results.map((r, i) => (
+              <li
+                key={r.code}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                // Keep the focus in the input so the click lands before the list closes on blur.
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(r)}
+                className={`flex cursor-pointer flex-col gap-0.5 px-sm py-xs text-body-sm ${
+                  i === active ? 'bg-sunken' : ''
+                }`}
+              >
+                <span className="flex items-start gap-xs">
                   <span className="font-tabular font-semibold text-text">{r.code}</span>
                   <span className="text-text">{r.name}</span>
                   {r.isConditional ? (
-                    <span className="ml-auto text-[#6B4100]">có điều kiện</span>
+                    <span className="ml-auto shrink-0 text-[#6B4100] dark:text-[#FFD27A]">có điều kiện</span>
                   ) : null}
-                </button>
+                </span>
+                {r.keywords ? <span className="pl-[3.25rem] text-muted">VD: {r.keywords}</span> : null}
               </li>
             ))}
           </ul>
+        ) : null}
+        {open && query.trim() && results.length === 0 && catalogue.length > 0 ? (
+          <p className="mt-1 text-body-xs text-muted">
+            {line.isMain
+              ? 'Không thấy trong danh mục. Thử tên món khác (vd "trà đá", "bánh mì"), hoặc xoá ô để xem cả danh mục.'
+              : 'Không thấy trong danh mục; dòng này vẫn được ghi theo tên bạn gõ.'}
+          </p>
         ) : null}
       </td>
       <td className="px-sm py-xs">
         <input
           aria-label={`Mã ngành ${index + 1}`}
           value={line.lineCode}
-          onChange={(e) => onChange({ lineCode: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+          onChange={(e) => {
+            const code = e.target.value.replace(/\D/g, '').slice(0, 4);
+            // A known code fills its name, so a vendor who knows only the code need not search.
+            const found = code.length === 4 ? findBusinessLine(catalogue, code) : undefined;
+            onChange(
+              found
+                ? { lineCode: code, lineName: found.name, isConditional: found.isConditional }
+                : { lineCode: code, isConditional: false },
+            );
+          }}
           inputMode="numeric"
           placeholder={line.isMain ? '4 số' : ''}
+          aria-invalid={unknownCode || undefined}
           className="input-shell w-full rounded-sm border border-border bg-card px-xs py-1.5 font-tabular text-[15px] text-text"
         />
+        {unknownCode ? (
+          <p className="mt-1 text-body-xs font-medium text-error">Mã không có trong danh mục</p>
+        ) : null}
       </td>
       <td className="px-sm py-xs text-center">
         <input
