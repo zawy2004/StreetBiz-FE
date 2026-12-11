@@ -1155,11 +1155,13 @@ export const statusLabels: Record<string, string> = {
 };
 
 /**
- * UNDER_REVIEW means "under review" for a registration but "queued for the slot"
- * for an address conflict, so the label depends on the case kind.
+ * UNDER_REVIEW is "Đang thẩm định" for a registration (statusLabels), "under review" for the
+ * other cases and "queued for the slot" for an address conflict, so the label depends on the case kind.
  */
 export function statusLabel(kind: CaseKind, status: string): string {
   if (kind === 'conflicts' && status === 'UNDER_REVIEW') return 'Trong danh sách chờ';
+  // "Đang thẩm định" is the registration step (Bước 5); other cases keep their old word.
+  if (status === 'UNDER_REVIEW') return 'Đang xét duyệt';
   return statusLabels[status] ?? status;
 }
 

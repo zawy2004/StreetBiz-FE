@@ -136,8 +136,24 @@ export function RegistrationReviewScreen() {
   // Bước 5: against the backend the four steps (tiếp nhận, phân công, thẩm định, quyết định) are taken
   // in RegistrationWorkflowPanel, each by the officer holding that function; the one-officer buttons
   // below remain for the demo data only.
+  const stillOpen = [
+    'SUBMITTED',
+    'RECEIVED',
+    'UNDER_REVIEW',
+    'PENDING_APPROVAL',
+    'AWAITING_TAX_CODE',
+  ].includes(status);
   const decidable =
     !isLiveApi && (status === 'SUBMITTED' || status === 'RECEIVED' || status === 'UNDER_REVIEW');
+  // A file still with the ward is worked in the workflow panel (live) or the buttons (demo); only a
+  // decided one says it is closed.
+  const closedNote = stillOpen ? (
+    <p role="note" className="rounded-[12px] bg-sunken p-sm text-body-sm text-muted">
+      Hồ sơ đang được xử lý theo quy trình 4 bước ở mục “Quy trình xử lý hồ sơ”.
+    </p>
+  ) : (
+    <DecisionClosedNote status={status} />
+  );
   const address = liveDetail?.address ?? mockRegistration?.address ?? '';
   const fastTrack = liveDetail?.fastTrack ?? mockRegistration?.fast_track ?? false;
 
@@ -701,7 +717,7 @@ export function RegistrationReviewScreen() {
           </div>
 
           {wide || !decidable ? null : noteField}
-          {!wide && !decidable ? <DecisionClosedNote status={status} /> : null}
+          {!wide && !decidable ? closedNote : null}
         </div>
 
         {wide ? (
@@ -746,7 +762,7 @@ export function RegistrationReviewScreen() {
                   </div>
                 </>
               ) : (
-                <DecisionClosedNote status={status} />
+                closedNote
               )}
             </DecisionDeskCard>
           </div>

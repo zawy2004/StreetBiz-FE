@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,6 +102,29 @@ const detail = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** Bước 5: what RegistrationWorkflowPanel loads next to the dossier. */
+const flow = (over: Record<string, unknown> = {}) => ({
+  status: 'UNDER_REVIEW',
+  assignedTo: 9,
+  assignedToName: 'Cán bộ B',
+  assignedAt: '2026-11-02T08:00:00Z',
+  timeline: [],
+  supplementRequests: [],
+  allowedActions: ['decide', 'return', 'confirm-identity'],
+  ...over,
+});
+const leader = {
+  userId: 9,
+  functions: ['RECEPTION', 'SPECIALIST', 'APPROVER'],
+  separatedDuties: false,
+  specialists: [],
+};
+function stubWorkflow(over: Record<string, unknown> = {}) {
+  const timeline = vi.spyOn(complianceApi, 'registrationTimeline').mockResolvedValue(flow(over) as never);
+  vi.spyOn(complianceApi, 'myFunctions').mockResolvedValue(leader as never);
+  return timeline;
+}
+
 const initialDb = useMockDb.getState();
 beforeEach(() => {
   mode.live = false;
@@ -170,9 +193,10 @@ describe('registration review in the demo', () => {
 describe('registration review against the server', () => {
   beforeEach(() => {
     mode.live = true;
+    stubWorkflow();
   });
 
-  it('shows the full dossier and keeps approval locked until identity is confirmed', async () => {
+  it('shows the full dossier and takes the decision in the workflow panel, not the old buttons', async () => {
     vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(detail() as never);
     mount('42');
 
@@ -183,8 +207,12 @@ describe('registration review against the server', () => {
     expect(screen.getByText(/Kết quả eKYC/)).toBeInTheDocument();
     expect(screen.getByText(/50\.000\.000 đ · 2 lao động/)).toBeInTheDocument();
 
-    const approve = screen.getByRole('button', { name: 'Duyệt (cần xác nhận CCCD trước)' });
-    expect(approve).toBeDisabled();
+    // Bước 5: the four steps live in the workflow panel; the one-officer buttons are demo-only.
+    expect(await screen.findByRole('heading', { name: 'Quy trình xử lý hồ sơ' })).toBeInTheDocument();
+    expect(screen.getByText(/Chức năng của bạn: Tiếp nhận, Chuyên viên thẩm định, Lãnh đạo phê duyệt/))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt \(cần xác nhận CCCD trước\)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' })).toBeNull();
   });
 
   it('confirms identity on the server, which unlocks approval, then approves', async () => {
@@ -198,8 +226,8 @@ describe('registration review against the server', () => {
       }) as never,
     );
     const decide = vi
-      .spyOn(complianceApi, 'decideEnrollment')
-      .mockResolvedValue(undefined as never);
+      .spyOn(complianceApi, 'decideRegistration')
+      .mockResolvedValue(flow({ status: 'AWAITING_TAX_CODE', allowedActions: [] }) as never);
     mount('42');
 
     fireEvent.change(await screen.findByLabelText('Ghi chú đối chiếu CCCD'), {
@@ -210,35 +238,47 @@ describe('registration review against the server', () => {
     expect(confirm).toHaveBeenCalledWith('42', 'khớp');
     expect(screen.getByText('bởi Cán bộ B')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' }));
-    expect(await screen.findByText('hộp thư')).toBeInTheDocument();
-    expect(decide).toHaveBeenCalledWith(
-      '42',
-      'APPROVE',
-      'Hồ sơ hợp lệ, đủ điều kiện cấp Giấy chứng nhận đăng ký hộ kinh doanh',
-      'UNDER_REVIEW',
+    fireEvent.click(await screen.findByRole('button', { name: 'Phê duyệt' }));
+    await waitFor(() =>
+      expect(decide).toHaveBeenCalledWith('42', {
+        decision: 'APPROVE',
+        reason: 'Hồ sơ hợp lệ, đủ điều kiện cấp Giấy chứng nhận đăng ký hộ kinh doanh',
+        items: undefined,
+        expectedStatus: 'UNDER_REVIEW',
+        confirmedHouseholdCode: null,
+      }),
     );
-    expect(toast()).toBe('Đã cấp Giấy chứng nhận đăng ký hộ kinh doanh');
+    expect(toast()).toBe('Đã phê duyệt hồ sơ');
   });
 
   it('sends a rejection or a request for more papers with the note', async () => {
     vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(detail() as never);
     const decide = vi
-      .spyOn(complianceApi, 'decideEnrollment')
+      .spyOn(complianceApi, 'decideRegistration')
       .mockRejectedValueOnce(new Error('Máy chủ từ chối'))
-      .mockResolvedValue(undefined as never);
+      .mockResolvedValue(flow({ status: 'MORE_INFORMATION_REQUIRED', allowedActions: [] }) as never);
     mount('42');
 
-    fireEvent.change(await screen.findByLabelText(/Ghi chú phản hồi/), {
-      target: { value: 'Thiếu ảnh' },
-    });
+    const verdicts = await screen.findByRole('radiogroup', { name: 'Ý kiến' });
+    fireEvent.click(within(verdicts).getByLabelText('Từ chối'));
+    // A refusal needs its reason before the button wakes up.
+    expect(screen.getByRole('button', { name: 'Từ chối' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Lý do quyết định'), { target: { value: 'Thiếu ảnh' } });
     fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
     await waitFor(() => expect(toast()).toBe('Máy chủ từ chối'));
 
+    fireEvent.click(within(verdicts).getByLabelText('Yêu cầu bổ sung'));
     fireEvent.click(screen.getByRole('button', { name: 'Yêu cầu bổ sung' }));
-    expect(await screen.findByText('hộp thư')).toBeInTheDocument();
-    expect(decide).toHaveBeenLastCalledWith('42', 'MORE_INFO', 'Thiếu ảnh', 'UNDER_REVIEW');
-    expect(toast()).toBe('Đã yêu cầu bổ sung giấy tờ');
+    await waitFor(() =>
+      expect(decide).toHaveBeenLastCalledWith('42', {
+        decision: 'MORE_INFO',
+        reason: 'Thiếu ảnh',
+        items: [],
+        expectedStatus: 'UNDER_REVIEW',
+        confirmedHouseholdCode: null,
+      }),
+    );
+    expect(toast()).toBe('Đã ghi quyết định');
   });
 
   it('reads the ID card with AI, and reports a failed read or confirmation', async () => {
@@ -345,6 +385,7 @@ describe('the registration procedure at the ward', () => {
   });
 
   it('shows the receipt, the overdue due day and every check, and records the fee', async () => {
+    stubWorkflow();
     vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(
       detail({ identityVerified: true, procedure: procedure() }) as never,
     );
@@ -369,13 +410,8 @@ describe('the registration procedure at the ward', () => {
     expect(screen.getByText(/Quá hạn trả kết quả 5\/11\/2026/)).toBeInTheDocument();
     expect(screen.getByText('Tên hộ kinh doanh không trùng trong phường')).toBeInTheDocument();
 
-    // Approval stops on the unmet fee before reaching the server.
-    const decide = vi
-      .spyOn(complianceApi, 'decideEnrollment')
-      .mockResolvedValue(undefined as never);
-    fireEvent.click(screen.getByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' }));
-    expect(toast()).toMatch(/Chưa ghi nhận lệ phí/);
-    expect(decide).not.toHaveBeenCalled();
+    // The unmet fee is listed with the other checks; the server refuses approval until it is met.
+    expect(screen.getByText('Chưa ghi nhận lệ phí.')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Số tiền (đồng)'), { target: { value: '100.000' } });
     fireEvent.change(screen.getByLabelText('Số biên lai'), { target: { value: ' BL-7 ' } });
@@ -392,13 +428,12 @@ describe('the registration procedure at the ward', () => {
   });
 
   it('receives a filed registration, which gives it its receipt number and due day', async () => {
+    stubWorkflow({ status: 'SUBMITTED', assignedTo: null, assignedToName: null, allowedActions: ['receive'] });
     const filed = detail({
       status: 'SUBMITTED',
       procedure: procedure({ receiptNumber: '42.1/TNHS', isOverdue: false, receivedAt: null }),
     });
-    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(filed as never);
-    const receive = vi.spyOn(complianceApi, 'receiveEnrollment').mockResolvedValue(
-      detail({
+    const received = detail({
         status: 'RECEIVED',
         procedure: procedure({
           receiptNumber: '00001-261102-0001',
@@ -407,20 +442,30 @@ describe('the registration procedure at the ward', () => {
           isOverdue: false,
           workingDaysLeft: 1,
         }),
-      }) as never,
-    );
+      });
+    // The screen reloads the dossier once the workflow panel has received it.
+    vi.spyOn(complianceApi, 'getEnrollment')
+      .mockResolvedValueOnce(filed as never)
+      .mockResolvedValue(received as never);
+    const receive = vi
+      .spyOn(complianceApi, 'receiveRegistration')
+      .mockResolvedValue(flow({ status: 'RECEIVED', allowedActions: ['assign'] }) as never);
     mount('42');
 
     expect(await screen.findByText(/chưa tiếp nhận/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp nhận hồ sơ' }));
+    // Only the workflow panel receives: one button, held by the RECEPTION function.
+    fireEvent.click(await screen.findByRole('button', { name: 'Tiếp nhận hồ sơ' }));
 
-    await waitFor(() => expect(receive).toHaveBeenCalledWith('42'));
+    await waitFor(() =>
+      expect(receive).toHaveBeenCalledWith('42', { complete: true, expectedStatus: 'SUBMITTED' }),
+    );
     expect(await screen.findByText(/Số biên nhận 00001-261102-0001/)).toBeInTheDocument();
     expect(screen.getByText(/Hẹn trả kết quả 5\/11\/2026 · còn 1 ngày làm việc/)).toBeInTheDocument();
-    expect(toast()).toMatch(/00001-261102-0001/);
+    expect(toast()).toBe('Đã tiếp nhận hồ sơ');
   });
 
   it('records an exemption without an amount', async () => {
+    stubWorkflow();
     vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(
       detail({ procedure: procedure() }) as never,
     );

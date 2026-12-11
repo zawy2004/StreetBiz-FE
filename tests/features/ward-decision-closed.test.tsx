@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
@@ -104,11 +104,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Bước 5: the workflow panel's view of the file, and an officer holding every function. */
+const flow = (status: string, allowedActions: string[]) =>
+  ({
+    status,
+    assignedTo: null,
+    assignedToName: null,
+    assignedAt: null,
+    timeline: [],
+    supplementRequests: [],
+    allowedActions,
+  }) as never;
+const everyFunction = {
+  userId: 9,
+  functions: ['RECEPTION', 'SPECIALIST', 'APPROVER'],
+  separatedDuties: false,
+  specialists: [],
+} as never;
+
 describe('a registration that is no longer open', () => {
+  beforeEach(() => {
+    vi.spyOn(complianceApi, 'myFunctions').mockResolvedValue(everyFunction);
+  });
+
   it.each(['APPROVED', 'REJECTED', 'WITHDRAWN', 'MORE_INFORMATION_REQUIRED'])(
     'offers no decision once it is %s',
     async (status) => {
       vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(enrollment(status));
+      vi.spyOn(complianceApi, 'registrationTimeline').mockResolvedValue(flow(status, []));
       mount(
         '/ward/inbox/registrations/7',
         '/ward/inbox/registrations/:id',
@@ -128,36 +151,50 @@ describe('a registration that is no longer open', () => {
       .spyOn(complianceApi, 'getEnrollment')
       .mockResolvedValueOnce(enrollment('SUBMITTED'))
       .mockResolvedValue(enrollment('APPROVED'));
-    const decide = vi.spyOn(complianceApi, 'decideEnrollment').mockRejectedValue(conflict());
+    vi.spyOn(complianceApi, 'registrationTimeline')
+      .mockResolvedValueOnce(flow('UNDER_REVIEW', ['decide']))
+      .mockResolvedValue(flow('APPROVED', []));
+    const decide = vi.spyOn(complianceApi, 'decideRegistration').mockRejectedValue(conflict());
     mount(
       '/ward/inbox/registrations/7',
       '/ward/inbox/registrations/:id',
       <RegistrationReviewScreen />,
     );
 
-    fireEvent.change(await screen.findByLabelText(/Ghi chú phản hồi/), {
-      target: { value: 'Ảnh CCCD bị mờ' },
-    });
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Ý kiến' })).getByLabelText('Từ chối'));
+    fireEvent.change(screen.getByLabelText('Lý do quyết định'), { target: { value: 'Ảnh CCCD bị mờ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
 
     expect(await screen.findByText('Hồ sơ không còn chờ quyết định')).toBeInTheDocument();
-    expect(decide).toHaveBeenCalledWith('7', 'REJECT', 'Ảnh CCCD bị mờ', 'SUBMITTED');
+    expect(decide).toHaveBeenCalledWith('7', {
+      decision: 'REJECT',
+      reason: 'Ảnh CCCD bị mờ',
+      items: undefined,
+      expectedStatus: 'UNDER_REVIEW',
+      confirmedHouseholdCode: null,
+    });
     expect(load).toHaveBeenCalledTimes(2);
     expect(toast()).toBe('Hồ sơ đã được xử lý hoặc thay đổi trạng thái trước đó.');
     expect(screen.queryByRole('button', { name: 'Từ chối' })).not.toBeInTheDocument();
   });
 
   it('still offers every decision while the file waits for the ward', async () => {
-    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(enrollment('UNDER_REVIEW'));
+    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(enrollment('PENDING_APPROVAL'));
+    vi.spyOn(complianceApi, 'registrationTimeline').mockResolvedValue(
+      flow('PENDING_APPROVAL', ['decide', 'return']),
+    );
     mount(
       '/ward/inbox/registrations/7',
       '/ward/inbox/registrations/:id',
       <RegistrationReviewScreen />,
     );
 
-    expect(await screen.findByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Yêu cầu bổ sung' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Từ chối' })).toBeInTheDocument();
+    // Bước 5: the leader picks the verdict in the workflow panel; approval needs no reason.
+    expect(await screen.findByRole('button', { name: 'Phê duyệt' })).toBeEnabled();
+    const verdicts = screen.getByRole('radiogroup', { name: 'Ý kiến' });
+    expect(within(verdicts).getByLabelText('Yêu cầu bổ sung')).toBeInTheDocument();
+    expect(within(verdicts).getByLabelText('Từ chối')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trả lại chuyên viên thẩm định thêm' })).toBeInTheDocument();
     expect(screen.queryByText('Hồ sơ không còn chờ quyết định')).not.toBeInTheDocument();
   });
 });

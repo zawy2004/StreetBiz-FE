@@ -20,7 +20,7 @@ const LINE_TONE = {
 } as const;
 
 /**
- * The three-stop journey of a registration, like a parcel tracker. The painted
+ * The six-stop journey of a registration, like a parcel tracker. The painted
  * line runs out to the stop the file is at once the card has mounted; the
  * current stop breathes slowly. Every stop says its state in words.
  */
@@ -30,13 +30,17 @@ export function RegistrationTrack({ status, createdAt, reviewedAt, size = 'md' }
   const withdrawn = status === 'WITHDRAWN';
   const returned = status === 'MORE_INFORMATION_REQUIRED';
   const node = size === 'lg' ? 'h-7 w-7' : 'h-5 w-5';
+  const n = model.steps.length;
+  // The rail runs from the centre of the first stop to the centre of the last.
+  const inset = `${50 / n}%`;
 
   return (
     <div className="relative">
       {/* The rail sits behind the stops, from the centre of the first to the centre of the last. */}
       <div
         aria-hidden="true"
-        className={`absolute left-[16.66%] right-[16.66%] ${size === 'lg' ? 'top-[12px]' : 'top-[8px]'} h-1 rounded-full ${
+        style={{ left: inset, right: inset }}
+        className={`absolute ${size === 'lg' ? 'top-[12px]' : 'top-[8px]'} h-1 rounded-full ${
           withdrawn ? 'border-t-[3px] border-dashed border-muted/50 bg-transparent' : 'bg-sunken'
         }`}
       >
@@ -49,13 +53,19 @@ export function RegistrationTrack({ status, createdAt, reviewedAt, size = 'md' }
           />
         ) : null}
         {returned ? (
-          <span className="absolute left-1/4 top-1/2 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#FFF3D1] text-[#6B4100] ring-2 ring-card dark:bg-[#3A2A08] dark:text-[#FFD27A]">
+          <span
+            style={{ left: `${50 / (n - 1)}%` }}
+            className="absolute top-1/2 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#FFF3D1] text-[#6B4100] ring-2 ring-card dark:bg-[#3A2A08] dark:text-[#FFD27A]">
             <Icon name="arrow-left" size={12} color="currentColor" />
           </span>
         ) : null}
       </div>
 
-      <ol aria-label="Tiến trình hồ sơ" className="relative grid grid-cols-3">
+      <ol
+        aria-label="Tiến trình hồ sơ"
+        className="relative grid"
+        style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
+      >
         {model.steps.map((step, i) => {
           const isCurrent = i === model.currentIndex;
           return (

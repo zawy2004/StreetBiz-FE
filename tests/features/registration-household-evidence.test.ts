@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   evidenceSlot,
   memberIdSlot,
+  missingSlots,
   requiredEvidence,
   requiredSlots,
   useNewRegistrationStore,
@@ -41,7 +42,18 @@ describe('household registration documents (BR-07)', () => {
       'HOUSEHOLD_AUTHORIZATION',
     ]);
     expect(slots[2]).toMatchObject({ type: 'HOUSEHOLD_MEMBER_ID', label: 'CCCD/hộ chiếu của Phạm Văn Hùng' });
-    expect(requiredEvidence(2)).toContain('HOUSEHOLD_AUTHORIZATION');
+    // Bước 7 (HKD-10): the minutes OR the authorisation, so neither is required on its own...
+    expect(requiredEvidence(2)).not.toContain('HOUSEHOLD_AUTHORIZATION');
+    expect(requiredEvidence(2)).not.toContain('HOUSEHOLD_MEETING_MINUTES');
+    // ...but one of the two is: the pair stays missing until either is filled.
+    const filled = (have: string[]) => (slot: string) => have.includes(slot);
+    const ids = ['IDENTITY_DOCUMENT', 'IDENTITY_DOCUMENT_BACK', memberIdSlot(0), memberIdSlot(2)];
+    expect(missingSlots(slots, filled(ids)).map((s) => s.slot)).toEqual([
+      'HOUSEHOLD_MEETING_MINUTES',
+      'HOUSEHOLD_AUTHORIZATION',
+    ]);
+    expect(missingSlots(slots, filled([...ids, 'HOUSEHOLD_AUTHORIZATION']))).toEqual([]);
+    expect(missingSlots(slots, filled([...ids, 'HOUSEHOLD_MEETING_MINUTES']))).toEqual([]);
   });
 
   it('keeps each member\'s ID in its own slot and moves later ones up when a member leaves', () => {

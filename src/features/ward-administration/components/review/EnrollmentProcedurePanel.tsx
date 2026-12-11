@@ -40,24 +40,12 @@ export function EnrollmentProcedurePanel({
 }) {
   const headingId = useId();
   const [busy, setBusy] = useState<EnrollmentDocumentKind | null>(null);
-  const [receiving, setReceiving] = useState(false);
   const waiting = status === 'SUBMITTED' || status === 'RECEIVED' || status === 'UNDER_REVIEW';
   // Bước 4: a filing the desk has not received yet has no receipt number or due day of its own.
   const awaitingReception = status === 'SUBMITTED' && !procedure.receivedAt;
 
-  const receive = async () => {
-    if (receiving) return;
-    setReceiving(true);
-    try {
-      const detail = await complianceApi.receiveEnrollment(id);
-      onUpdated(detail);
-      showToast(`Đã tiếp nhận hồ sơ, số biên nhận ${detail.procedure?.receiptNumber ?? ''}.`);
-    } catch (err) {
-      showToast(errorMessage(err));
-    } finally {
-      setReceiving(false);
-    }
-  };
+  // Bước 5: reception is the first step of RegistrationWorkflowPanel, taken by an officer holding
+  // the RECEPTION function; this panel only shows the receipt it produced.
   const approved = status === 'APPROVED' && !!procedure.certificateNumber;
   const hasNotice = status === 'MORE_INFORMATION_REQUIRED' || status === 'REJECTED';
 
@@ -91,7 +79,8 @@ export function EnrollmentProcedurePanel({
             <p className="text-body-sm text-muted">
               Hồ sơ đã nộp{' '}
               {procedure.submittedAt ? new Date(procedure.submittedAt).toLocaleString('vi-VN') : ''}
-              , chưa tiếp nhận. Tiếp nhận để cấp số biên nhận và tính hạn xử lý.
+              , chưa tiếp nhận. Tiếp nhận ở mục “Quy trình xử lý hồ sơ” để cấp số biên nhận và tính
+              hạn xử lý.
             </p>
           ) : procedure.receiptNumber && (procedure.receivedAt ?? procedure.submittedAt) ? (
             <p className="text-body-sm text-muted">
@@ -100,16 +89,6 @@ export function EnrollmentProcedurePanel({
             </p>
           ) : null}
         </div>
-        {awaitingReception ? (
-          <Button
-            label="Tiếp nhận hồ sơ"
-            fullWidth={false}
-            size="sm"
-            loading={receiving}
-            icon={<Icon name="check" size={16} color="currentColor" />}
-            onPress={() => void receive()}
-          />
-        ) : null}
         {procedure.resultDueOn && waiting && !awaitingReception ? (
           <span
             className={`inline-flex items-center gap-1 rounded-full px-sm py-1 text-body-sm font-semibold ${

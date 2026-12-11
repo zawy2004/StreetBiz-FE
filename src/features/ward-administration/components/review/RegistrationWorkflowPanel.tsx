@@ -127,8 +127,11 @@ export function RegistrationWorkflowPanel({
       onChanged();
     } catch (err) {
       showToast(errorMessage(err));
-      // Another officer moved the file first: show it as it is now.
-      if (err instanceof ApiError && err.status === 409) void load();
+      // Another officer moved the file first: show it, and the dossier around it, as it is now.
+      if (err instanceof ApiError && err.status === 409) {
+        void load();
+        onChanged();
+      }
     } finally {
       setBusy(false);
     }

@@ -62,7 +62,7 @@ describe('vendor type choice', () => {
       expect(screen.getAllByText('Nếu có thành viên')).toHaveLength(2);
       expect(
         screen.getByText(
-          'Biên bản họp thành viên hộ gia đình và văn bản ủy quyền làm chủ hộ kinh doanh',
+          'Biên bản họp thành viên hộ gia đình hoặc văn bản ủy quyền làm chủ hộ kinh doanh',
         ),
       ).toBeInTheDocument();
       unmount();
