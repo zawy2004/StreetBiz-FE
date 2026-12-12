@@ -58,6 +58,9 @@ export function RegistrationReviewScreen() {
   const [ocrRunning, setOcrRunning] = useState(false);
   // BR-41 KYC gate: officer's manual identity-verification confirmation.
   const [identityNote, setIdentityNote] = useState('');
+  // A household that declined the AI scan arrives with no ID number; the officer types it off the
+  // original CCCD, because the tax gateway (Bước 6) needs it.
+  const [officerIdNumber, setOfficerIdNumber] = useState('');
   const [confirmingIdentity, setConfirmingIdentity] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState<'docx' | 'pdf' | null>(null);
 
@@ -234,10 +237,17 @@ export function RegistrationReviewScreen() {
       showToast('Vui lòng ghi chú ngắn gọn cách đối chiếu CCCD trước khi xác nhận.');
       return;
     }
+    const typedIdNumber = idNumber ? '' : officerIdNumber.trim();
+    if (!idNumber && !/^\d{12}$/.test(typedIdNumber)) {
+      showToast('Hồ sơ chưa có số định danh: nhập đủ 12 chữ số trên CCCD gốc.');
+      return;
+    }
     setConfirmingIdentity(true);
     try {
       if (isLiveApi) {
-        const updated = await complianceApi.confirmIdentity(id, identityNote.trim());
+        const updated = typedIdNumber
+          ? await complianceApi.confirmIdentity(id, identityNote.trim(), typedIdNumber)
+          : await complianceApi.confirmIdentity(id, identityNote.trim());
         setLiveDetail(updated);
         showToast('Đã ghi nhận xác nhận đối chiếu CCCD thủ công.');
       } else {
@@ -577,6 +587,15 @@ export function RegistrationReviewScreen() {
                     xác minh giấy tờ là thật. Cán bộ phải trực tiếp đối chiếu ảnh/CCCD gốc với người
                     nộp hồ sơ rồi xác nhận bên dưới trước khi được phép Duyệt.
                   </p>
+                  {!idNumber ? (
+                    <TextField
+                      label="Số định danh trên CCCD gốc (12 chữ số)"
+                      value={officerIdNumber}
+                      onChangeText={(v) => setOfficerIdNumber(v.replace(/\D/g, '').slice(0, 12))}
+                      placeholder="Hồ sơ chưa có số định danh — nhập từ CCCD gốc"
+                      keyboardType="number-pad"
+                    />
+                  ) : null}
                   <TextField
                     label="Ghi chú đối chiếu CCCD"
                     value={identityNote}

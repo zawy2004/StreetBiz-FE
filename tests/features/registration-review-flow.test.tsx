@@ -120,7 +120,9 @@ const leader = {
   specialists: [],
 };
 function stubWorkflow(over: Record<string, unknown> = {}) {
-  const timeline = vi.spyOn(complianceApi, 'registrationTimeline').mockResolvedValue(flow(over) as never);
+  const timeline = vi
+    .spyOn(complianceApi, 'registrationTimeline')
+    .mockResolvedValue(flow(over) as never);
   vi.spyOn(complianceApi, 'myFunctions').mockResolvedValue(leader as never);
   return timeline;
 }
@@ -208,11 +210,35 @@ describe('registration review against the server', () => {
     expect(screen.getByText(/50\.000\.000 đ · 2 lao động/)).toBeInTheDocument();
 
     // Bước 5: the four steps live in the workflow panel; the one-officer buttons are demo-only.
-    expect(await screen.findByRole('heading', { name: 'Quy trình xử lý hồ sơ' })).toBeInTheDocument();
-    expect(screen.getByText(/Chức năng của bạn: Tiếp nhận, Chuyên viên thẩm định, Lãnh đạo phê duyệt/))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Quy trình xử lý hồ sơ' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Chức năng của bạn: Tiếp nhận, Chuyên viên thẩm định, Lãnh đạo phê duyệt/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Duyệt \(cần xác nhận CCCD trước\)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' })).toBeNull();
+  });
+
+  it('asks for the number off the original CCCD when the file has none, and sends it', async () => {
+    vi.spyOn(complianceApi, 'getEnrollment').mockResolvedValue(detail({ idNumber: null }) as never);
+    const confirm = vi
+      .spyOn(complianceApi, 'confirmIdentity')
+      .mockResolvedValue(detail({ idNumber: '048099000999', identityVerified: true }) as never);
+    mount('42');
+
+    fireEvent.change(await screen.findByLabelText('Ghi chú đối chiếu CCCD'), {
+      target: { value: 'khớp' },
+    });
+    const number = screen.getByLabelText('Số định danh trên CCCD gốc (12 chữ số)');
+    fireEvent.change(number, { target: { value: '04809900' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đã đối chiếu CCCD' }));
+    await waitFor(() => expect(toast()).toMatch(/nhập đủ 12 chữ số/));
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(number, { target: { value: '0480-9900-0999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đã đối chiếu CCCD' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith('42', 'khớp', '048099000999'));
   });
 
   it('confirms identity on the server, which unlocks approval, then approves', async () => {
@@ -256,7 +282,9 @@ describe('registration review against the server', () => {
     const decide = vi
       .spyOn(complianceApi, 'decideRegistration')
       .mockRejectedValueOnce(new Error('Máy chủ từ chối'))
-      .mockResolvedValue(flow({ status: 'MORE_INFORMATION_REQUIRED', allowedActions: [] }) as never);
+      .mockResolvedValue(
+        flow({ status: 'MORE_INFORMATION_REQUIRED', allowedActions: [] }) as never,
+      );
     mount('42');
 
     const verdicts = await screen.findByRole('radiogroup', { name: 'Ý kiến' });
@@ -428,21 +456,26 @@ describe('the registration procedure at the ward', () => {
   });
 
   it('receives a filed registration, which gives it its receipt number and due day', async () => {
-    stubWorkflow({ status: 'SUBMITTED', assignedTo: null, assignedToName: null, allowedActions: ['receive'] });
+    stubWorkflow({
+      status: 'SUBMITTED',
+      assignedTo: null,
+      assignedToName: null,
+      allowedActions: ['receive'],
+    });
     const filed = detail({
       status: 'SUBMITTED',
       procedure: procedure({ receiptNumber: '42.1/TNHS', isOverdue: false, receivedAt: null }),
     });
     const received = detail({
-        status: 'RECEIVED',
-        procedure: procedure({
-          receiptNumber: '00001-261102-0001',
-          receivedAt: '2026-11-02T03:00:00Z',
-          resultDueOn: '2026-11-05',
-          isOverdue: false,
-          workingDaysLeft: 1,
-        }),
-      });
+      status: 'RECEIVED',
+      procedure: procedure({
+        receiptNumber: '00001-261102-0001',
+        receivedAt: '2026-11-02T03:00:00Z',
+        resultDueOn: '2026-11-05',
+        isOverdue: false,
+        workingDaysLeft: 1,
+      }),
+    });
     // The screen reloads the dossier once the workflow panel has received it.
     vi.spyOn(complianceApi, 'getEnrollment')
       .mockResolvedValueOnce(filed as never)
@@ -460,7 +493,9 @@ describe('the registration procedure at the ward', () => {
       expect(receive).toHaveBeenCalledWith('42', { complete: true, expectedStatus: 'SUBMITTED' }),
     );
     expect(await screen.findByText(/Số biên nhận 00001-261102-0001/)).toBeInTheDocument();
-    expect(screen.getByText(/Hẹn trả kết quả 5\/11\/2026 · còn 1 ngày làm việc/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Hẹn trả kết quả 5\/11\/2026 · còn 1 ngày làm việc/),
+    ).toBeInTheDocument();
     expect(toast()).toBe('Đã tiếp nhận hồ sơ');
   });
 

@@ -40,7 +40,12 @@ export function EnrollmentProcedurePanel({
 }) {
   const headingId = useId();
   const [busy, setBusy] = useState<EnrollmentDocumentKind | null>(null);
-  const waiting = status === 'SUBMITTED' || status === 'RECEIVED' || status === 'UNDER_REVIEW';
+  // Bước 5: still with the ward until the leader decides -- the fee is often recorded at that last step.
+  const waiting =
+    status === 'SUBMITTED' ||
+    status === 'RECEIVED' ||
+    status === 'UNDER_REVIEW' ||
+    status === 'PENDING_APPROVAL';
   // Bước 4: a filing the desk has not received yet has no receipt number or due day of its own.
   const awaitingReception = status === 'SUBMITTED' && !procedure.receivedAt;
 

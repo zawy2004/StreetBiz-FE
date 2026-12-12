@@ -898,8 +898,12 @@ export const complianceApi = {
   /** The procedure documents (.docx): receipt, certificate or notice. */
   enrollmentProcedureDocument: (id: string, kind: EnrollmentDocumentKind) =>
     apiGetBlob(`/ward/enrollments/${id}/procedure-documents/${kind}`),
-  confirmIdentity: (id: string, note: string) =>
-    apiPost<WardEnrollmentDetail>(`/ward/enrollments/${id}/confirm-identity`, { note }),
+  /** `idNumber`: the 12-digit number read off the original CCCD, sent only when the file has none. */
+  confirmIdentity: (id: string, note: string, idNumber?: string) =>
+    apiPost<WardEnrollmentDetail>(
+      `/ward/enrollments/${id}/confirm-identity`,
+      idNumber ? { note, idNumber } : { note },
+    ),
   /** Mẫu số 01 Phụ lục II, TT 68/2025/TT-BTC -- same content as the vendor's own copy, plus the
    * reviewing officer's name once approved. Watermarked "BẢN NHÁP" until then. */
   downloadEnrollmentDocument: (id: string, format: 'docx' | 'pdf'): Promise<Blob> =>
