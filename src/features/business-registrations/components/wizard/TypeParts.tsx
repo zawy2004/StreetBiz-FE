@@ -340,15 +340,17 @@ export function LegalBasisNote({ vendorType }: { vendorType: ApiVendorType }) {
             kinh doanh — cần tải <strong>Giấy chứng nhận đăng ký hộ kinh doanh</strong> ở bước sau.
           </li>
           <li>
-            Nếu bán đồ ăn, thức uống (ngành có điều kiện) thì cần thêm <strong>cam kết/giấy ATTP</strong>{' '}
-            cho các món đó, khai ở mục Cửa hàng sau khi mở gian hàng.
+            Nếu bán đồ ăn, thức uống (ngành có điều kiện) thì cần thêm{' '}
+            <strong>cam kết/giấy ATTP</strong> cho các món đó, khai ở mục Cửa hàng sau khi mở gian
+            hàng.
           </li>
         </ul>
       ) : (
         <ul className="flex list-disc flex-col gap-1 pl-5 text-[14px] leading-[21px] text-muted">
           <li>
             Bán hàng rong, quà vặt, buôn bán lưu động (không có địa điểm cố định) thường{' '}
-            <strong>được miễn</strong> đăng ký hộ kinh doanh, nên <strong>không cần</strong> Giấy chứng nhận đăng ký hộ kinh doanh.
+            <strong>được miễn</strong> đăng ký hộ kinh doanh, nên <strong>không cần</strong> Giấy
+            chứng nhận đăng ký hộ kinh doanh.
           </li>
           <li>
             Nhưng nếu bán <strong>đồ ăn, thức uống</strong> hoặc ngành có điều kiện, bạn vẫn phải{' '}
@@ -544,7 +546,7 @@ export function PrepareChecklist({ vendorType }: { vendorType: ApiVendorType }) 
         />
         <ChecklistItem
           kind="license"
-          label={`${EVIDENCE_LABELS[EVIDENCE_TYPE.householdMeetingMinutes]} và ${EVIDENCE_LABELS[
+          label={`${EVIDENCE_LABELS[EVIDENCE_TYPE.householdMeetingMinutes]} hoặc ${EVIDENCE_LABELS[
             EVIDENCE_TYPE.householdAuthorization
           ].toLowerCase()}`}
           need="household"

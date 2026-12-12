@@ -174,7 +174,8 @@ export function formatWait(seconds: number): string {
  */
 export function errorMessageWithWait(error: unknown): string {
   const message = errorMessage(error);
-  if (!(error instanceof ApiError) || error.status !== 429 || !error.retryAfterSeconds) return message;
+  if (!(error instanceof ApiError) || error.status !== 429 || !error.retryAfterSeconds)
+    return message;
   const base = message.replace(/\s*(Vui lòng )?thử lại sau\.?\s*$/i, '').trimEnd();
   return `${base}${base && !/[.!?]$/.test(base) ? '.' : ''} Vui lòng thử lại sau ${formatWait(error.retryAfterSeconds)}.`.trim();
 }

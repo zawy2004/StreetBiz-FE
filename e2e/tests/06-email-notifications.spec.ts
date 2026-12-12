@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { approveRegistration, fileRegistration, registerVendor, signInApi } from '../support/api';
+import {
+  approveRegistration,
+  fileRegistration,
+  registerVendor,
+  signInApi,
+  withdrawRegistration,
+} from '../support/api';
 import { ACCOUNTS, WARD_HAI_CHAU } from '../support/env';
 import { latestMail, mailsTo } from '../support/mail';
 import { signIn } from '../support/ui';
@@ -15,6 +21,7 @@ test('a household proves its email and receives the ward decision by mail', asyn
   request,
 }) => {
   const vendor = await registerVendor(request, WARD_HAI_CHAU.id, 'Hộ Nhận Email E2E');
+  let firstRegistrationId = 0;
   const address = `ho.${vendor.phone}@example.com`;
   await signIn(page, vendor.phone, vendor.password);
 
@@ -40,7 +47,8 @@ test('a household proves its email and receives the ward decision by mail', asyn
 
   await test.step('the ward approves the registration; the outcome is mailed', async () => {
     const shopName = `Bánh căn E2E ${vendor.phone.slice(-4)}`;
-    const registrationId = await fileRegistration(request, vendor, WARD_HAI_CHAU.id, shopName);
+    firstRegistrationId = await fileRegistration(request, vendor, WARD_HAI_CHAU.id, shopName);
+    const registrationId = firstRegistrationId;
     await approveRegistration(
       request,
       await signInApi(request, ACCOUNTS.wardHaiChau),
@@ -59,8 +67,10 @@ test('a household proves its email and receives the ward decision by mail', asyn
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
-    // A second registration (the first is decided, so BR-09 allows it), approved too.
+    // HKD-03: one live file per account, so the household withdraws the approved one (no rental
+    // contract yet) and files again; that second file is approved too.
     const before = mailsTo(address).length;
+    await withdrawRegistration(request, vendor, firstRegistrationId);
     const registrationId = await fileRegistration(
       request,
       vendor,

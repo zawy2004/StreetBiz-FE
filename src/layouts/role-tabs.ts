@@ -136,6 +136,9 @@ export const WARD_TABS: RoleTabItem[] = [
       },
       { to: '/ward/inbox/food-safety', label: 'Hồ sơ an toàn thực phẩm', match: [] },
       { to: '/ward/inbox/vendor-reports', label: 'Phản ánh về hộ kinh doanh', match: [] },
+      { to: '/ward/inbox/vendor-levels', label: 'Kiểm tra thực địa & niêm yết', match: [] },
+      { to: '/ward/inbox/change-requests', label: 'Thay đổi, tạm ngừng, chấm dứt', match: [] },
+      { to: '/ward/inbox/quality', label: 'Chất lượng hồ sơ & hậu kiểm', match: [] },
     ],
   },
   {

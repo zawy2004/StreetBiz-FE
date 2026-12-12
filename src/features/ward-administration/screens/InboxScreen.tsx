@@ -14,6 +14,9 @@ import { parseServerDate } from '../components/review/format';
 import {
   complianceApi,
   isOpenRegistration,
+  REGISTRATION_STAGES,
+  type RegistrationStage,
+  type WardStaffFunctions,
   type WardEnrollmentItem,
   type WardRentalApplicationItem,
   type WardRenewalItem,
@@ -221,6 +224,10 @@ type QueueItem = {
   submittedAt?: string;
   slaDueAt?: string;
   isOverdue?: boolean;
+  workingDaysLeft?: number | null;
+  receiptNumber?: string | null;
+  /** Bước 5: the specialist reviewing a registration. */
+  assignedTo?: number | null;
 };
 
 const riskReasons = (item: QueueItem) =>
@@ -240,6 +247,8 @@ const toBoard = (item: QueueItem): BoardItem => ({
   submittedAt: item.submittedAt,
   slaDueAt: item.slaDueAt,
   isOverdue: item.isOverdue,
+  workingDaysLeft: item.workingDaysLeft,
+  receiptNumber: item.receiptNumber,
   onPress: item.onPress,
 });
 
@@ -304,6 +313,22 @@ function LiveInboxScreen() {
   const [reports, setReports] = useState<WardVendorReportSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<LiveFilter>('ALL');
+  // Bước 5: what this officer does in the procedure decides which step tabs they see.
+  const [staff, setStaff] = useState<WardStaffFunctions | null>(null);
+  const [stage, setStage] = useState<RegistrationStage | 'ALL'>('ALL');
+
+  useEffect(() => {
+    let cancelled = false;
+    complianceApi
+      .myFunctions()
+      .then((s) => {
+        if (!cancelled) setStaff(s);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -379,9 +404,13 @@ function LiveInboxScreen() {
         riskBreakdown: risk?.breakdown ?? [],
         onPress: () => navigate(`/ward/inbox/registrations/${r.id}`),
         submittedAt: r.submittedAt ?? r.createdAt,
-        // Step 2 of the procedure: the office owes the result 03 working days after receipt.
+        // Step 2 of the procedure: the office owes the result the ward's processing days after
+        // reception (Bước 4: counted in working days, shown as days left).
         slaDueAt: r.resultDueOn ? `${r.resultDueOn}T23:59:59+07:00` : undefined,
         isOverdue: r.isOverdue ?? false,
+        workingDaysLeft: r.workingDaysLeft ?? null,
+        receiptNumber: r.receiptNumber ?? null,
+        assignedTo: r.assignedTo ?? null,
       };
     });
 
@@ -443,13 +472,25 @@ function LiveInboxScreen() {
       isOverdue: r.isOverdue,
     }));
 
+    // Risk first; within the same risk, the nearest due day first (Hạn xử lý), undated last.
+    const dueTime = (i: QueueItem) =>
+      i.slaDueAt ? Date.parse(i.slaDueAt) || Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
     return [...regItems, ...rentalAppItems, ...renewalItems, ...reportItems].sort(
-      (a, b) => b.riskScore - a.riskScore,
+      (a, b) => b.riskScore - a.riskScore || dueTime(a) - dueTime(b),
     );
   }, [enrollments, rentalApplications, renewals, riskQueue, reports, navigate]);
 
+  const stages = REGISTRATION_STAGES.filter((s) => staff?.functions.includes(s.fn) ?? true);
+  const inStage = (i: QueueItem, key: RegistrationStage) => {
+    const def = REGISTRATION_STAGES.find((s) => s.key === key)!;
+    if (i.category !== 'REG' || i.status !== def.status) return false;
+    // A specialist's tab holds the files assigned to them (or to no one yet).
+    return key !== 'review' || !staff || i.assignedTo == null || i.assignedTo === staff.userId;
+  };
   const visible =
-    category === 'ALL'
+    category === 'REG' && stage !== 'ALL'
+      ? items.filter((i) => inStage(i, stage))
+      : category === 'ALL'
       ? items
       : category === 'FAST_RENEWAL'
         ? items.filter((i) => i.category === 'RENEWAL' && i.fastTrack)
@@ -532,6 +573,22 @@ function LiveInboxScreen() {
           />
         </ChipRail>
 
+        {category === 'REG' && stages.length > 0 ? (
+          <ChipRail>
+            <FilterChips<RegistrationStage | 'ALL'>
+              value={stage}
+              onChange={setStage}
+              options={[
+                { value: 'ALL', label: 'Mọi bước' },
+                ...stages.map((s) => ({
+                  value: s.key,
+                  label: s.label,
+                  count: items.filter((i) => inStage(i, s.key)).length,
+                })),
+              ]}
+            />
+          </ChipRail>
+        ) : null}
         {category === 'RISKY' || category === 'OVERDUE' ? (
           <FigureFilterNote
             label={category === 'RISKY' ? 'Cần xem kỹ' : 'Quá hạn xử lý'}

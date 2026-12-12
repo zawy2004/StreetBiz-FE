@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { vendorRegistrationApi, type ApiRegistration } from '@/core/api';
+import { financeApi, vendorRegistrationApi, type ApiRegistration } from '@/core/api';
 import { useNewRegistrationStore } from '@/features/business-registrations/new-registration-store';
 import { RegistrationDetailScreen } from '@/features/business-registrations/screens/RegistrationDetailScreen';
 
@@ -207,8 +207,10 @@ describe('RegistrationDetailScreen', () => {
 
 describe('the registration procedure', () => {
   const procedure = {
-    receiptNumber: '5.1/TNHS',
+    receiptNumber: '00010-261102-0001',
     submittedAt: '2026-11-02T02:00:00Z',
+    receivedAt: '2026-11-02T03:00:00Z',
+    workingDaysLeft: 2,
     resultDueOn: '2026-11-05',
     isOverdue: false,
     feeStatus: null,
@@ -227,8 +229,8 @@ describe('the registration procedure', () => {
     mount();
 
     expect(await screen.findByText('Tiến trình đăng ký hộ kinh doanh')).toBeInTheDocument();
-    expect(screen.getByText(/Số 5\.1\/TNHS/)).toBeInTheDocument();
-    expect(screen.getByText(/Hẹn trả kết quả ngày 5\/11\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Số biên nhận 00010-261102-0001/)).toBeInTheDocument();
+    expect(screen.getByText(/Hẹn trả kết quả ngày 5\/11\/2026 · còn 2 ngày làm việc/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Giấy chứng nhận/ })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Giấy tiếp nhận hồ sơ/ }));
@@ -260,9 +262,62 @@ describe('the registration procedure', () => {
     expect(await screen.findByRole('button', { name: /Thông báo của phường/ })).toBeInTheDocument();
   });
 
+  it('waits for the ward to receive a filing before giving a receipt number or due day', async () => {
+    stubDetail({ procedure: { ...procedure, receivedAt: null, workingDaysLeft: null } });
+    mount();
+    expect(await screen.findByText(/chờ phường tiếp nhận/)).toBeInTheDocument();
+    expect(screen.getByText(/được tính từ ngày phường tiếp nhận/)).toBeInTheDocument();
+  });
+
   it('says when the result is overdue', async () => {
     stubDetail({ procedure: { ...procedure, isOverdue: true } });
     mount();
     expect(await screen.findByText(/Đã quá ngày hẹn trả kết quả/)).toBeInTheDocument();
+  });
+});
+
+describe('the registration fee paid online (Bước 4)', () => {
+  const feeDue = {
+    amount: 100_000,
+    payeeName: 'UBND Phường Hải Châu',
+    bankName: 'Vietcombank',
+    accountName: 'UBND PHUONG HAI CHAU',
+    lastTransactionId: null,
+    lastPaymentStatus: null,
+  };
+
+  it('shows the fee a draft owes and opens the VietQR into the ward account', async () => {
+    stubDetail({ registrationStatus: 'DRAFT', feeDue, procedure: null });
+    vi.spyOn(financeApi, 'syncPayment').mockResolvedValue({ transactionId: 9, status: 'PENDING' });
+    const pay = vi.spyOn(vendorRegistrationApi, 'payFee').mockResolvedValue({
+      transactionId: 9,
+      purpose: 'REGISTRATION_FEE',
+      referenceId: 5,
+      provider: 'PAYOS',
+      amount: 100_000,
+      paymentUrl: 'https://pay.payos.vn/web/abc',
+      bankTransfer: {
+        bankName: 'Vietcombank',
+        accountNumber: '0011001234567',
+        accountName: 'UBND PHUONG HAI CHAU',
+        amount: 100_000,
+        transferContent: 'LPHKD5',
+      },
+    });
+    mount();
+
+    expect(await screen.findByText('Nộp lệ phí đăng ký hộ kinh doanh')).toBeInTheDocument();
+    expect(screen.getByText(/UBND Phường Hải Châu · Vietcombank/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Thanh toán lệ phí bằng mã QR' }));
+
+    await waitFor(() => expect(pay).toHaveBeenCalledWith(5, expect.any(String)));
+    expect(await screen.findAllByText('LPHKD5')).not.toHaveLength(0);
+  });
+
+  it('shows nothing to pay once the fee is no longer due', async () => {
+    stubDetail({ feeDue: null });
+    mount();
+    expect(await screen.findAllByText('Quán Bún Chả Cô Ba')).not.toHaveLength(0);
+    expect(screen.queryByText('Nộp lệ phí đăng ký hộ kinh doanh')).not.toBeInTheDocument();
   });
 });

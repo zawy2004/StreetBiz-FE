@@ -26,6 +26,7 @@ import { LiveReviewFailure } from '../components/review/LiveReviewFailure';
 import { useLiveReviewDetail } from '../components/review/useLiveReviewDetail';
 import { RegistrationIntegrityPanel } from '../components/review/RegistrationIntegrityPanel';
 import { EnrollmentProcedurePanel } from '../components/review/EnrollmentProcedurePanel';
+import { RegistrationWorkflowPanel } from '../components/review/RegistrationWorkflowPanel';
 import {
   AiMatchGauge,
   EvidenceLightTable,
@@ -34,6 +35,7 @@ import {
   SectionIndex,
   type IndexEntry,
 } from '../components/review/RegistrationParts';
+import { RevealIdNumber } from '../components/RevealIdNumber';
 
 export function RegistrationReviewScreen() {
   const { id } = useParams<{ id: string }>();
@@ -56,6 +58,9 @@ export function RegistrationReviewScreen() {
   const [ocrRunning, setOcrRunning] = useState(false);
   // BR-41 KYC gate: officer's manual identity-verification confirmation.
   const [identityNote, setIdentityNote] = useState('');
+  // A household that declined the AI scan arrives with no ID number; the officer types it off the
+  // original CCCD, because the tax gateway (Bước 6) needs it.
+  const [officerIdNumber, setOfficerIdNumber] = useState('');
   const [confirmingIdentity, setConfirmingIdentity] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState<'docx' | 'pdf' | null>(null);
 
@@ -131,7 +136,27 @@ export function RegistrationReviewScreen() {
   const status = liveDetail?.status ?? mockRegistration?.registration_status ?? 'SUBMITTED';
   // The ward decides only a file still waiting for it (RegistrationStatuses.Transitions on the
   // server); every other status shows the recorded outcome instead of the buttons.
-  const decidable = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  // Bước 5: against the backend the four steps (tiếp nhận, phân công, thẩm định, quyết định) are taken
+  // in RegistrationWorkflowPanel, each by the officer holding that function; the one-officer buttons
+  // below remain for the demo data only.
+  const stillOpen = [
+    'SUBMITTED',
+    'RECEIVED',
+    'UNDER_REVIEW',
+    'PENDING_APPROVAL',
+    'AWAITING_TAX_CODE',
+  ].includes(status);
+  const decidable =
+    !isLiveApi && (status === 'SUBMITTED' || status === 'RECEIVED' || status === 'UNDER_REVIEW');
+  // A file still with the ward is worked in the workflow panel (live) or the buttons (demo); only a
+  // decided one says it is closed.
+  const closedNote = stillOpen ? (
+    <p role="note" className="rounded-[12px] bg-sunken p-sm text-body-sm text-muted">
+      Hồ sơ đang được xử lý theo quy trình 4 bước ở mục “Quy trình xử lý hồ sơ”.
+    </p>
+  ) : (
+    <DecisionClosedNote status={status} />
+  );
   const address = liveDetail?.address ?? mockRegistration?.address ?? '';
   const fastTrack = liveDetail?.fastTrack ?? mockRegistration?.fast_track ?? false;
 
@@ -212,10 +237,17 @@ export function RegistrationReviewScreen() {
       showToast('Vui lòng ghi chú ngắn gọn cách đối chiếu CCCD trước khi xác nhận.');
       return;
     }
+    const typedIdNumber = idNumber ? '' : officerIdNumber.trim();
+    if (!idNumber && !/^\d{12}$/.test(typedIdNumber)) {
+      showToast('Hồ sơ chưa có số định danh: nhập đủ 12 chữ số trên CCCD gốc.');
+      return;
+    }
     setConfirmingIdentity(true);
     try {
       if (isLiveApi) {
-        const updated = await complianceApi.confirmIdentity(id, identityNote.trim());
+        const updated = typedIdNumber
+          ? await complianceApi.confirmIdentity(id, identityNote.trim(), typedIdNumber)
+          : await complianceApi.confirmIdentity(id, identityNote.trim());
         setLiveDetail(updated);
         showToast('Đã ghi nhận xác nhận đối chiếu CCCD thủ công.');
       } else {
@@ -416,6 +448,15 @@ export function RegistrationReviewScreen() {
 
           <SectionIndex entries={INDEX} />
 
+          {isLiveApi && liveDetail && id ? (
+            <RegistrationWorkflowPanel
+              id={id}
+              entryRoute={liveDetail.entryRoute}
+              declaredCode={liveDetail.householdBusinessCode}
+              onChanged={live.retry}
+            />
+          ) : null}
+
           {liveDetail?.procedure && id ? (
             <EnrollmentProcedurePanel
               id={id}
@@ -546,6 +587,15 @@ export function RegistrationReviewScreen() {
                     xác minh giấy tờ là thật. Cán bộ phải trực tiếp đối chiếu ảnh/CCCD gốc với người
                     nộp hồ sơ rồi xác nhận bên dưới trước khi được phép Duyệt.
                   </p>
+                  {!idNumber ? (
+                    <TextField
+                      label="Số định danh trên CCCD gốc (12 chữ số)"
+                      value={officerIdNumber}
+                      onChangeText={(v) => setOfficerIdNumber(v.replace(/\D/g, '').slice(0, 12))}
+                      placeholder="Hồ sơ chưa có số định danh — nhập từ CCCD gốc"
+                      keyboardType="number-pad"
+                    />
+                  ) : null}
                   <TextField
                     label="Ghi chú đối chiếu CCCD"
                     value={identityNote}
@@ -581,6 +631,7 @@ export function RegistrationReviewScreen() {
                         {idNumber}
                       </span>{' '}
                       (CCCD 12 số)
+                      {isLiveApi && id ? <RevealIdNumber registrationId={Number(id)} /> : null}
                     </span>
                   ) : (
                     'Chưa có thông tin CCCD'
@@ -685,7 +736,7 @@ export function RegistrationReviewScreen() {
           </div>
 
           {wide || !decidable ? null : noteField}
-          {!wide && !decidable ? <DecisionClosedNote status={status} /> : null}
+          {!wide && !decidable ? closedNote : null}
         </div>
 
         {wide ? (
@@ -730,7 +781,7 @@ export function RegistrationReviewScreen() {
                   </div>
                 </>
               ) : (
-                <DecisionClosedNote status={status} />
+                closedNote
               )}
             </DecisionDeskCard>
           </div>

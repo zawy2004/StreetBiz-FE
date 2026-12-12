@@ -27,33 +27,25 @@ export function ownerRequirements(d: DraftState): OwnerRequirement[] {
       label: 'quốc tịch',
       filled: !!d.ownerNationality.trim(),
     },
-    { key: 'idType', section: 'owner', label: 'loại giấy tờ', filled: !!d.idType },
-    { key: 'idIssuedDate', section: 'owner', label: 'ngày cấp', filled: !!d.idIssuedDate },
-    { key: 'idIssuedPlace', section: 'owner', label: 'nơi cấp', filled: !!d.idIssuedPlace.trim() },
+    {
+      key: 'idExpiryDate',
+      section: 'owner',
+      label: 'ngày hết hạn căn cước',
+      filled: !!d.idExpiryDate,
+    },
     {
       key: 'permanentAddress',
       section: 'owner',
-      label: 'địa chỉ thường trú',
+      label: 'nơi thường trú',
       filled: !!d.permanentAddress.trim(),
     },
     {
-      key: 'businessLine',
-      section: 'business',
-      label: 'ngành nghề',
-      filled: !!d.businessLine.trim(),
-    },
-    {
-      key: 'capitalAmount',
-      section: 'business',
-      label: 'vốn kinh doanh',
-      filled: !!d.capitalAmount.trim(),
-    },
-    { key: 'laborCount', section: 'business', label: 'số lao động', filled: !!d.laborCount.trim() },
-    {
-      key: 'plannedStartDate',
-      section: 'business',
-      label: 'ngày dự kiến bắt đầu',
-      filled: !!d.plannedStartDate,
+      key: 'registrationForm',
+      section: 'members',
+      label: 'chủ thể thành lập',
+      filled:
+        d.registrationForm !== 'HOUSEHOLD' ||
+        d.householdMembers.filter((m) => m.fullName.trim()).length >= 2,
     },
     {
       key: 'foodSafetyCommitment',

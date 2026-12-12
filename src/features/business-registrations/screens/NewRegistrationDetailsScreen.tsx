@@ -5,7 +5,15 @@ import { Button } from '@/components/common';
 import { TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { WardSelect } from '@/features/authentication/components/WardSelect';
-import { VENDOR_TYPE } from '@/core/api';
+import {
+  ENTRY_ROUTE,
+  VENDOR_TYPE,
+  vendorRegistrationApi,
+  type ApiBusinessNameCheck,
+} from '@/core/api';
+import { isLiveApi } from '@/core/config/env';
+import { BusinessLinesTable } from '../components/wizard/BusinessLinesTable';
+import { FORM68_SECTIONS, householdBusinessName, vndInWords } from '../form68';
 import { useWards } from '@/core/auth/useWards';
 import {
   AddressPurposeBox,
@@ -20,7 +28,11 @@ import {
   WizardQuestion,
 } from '../components/wizard/WizardFrame';
 import { focusFirstError } from '../components/ui-motion';
-import { parseOptionalCoordinate, useNewRegistrationStore } from '../new-registration-store';
+import {
+  parseOptionalCoordinate,
+  parseVndAmount,
+  useNewRegistrationStore,
+} from '../new-registration-store';
 import { VoiceReturnBanner } from '../voice/VoiceReturnBanner';
 
 /**
@@ -40,21 +52,61 @@ export function NewRegistrationDetailsScreen() {
   // What the person typed, kept as text: echoing the parsed number back would turn "16." into
   // "16" and swallow the decimal point, so 16.0678 typed key by key would end up as 160678.
   const [latitudeText, setLatitudeText] = useState(() => draft.addressLatitude?.toString() ?? '');
-  const [longitudeText, setLongitudeText] = useState(() => draft.addressLongitude?.toString() ?? '');
+  const [longitudeText, setLongitudeText] = useState(
+    () => draft.addressLongitude?.toString() ?? '',
+  );
 
   const needsAddress = draft.vendorType === VENDOR_TYPE.fixedStorefront;
+  const household = draft.entryRoute !== ENTRY_ROUTE.exemptItinerant;
+  const fullForm = draft.entryRoute === ENTRY_ROUTE.newRegistration;
+
+  // Mục 1 as it is typed: the printed name, a reserved word, and whether the ward already has it.
+  const [nameCheck, setNameCheck] = useState<ApiBusinessNameCheck | null>(null);
+  useEffect(() => {
+    const name = draft.displayName.trim();
+    if (!household || !isLiveApi || !draft.wardUnitId || name.length < 2) {
+      setNameCheck(null);
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      vendorRegistrationApi
+        .checkName(name, draft.wardUnitId!, draft.registrationId ?? draft.createdRegistrationId)
+        .then(setNameCheck)
+        .catch(() => setNameCheck(null));
+    }, 500);
+    return () => window.clearTimeout(handle);
+  }, [
+    draft.displayName,
+    draft.wardUnitId,
+    household,
+    draft.registrationId,
+    draft.createdRegistrationId,
+  ]);
+
+  const capital = parseVndAmount(draft.capitalAmount);
 
   const submit = () => {
     const next: Record<string, string | undefined> = {};
     if (!draft.displayName.trim()) next.displayName = 'Vui lòng nhập tên hộ kinh doanh.';
+    if (nameCheck?.forbiddenWord)
+      next.displayName = `HKD-04: Tên hộ kinh doanh không được dùng từ "${nameCheck.forbiddenWord}".`;
     if (!draft.wardUnitId) next.ward = 'Vui lòng chọn phường/xã.';
     if (needsAddress && !draft.declaredAddress.trim()) {
       next.address = 'Cửa hàng cố định cần nhập địa chỉ kinh doanh.';
     }
+    const named = draft.businessLines.filter((l) => l.lineName.trim());
+    const main = named.filter((l) => l.isMain);
+    if (named.length === 0)
+      next.businessLines = 'HKD-06: Vui lòng kê khai ít nhất một ngành, nghề kinh doanh.';
+    else if (fullForm && (main.length !== 1 || !/^\d{4}$/.test(main[0]!.lineCode)))
+      next.businessLines = 'HKD-06: Chọn đúng một ngành chính từ danh mục (mã ngành cấp 4).';
+    if (fullForm && capital == null) next.capitalAmount = 'Vui lòng nhập vốn kinh doanh.';
+    if (draft.laborCount.trim() && !/^\d+$/.test(draft.laborCount.trim()))
+      next.laborCount = 'HKD-08: Số lao động phải là số nguyên không âm.';
 
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
-    navigate('/vendor/registrations/new/owner');
+    navigate('/vendor/registrations/new/evidence');
   };
 
   // After a submit that flagged something, bring the first flagged field into view.
@@ -74,7 +126,7 @@ export function NewRegistrationDetailsScreen() {
       }
     >
       <AppHeader title={draft.registrationId ? 'Cập nhật hồ sơ' : 'Đăng ký kinh doanh'} back />
-      <WizardProgress step={2} />
+      <WizardProgress step={3} />
       {draft.registrationId ? <EditingBanner displayName={draft.displayName} /> : null}
       <VoiceReturnBanner />
 
@@ -99,11 +151,11 @@ export function NewRegistrationDetailsScreen() {
           ref={formRef}
           className="cq flex min-w-0 max-w-[620px] flex-col gap-md xl:col-start-1 xl:row-start-1"
         >
-          <WizardQuestion>Quán của bạn tên gì?</WizardQuestion>
+          <WizardQuestion>{household ? FORM68_SECTIONS.name : 'Tên quầy hàng'}</WizardQuestion>
 
           <div className="flex flex-col gap-xs">
             <TextField
-              label="Tên hộ kinh doanh"
+              label={household ? 'Tên riêng của hộ kinh doanh' : 'Tên quầy hàng'}
               value={draft.displayName}
               onChangeText={(v) => draft.setField('displayName', v)}
               placeholder="VD: Xôi gà Bà Năm"
@@ -111,7 +163,42 @@ export function NewRegistrationDetailsScreen() {
               maxLength={180}
             />
             <CharCounter length={draft.displayName.length} max={180} />
+            {household ? (
+              <p className="rounded-[12px] bg-bg px-sm py-xs text-body-sm ring-1 ring-inset ring-border">
+                In trên giấy tờ:{' '}
+                <strong className="font-sign tracking-wide text-text">
+                  {nameCheck?.householdBusinessName ?? householdBusinessName(draft.displayName)}
+                </strong>
+                {nameCheck?.taken ? (
+                  <span className="mt-1 block font-semibold text-[#8F1717] dark:text-[#FF9A90]">
+                    HKD-04: Phường đã có hộ kinh doanh mang tên này. Vui lòng chọn tên khác.
+                  </span>
+                ) : null}
+                {nameCheck?.forbiddenWord ? (
+                  <span className="mt-1 block font-semibold text-[#8F1717] dark:text-[#FF9A90]">
+                    HKD-04: Tên không được dùng từ "{nameCheck.forbiddenWord}".
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
           </div>
+          {fullForm ? (
+            <div className="grid gap-sm md:grid-cols-2">
+              <TextField
+                label="Tên viết bằng tiếng nước ngoài (nếu có)"
+                value={draft.businessNameForeign}
+                onChangeText={(v) => draft.setField('businessNameForeign', v)}
+              />
+              <TextField
+                label="Tên viết tắt (nếu có)"
+                value={draft.businessNameShort}
+                onChangeText={(v) => draft.setField('businessNameShort', v)}
+                maxLength={60}
+              />
+            </div>
+          ) : null}
+
+          <WizardQuestion>{FORM68_SECTIONS.premises}</WizardQuestion>
 
           <WardSelect
             value={draft.wardUnitId ?? undefined}
@@ -168,6 +255,79 @@ export function NewRegistrationDetailsScreen() {
                 />
               </div>
             </AddressPurposeBox>
+          ) : null}
+
+          <div className="grid gap-sm md:grid-cols-2">
+            <TextField
+              label="Điện thoại trụ sở"
+              value={draft.hqPhone}
+              onChangeText={(v) => draft.setField('hqPhone', v)}
+              keyboardType="phone-pad"
+            />
+            <label className="flex min-h-11 items-center gap-xs text-body-md text-text">
+              <input
+                type="checkbox"
+                checked={draft.vendorType === VENDOR_TYPE.itinerant || draft.noFixedLocation}
+                disabled={draft.vendorType === VENDOR_TYPE.itinerant}
+                onChange={(e) => draft.setField('noFixedLocation', e.target.checked)}
+                className="h-5 w-5 accent-[rgb(var(--c-primary))]"
+              />
+              Không kinh doanh tại trụ sở
+            </label>
+          </div>
+
+          <WizardQuestion>{FORM68_SECTIONS.lines}</WizardQuestion>
+          <BusinessLinesTable
+            lines={draft.businessLines}
+            onChange={(lines) => draft.setField('businessLines', lines)}
+            error={errors.businessLines}
+          />
+
+          {fullForm ? (
+            <>
+              <WizardQuestion>{FORM68_SECTIONS.capital}</WizardQuestion>
+              <TextField
+                label="Tổng số vốn (VNĐ)"
+                value={draft.capitalAmount}
+                onChangeText={(v) => draft.setField('capitalAmount', v)}
+                keyboardType="numeric"
+                placeholder="VD: 20000000"
+                error={errors.capitalAmount}
+              />
+              {capital != null ? (
+                <p className="text-body-sm text-muted">
+                  Bằng chữ: <span className="font-semibold text-text">{vndInWords(capital)}</span>
+                </p>
+              ) : null}
+
+              <WizardQuestion>{FORM68_SECTIONS.tax}</WizardQuestion>
+              <TextField
+                label="5.1. Địa chỉ nhận thông báo thuế (nếu khác trụ sở)"
+                value={draft.taxNoticeAddress}
+                onChangeText={(v) => draft.setField('taxNoticeAddress', v)}
+              />
+              <div className="grid gap-sm md:grid-cols-2">
+                <TextField
+                  label="5.2. Ngày bắt đầu hoạt động (nếu có)"
+                  value={draft.plannedStartDate}
+                  onChangeText={(v) => draft.setField('plannedStartDate', v)}
+                  placeholder="YYYY-MM-DD"
+                />
+                <TextField
+                  label="5.3. Tổng số lao động (dự kiến)"
+                  value={draft.laborCount}
+                  onChangeText={(v) => draft.setField('laborCount', v)}
+                  keyboardType="number-pad"
+                  error={errors.laborCount}
+                />
+              </div>
+              <p className="text-body-sm text-text">
+                5.4. Phương pháp tính thuế GTGT: <strong>Phương pháp kê khai</strong>
+                <span className="block text-muted">
+                  Phương pháp khoán chỉ áp dụng khi phường cho phép theo quy định thuế hiện hành.
+                </span>
+              </p>
+            </>
           ) : null}
 
           <div className="xl:hidden">

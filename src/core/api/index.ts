@@ -8,3 +8,6 @@ export * from './commerce-api';
 export * from './finance-api';
 export * from './payout-account-api';
 export * from './tax-api';
+export * from './vendor-level-api';
+export * from './registration-change-api';
+export * from './data-protection-api';

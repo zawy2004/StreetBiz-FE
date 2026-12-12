@@ -5,6 +5,7 @@ import { TextField } from '@/components/forms';
 import { showToast } from '@/components/feedback';
 import { errorMessage } from '@/core/api';
 import { saveFile } from '@/core/utils/save-file';
+import { workingDaysLabel } from './format';
 import {
   complianceApi,
   type EnrollmentDocumentKind,
@@ -39,7 +40,17 @@ export function EnrollmentProcedurePanel({
 }) {
   const headingId = useId();
   const [busy, setBusy] = useState<EnrollmentDocumentKind | null>(null);
-  const waiting = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  // Bước 5: still with the ward until the leader decides -- the fee is often recorded at that last step.
+  const waiting =
+    status === 'SUBMITTED' ||
+    status === 'RECEIVED' ||
+    status === 'UNDER_REVIEW' ||
+    status === 'PENDING_APPROVAL';
+  // Bước 4: a filing the desk has not received yet has no receipt number or due day of its own.
+  const awaitingReception = status === 'SUBMITTED' && !procedure.receivedAt;
+
+  // Bước 5: reception is the first step of RegistrationWorkflowPanel, taken by an officer holding
+  // the RECEPTION function; this panel only shows the receipt it produced.
   const approved = status === 'APPROVED' && !!procedure.certificateNumber;
   const hasNotice = status === 'MORE_INFORMATION_REQUIRED' || status === 'REJECTED';
 
@@ -69,14 +80,21 @@ export function EnrollmentProcedurePanel({
           <h2 id={headingId} className="font-sign text-[19px] font-bold text-text">
             Thủ tục đăng ký hộ kinh doanh
           </h2>
-          {procedure.receiptNumber && procedure.submittedAt ? (
+          {awaitingReception ? (
             <p className="text-body-sm text-muted">
-              Giấy tiếp nhận số {procedure.receiptNumber} · tiếp nhận{' '}
-              {new Date(procedure.submittedAt).toLocaleString('vi-VN')}
+              Hồ sơ đã nộp{' '}
+              {procedure.submittedAt ? new Date(procedure.submittedAt).toLocaleString('vi-VN') : ''}
+              , chưa tiếp nhận. Tiếp nhận ở mục “Quy trình xử lý hồ sơ” để cấp số biên nhận và tính
+              hạn xử lý.
+            </p>
+          ) : procedure.receiptNumber && (procedure.receivedAt ?? procedure.submittedAt) ? (
+            <p className="text-body-sm text-muted">
+              Số biên nhận {procedure.receiptNumber} · tiếp nhận{' '}
+              {new Date((procedure.receivedAt ?? procedure.submittedAt)!).toLocaleString('vi-VN')}
             </p>
           ) : null}
         </div>
-        {procedure.resultDueOn && waiting ? (
+        {procedure.resultDueOn && waiting && !awaitingReception ? (
           <span
             className={`inline-flex items-center gap-1 rounded-full px-sm py-1 text-body-sm font-semibold ${
               procedure.isOverdue
@@ -87,6 +105,9 @@ export function EnrollmentProcedurePanel({
             <Icon name="timer-outline" size={15} color="currentColor" />
             {procedure.isOverdue ? 'Quá hạn trả kết quả' : 'Hẹn trả kết quả'}{' '}
             {dateVi(procedure.resultDueOn)}
+            {procedure.workingDaysLeft != null
+              ? ` · ${workingDaysLabel(procedure.workingDaysLeft).toLowerCase()}`
+              : ''}
           </span>
         ) : null}
         {approved ? (

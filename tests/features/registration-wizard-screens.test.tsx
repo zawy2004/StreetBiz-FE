@@ -37,15 +37,20 @@ function fillOwnerStep() {
   setField('ownerDateOfBirth', '1990-01-02');
   setField('ownerGender', 'FEMALE');
   setField('ownerNationality', 'Việt Nam');
-  setField('idType', 'CCCD');
-  setField('idIssuedDate', '2021-01-01');
-  setField('idIssuedPlace', 'Cục CS QLHC về TTXH');
+  setField('idExpiryDate', '2036-01-01');
   setField('permanentAddress', '1 Lê Lợi, Hải Châu');
-  setField('businessLine', 'Bán bánh mì');
-  setField('capitalAmount', '20000000');
-  setField('laborCount', '1');
-  setField('plannedStartDate', '2026-12-01');
   setField('foodSafetyCommitment', true);
+}
+
+/** Mục 3–4 of Mẫu số 1 (now on the details step): a main line from the catalogue and the capital. */
+function fillBusiness() {
+  setField('businessLines', [{ lineCode: '5610', lineName: 'Bán bánh mì', isMain: true }]);
+  setField('capitalAmount', '20000000');
+}
+
+/** The commitments of Mẫu số 1 (an itinerant seller does not trade at the premises). */
+function commit() {
+  for (const key of ['commitDataSharing', 'commitEligibility', 'commitTruthful'] as const) setField(key, true);
 }
 
 beforeAll(() => {
@@ -76,20 +81,21 @@ describe('step 2 — business details', () => {
     expect(screen.queryByTestId('where')).not.toBeInTheDocument();
   });
 
-  it('an itinerant vendor may leave the address blank and moves on to the owner step', async () => {
+  it('an itinerant vendor may leave the address blank and moves on to the documents', async () => {
     setField('vendorType', 'ITINERANT');
+    fillBusiness();
     const user = userEvent.setup();
     mount('/vendor/registrations/new/details', <NewRegistrationDetailsScreen />);
 
     expect(screen.getByText(/Bán hàng lưu động có thể bỏ trống/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Vĩ độ (không bắt buộc)')).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText('Tên hộ kinh doanh'), 'Xe bánh mì Cô Ba');
+    await user.type(screen.getByLabelText('Tên riêng của hộ kinh doanh'), 'Xe bánh mì Cô Ba');
     await user.click(screen.getByLabelText('Phường/xã quản lý'));
     await user.type(screen.getByRole('searchbox'), 'hai chau');
     await user.click(screen.getByRole('option', { name: 'Phường Hải Châu' }));
     await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 
-    expect(screen.getByTestId('where')).toHaveTextContent('/vendor/registrations/new/owner');
+    expect(screen.getByTestId('where')).toHaveTextContent('/vendor/registrations/new/evidence');
     expect(useNewRegistrationStore.getState()).toMatchObject({ displayName: 'Xe bánh mì Cô Ba', wardUnitId: 10, declaredAddress: '' });
   });
 
@@ -119,7 +125,7 @@ describe('step 2 — business details', () => {
   });
 });
 
-describe('step 3 — owner, business line and ATTP commitment', () => {
+describe('step 2 — owner, members and ATTP commitment', () => {
   it('lists every missing Mẫu 01 field and stays on the step', async () => {
     const user = userEvent.setup();
     mount('/vendor/registrations/new/owner', <NewRegistrationOwnerScreen />);
@@ -129,13 +135,8 @@ describe('step 3 — owner, business line and ATTP commitment', () => {
     for (const message of [
       'Vui lòng nhập ngày sinh của chủ hộ kinh doanh.',
       'Vui lòng chọn giới tính.',
-      'Vui lòng nhập ngày cấp.',
-      'Vui lòng nhập nơi cấp.',
-      'Vui lòng nhập địa chỉ thường trú theo CCCD.',
-      'Vui lòng nhập ngành, nghề kinh doanh.',
-      'Vui lòng nhập vốn kinh doanh.',
-      'Vui lòng nhập số lao động.',
-      'Vui lòng nhập ngày dự kiến bắt đầu hoạt động.',
+      'Vui lòng nhập ngày hết hạn của thẻ căn cước.',
+      'Vui lòng nhập nơi thường trú theo căn cước.',
       'Vui lòng xác nhận cam kết an toàn thực phẩm.',
     ]) {
       expect(screen.getByText(message)).toBeInTheDocument();
@@ -143,37 +144,56 @@ describe('step 3 — owner, business line and ATTP commitment', () => {
     expect(screen.queryByTestId('where')).not.toBeInTheDocument();
   });
 
-  it('moves on to the documents once everything is filled', async () => {
+  it('moves on to the household business step once everything is filled', async () => {
     fillOwnerStep();
     const user = userEvent.setup();
     mount('/vendor/registrations/new/owner', <NewRegistrationOwnerScreen />);
 
     await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 
-    expect(screen.getByTestId('where')).toHaveTextContent('/vendor/registrations/new/evidence');
+    expect(screen.getByTestId('where')).toHaveTextContent('/vendor/registrations/new/details');
+    // The legacy fields follow Mẫu số 1: a CCCD, the contact address mirrors "Nơi ở hiện tại".
+    expect(useNewRegistrationStore.getState().idType).toBe('CCCD');
   });
 
   it('typing a field writes it to the draft', async () => {
     const user = userEvent.setup();
     mount('/vendor/registrations/new/owner', <NewRegistrationOwnerScreen />);
 
-    await user.type(screen.getByLabelText('Ngành, nghề kinh doanh'), 'Bún chả');
-    await user.type(screen.getByLabelText('Vốn kinh doanh (VNĐ)'), '15000000');
+    await user.type(screen.getByLabelText('Nơi thường trú (theo căn cước)'), '1 Lê Lợi');
 
-    expect(useNewRegistrationStore.getState()).toMatchObject({ businessLine: 'Bún chả', capitalAmount: '15000000' });
+    expect(useNewRegistrationStore.getState()).toMatchObject({ permanentAddress: '1 Lê Lợi' });
   });
 
-  it('adds, fills and removes a household member', async () => {
+  it('a household filing starts the members table with the owner, then adds and removes members', async () => {
+    setField('ownerDateOfBirth', '1990-01-02');
     const user = userEvent.setup();
     mount('/vendor/registrations/new/owner', <NewRegistrationOwnerScreen />);
 
-    await user.click(screen.getByRole('button', { name: '+ Thêm thành viên hộ gia đình' }));
-    expect(useNewRegistrationStore.getState().householdMembers).toHaveLength(1);
-    await user.type(screen.getByLabelText('Họ tên'), 'Nguyễn Văn B');
-    expect(useNewRegistrationStore.getState().householdMembers[0]!.fullName).toBe('Nguyễn Văn B');
+    await user.click(screen.getByRole('radio', { name: 'Các thành viên hộ gia đình' }));
+    expect(useNewRegistrationStore.getState().householdMembers).toEqual([
+      expect.objectContaining({ relationshipToOwner: 'Chủ hộ', dateOfBirth: '1990-01-02' }),
+    ]);
 
-    await user.click(screen.getByRole('button', { name: 'Xoá thành viên' }));
-    expect(useNewRegistrationStore.getState().householdMembers).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: '+ Thêm thành viên hộ gia đình' }));
+    expect(useNewRegistrationStore.getState().householdMembers).toHaveLength(2);
+    await user.type(screen.getAllByLabelText('Họ tên')[1]!, 'Nguyễn Văn B');
+    expect(useNewRegistrationStore.getState().householdMembers[1]!.fullName).toBe('Nguyễn Văn B');
+
+    await user.click(screen.getAllByRole('button', { name: 'Xoá thành viên' })[1]!);
+    expect(useNewRegistrationStore.getState().householdMembers).toHaveLength(1);
+  });
+
+  it('a household filing needs at least two people (HKD-09)', async () => {
+    fillOwnerStep();
+    const user = userEvent.setup();
+    mount('/vendor/registrations/new/owner', <NewRegistrationOwnerScreen />);
+
+    await user.click(screen.getByRole('radio', { name: 'Các thành viên hộ gia đình' }));
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+
+    expect(screen.getByText(/HKD-09/)).toBeInTheDocument();
+    expect(screen.queryByTestId('where')).not.toBeInTheDocument();
   });
 });
 
@@ -183,6 +203,8 @@ describe('step 4 — documents and filing', () => {
     setField('displayName', 'Xe bánh mì Cô Ba');
     setField('wardUnitId', 10);
     fillOwnerStep();
+    fillBusiness();
+    commit();
   }
 
   it('sends the user back when steps 1-2 are incomplete', async () => {

@@ -138,6 +138,8 @@ describe('ward officer accounts', () => {
         fullName: 'Phan Thị Lan',
         wardUnitId: ward.unitId,
         sanctionAuthorityTitle: null,
+        // Bước 5: a new officer starts as a specialist unless more functions are ticked.
+        functions: ['SPECIALIST'],
       }),
     );
     const credential = await screen.findByRole('dialog', { name: /Đã tạo tài khoản cán bộ/ });

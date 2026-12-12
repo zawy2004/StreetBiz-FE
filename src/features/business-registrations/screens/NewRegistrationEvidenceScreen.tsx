@@ -7,7 +7,16 @@ import { Button, Icon } from '@/components/common';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { AiHint } from '@/components/status';
 import { showToast } from '@/components/feedback';
-import { errorMessage, EVIDENCE_TYPE, VENDOR_TYPE, type ApiEvidenceType } from '@/core/api';
+import {
+  ENTRY_ROUTE,
+  errorMessage,
+  EVIDENCE_TYPE,
+  REGISTRATION_FORM,
+  VENDOR_TYPE,
+  type ApiEvidenceType,
+} from '@/core/api';
+import { Form68Preview } from '../components/wizard/Form68Preview';
+import { commitments, filingProblems, stepOfField, type FilingProblem } from '../form68';
 import { env, isLiveApi } from '@/core/config/env';
 import { useMockDb } from '@/mocks/db';
 import { useAuthStore } from '@/store/auth-store';
@@ -34,6 +43,7 @@ import {
   EVIDENCE_LABELS,
   evidenceFileProblem,
   evidenceSlot,
+  missingSlots,
   requiredSlots,
   useNewRegistrationStore,
   type EvidenceSlot,
@@ -74,9 +84,30 @@ export function NewRegistrationEvidenceScreen() {
 
   const [error, setError] = useState<string>();
   const [missing, setMissing] = useState<string[]>([]);
+  // Every finding of a refused filing (HKD-xx), each a link to the step holding its field.
+  const [problems, setProblems] = useState<FilingProblem[]>([]);
 
   const isEditing = draft.registrationId !== null;
-  const required = requiredSlots(draft.householdMembers);
+  const household = draft.entryRoute !== ENTRY_ROUTE.exemptItinerant;
+  const commitmentList = household
+    ? commitments(draft.registrationForm === REGISTRATION_FORM.household, draft.noFixedLocation)
+    : [];
+  // Lối vào A: the photo of the certificate the household already holds.
+  const required = [
+    ...requiredSlots(
+      draft.householdMembers,
+      draft.registrationForm === REGISTRATION_FORM.household,
+    ),
+    ...(draft.entryRoute === ENTRY_ROUTE.existingCertificate
+      ? [
+          {
+            slot: EVIDENCE_TYPE.businessCertificate,
+            type: EVIDENCE_TYPE.businessCertificate,
+            label: EVIDENCE_LABELS[EVIDENCE_TYPE.businessCertificate],
+          },
+        ]
+      : []),
+  ];
   // When editing, offer the same slots plus proof of address for "more information" requests.
   const slots: EvidenceSlot[] = isEditing
     ? [
@@ -100,10 +131,24 @@ export function NewRegistrationEvidenceScreen() {
       await afterWizardFiled(registration);
       await queryClient.invalidateQueries({ queryKey: REGISTRATIONS_KEY });
       draft.reset();
+      if (registration.feeDue) {
+        // Bước 4: the ward charges the fee online; the filing goes to the ward once it is paid.
+        showToast('Hồ sơ đã sẵn sàng. Nộp lệ phí đăng ký để gửi hồ sơ tới phường.');
+        navigate(`/vendor/registrations/${registration.registrationId}`, { replace: true });
+        return;
+      }
       showToast(isEditing ? 'Đã cập nhật và gửi lại hồ sơ' : 'Đã nộp hồ sơ đăng ký');
       navigate('/vendor/registrations', { replace: true });
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: (err) => {
+      const found = filingProblems(err);
+      setProblems(found);
+      setError(
+        found.length > 0
+          ? `Hồ sơ chưa nộp được: ${found.length} nội dung cần sửa.`
+          : errorMessage(err),
+      );
+    },
   });
 
   const submit = () => {
@@ -114,13 +159,20 @@ export function NewRegistrationEvidenceScreen() {
       return;
     }
 
-    const absent = isEditing ? [] : required.filter((s) => !uriFor(s.slot));
+    const absent = isEditing ? [] : missingSlots(required, (slot) => !!uriFor(slot));
     setMissing(absent.map((s) => s.slot));
     if (absent.length > 0) {
       setError(`Vui lòng tải: ${absent.map((s) => s.label).join('; ')}.`);
       return;
     }
+    if (commitmentList.some((c) => !draft[c.key])) {
+      setError(
+        'HKD-13: Vui lòng xác nhận đủ các cam kết trong Giấy đề nghị đăng ký hộ kinh doanh.',
+      );
+      return;
+    }
     setError(undefined);
+    setProblems([]);
 
     if (isLiveApi) {
       submission.mutate();
@@ -260,7 +312,7 @@ export function NewRegistrationEvidenceScreen() {
           ) : null}
 
           <EvidenceEnvelope title="Giấy tờ trong hồ sơ">
-            {slots.map(({ slot, type, label }) => {
+            {slots.map(({ slot, type, label, oneOf }) => {
               const item = fileIn(slot);
               const sent = submission.isPending && !!item?.uploadedUrl;
               const need =
@@ -295,7 +347,13 @@ export function NewRegistrationEvidenceScreen() {
                       setError(undefined);
                     }}
                     onRemove={() => draft.removeEvidence(slot)}
-                    need={need === 'required' ? 'bắt buộc' : 'thêm nếu cần'}
+                    need={
+                      need !== 'required'
+                        ? 'thêm nếu cần'
+                        : oneOf
+                          ? 'bắt buộc 1 trong 2'
+                          : 'bắt buộc'
+                    }
                     shape="sheet"
                     badge={progressBadge(slot)}
                     className={item?.attached ? 'ring-[3px] !ring-tertiary' : ''}
@@ -364,8 +422,9 @@ export function NewRegistrationEvidenceScreen() {
                 ) : null
               }
             >
-              Tôi đồng ý (đồng ý <strong>riêng</strong> cho mục này) để hệ thống dùng công nghệ nhận dạng chữ (OCR) đối chiếu ảnh CCCD. Không đồng ý vẫn nộp hồ sơ được — cán bộ phường sẽ đối chiếu
-              giấy tờ thủ công thay vì tự động. <LegalBasisLink anchor="du-lieu" />
+              Tôi đồng ý (đồng ý <strong>riêng</strong> cho mục này) để hệ thống dùng công nghệ nhận
+              dạng chữ (OCR) đối chiếu ảnh CCCD. Không đồng ý vẫn nộp hồ sơ được — cán bộ phường sẽ
+              đối chiếu giấy tờ thủ công thay vì tự động. <LegalBasisLink anchor="du-lieu" />
             </ConsentRow>
           ) : null}
 
@@ -392,6 +451,53 @@ export function NewRegistrationEvidenceScreen() {
               ) : null}
             </div>
           ) : null}
+
+          {commitmentList.length > 0 ? (
+            <fieldset className="flex flex-col gap-sm rounded-[18px] bg-card p-md ring-1 ring-border">
+              <legend className="px-1 text-headline-sm text-text">Tôi xin cam kết</legend>
+              {commitmentList.map((c) => (
+                <label
+                  key={c.key}
+                  className="flex cursor-pointer items-start gap-sm text-body-md text-text"
+                >
+                  <input
+                    type="checkbox"
+                    checked={draft[c.key]}
+                    onChange={(e) => draft.setField(c.key, e.target.checked)}
+                    className="mt-1 h-5 w-5 shrink-0 accent-[rgb(var(--c-primary))]"
+                  />
+                  <span>{c.text}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+
+          {problems.length > 0 ? (
+            <section
+              aria-label="Nội dung cần sửa"
+              className="flex flex-col gap-xs rounded-[18px] bg-[#FDEBEA] p-md text-[#8F1717] dark:bg-[#3A1414] dark:text-[#FF9A90]"
+            >
+              <p className="font-semibold">Phường chưa nhận hồ sơ. Bấm từng mục để sửa:</p>
+              <ul className="flex flex-col gap-1">
+                {problems.map((p, i) => (
+                  <li key={`${p.field}-${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const step = stepOfField(p.field);
+                        if (step !== 'evidence') navigate(`/vendor/registrations/new/${step}`);
+                      }}
+                      className="text-left text-body-md underline-offset-4 hover:underline"
+                    >
+                      {p.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {household ? <Form68Preview wardName={wardName} /> : null}
 
           <div className="xl:hidden">
             <ReviewSheet items={review} />

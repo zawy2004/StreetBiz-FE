@@ -3,10 +3,10 @@ import type { ReactNode } from 'react';
 import { Icon } from '@/components/common';
 
 export const WIZARD_STEPS = [
-  { short: 'Loại hình', full: 'Loại hình kinh doanh' },
-  { short: 'Thông tin hộ', full: 'Thông tin hộ kinh doanh' },
-  { short: 'Chủ hộ & ngành nghề', full: 'Chủ hộ kinh doanh & ngành nghề' },
-  { short: 'Giấy tờ', full: 'Giấy tờ minh chứng' },
+  { short: 'Lối vào', full: 'Lối vào và loại hình kinh doanh' },
+  { short: 'Chủ hộ', full: 'Chủ hộ, chủ thể và thành viên (mục 6–7)' },
+  { short: 'Hộ kinh doanh', full: 'Tên, trụ sở, ngành nghề, vốn, thuế (mục 1–5)' },
+  { short: 'Cam kết & nộp', full: 'Giấy tờ, cam kết và xem lại' },
 ] as const;
 
 const KERB_STRIPES = {

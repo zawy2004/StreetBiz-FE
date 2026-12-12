@@ -3,8 +3,10 @@ import { useId, useState } from 'react';
 import { Button, Icon } from '@/components/common';
 import { showToast } from '@/components/feedback';
 import {
+  ENTRY_ROUTE,
   errorMessage,
   vendorRegistrationApi,
+  WITH_WARD_STATUSES,
   type ApiRegistration,
   type ProcedureDocumentKind,
 } from '@/core/api';
@@ -31,10 +33,24 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
 
   const status = registration.registrationStatus;
   const approved = status === 'APPROVED' && !!p.certificateNumber;
+  // Lối C (khoản 3 Điều 82 Nghị định 168/2025): a street seller who need not register is confirmed
+  // by the ward and gets no certificate, so an approved file without one still has its result.
+  const exempt = registration.entryRoute === ENTRY_ROUTE.exemptItinerant;
+  const confirmed = status === 'APPROVED' && !p.certificateNumber;
   const hasNotice =
     (status === 'MORE_INFORMATION_REQUIRED' || status === 'REJECTED') &&
     !!registration.reviewDecisionReason;
-  const waiting = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  const waiting = WITH_WARD_STATUSES.includes(status);
+  // Bước 4: filed, but the ward's desk has not received it yet (no receipt number or due day).
+  const notReceived = status === 'SUBMITTED' && !p.receivedAt;
+  const daysLeft =
+    p.workingDaysLeft == null
+      ? ''
+      : p.workingDaysLeft < 0
+        ? ` · quá hạn ${-p.workingDaysLeft} ngày làm việc`
+        : p.workingDaysLeft === 0
+          ? ' · hạn hôm nay'
+          : ` · còn ${p.workingDaysLeft} ngày làm việc`;
 
   const download = async (kind: ProcedureDocumentKind) => {
     if (busy) return;
@@ -54,24 +70,32 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
   const steps = [
     {
       label: 'Tiếp nhận hồ sơ',
-      done: true,
-      text: `Số ${p.receiptNumber} · ${new Date(p.submittedAt).toLocaleString('vi-VN')}`,
+      done: !notReceived,
+      text: notReceived
+        ? `Đã gửi ${new Date(p.submittedAt).toLocaleString('vi-VN')} · chờ phường tiếp nhận`
+        : `Số biên nhận ${p.receiptNumber} · ${new Date(p.receivedAt ?? p.submittedAt).toLocaleString('vi-VN')}`,
     },
     {
       label: 'Kiểm tra hồ sơ',
       done: !waiting,
       text: waiting
-        ? p.resultDueOn
-          ? `Hẹn trả kết quả ngày ${dateVi(p.resultDueOn)} (03 ngày làm việc)`
-          : 'Đang kiểm tra'
+        ? notReceived
+          ? 'Hạn trả kết quả được tính từ ngày phường tiếp nhận'
+          : p.resultDueOn
+            ? `Hẹn trả kết quả ngày ${dateVi(p.resultDueOn)}${daysLeft}`
+            : 'Đang kiểm tra'
         : 'Đã kiểm tra',
     },
     {
       label: 'Kết quả',
-      done: approved || hasNotice || status === 'REJECTED',
+      done: approved || confirmed || hasNotice || status === 'REJECTED',
       text: approved
         ? `Đã cấp Giấy chứng nhận số ${p.certificateNumber}`
-        : status === 'MORE_INFORMATION_REQUIRED'
+        : confirmed
+          ? exempt
+            ? 'Phường đã xác nhận người bán hàng rong · không phải đăng ký hộ kinh doanh nên không cấp Giấy chứng nhận'
+            : 'Phường đã phê duyệt hồ sơ'
+          : status === 'MORE_INFORMATION_REQUIRED'
           ? 'Cần sửa đổi, bổ sung hồ sơ (xem thông báo)'
           : status === 'REJECTED'
             ? 'Từ chối cấp giấy chứng nhận (xem thông báo)'
@@ -117,7 +141,7 @@ export function ProcedureCard({ registration }: { registration: ApiRegistration 
         <p className="text-body-sm text-muted">
           Lệ phí đăng ký:{' '}
           {p.feeStatus === 'PAID'
-            ? `đã nộp ${p.feeAmount?.toLocaleString('vi-VN')} đ (biên lai ${p.feeReceiptNumber})`
+            ? `đã nộp ${p.feeAmount?.toLocaleString('vi-VN')} đ${p.feePaidAt ? ' qua payOS' : ''} (biên lai ${p.feeReceiptNumber})`
             : p.feeStatus === 'EXEMPT'
               ? 'được miễn'
               : 'phường sẽ hướng dẫn nộp trước khi cấp giấy chứng nhận'}

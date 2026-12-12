@@ -209,7 +209,8 @@ export const wardVendorReportsApi = {
   },
   get: (reportId: number) => apiGet<WardVendorReport>(`/ward/vendor-reports/${reportId}`),
   /** AIB-01: reads the photo again and returns the refreshed notes. */
-  assist: (reportId: number) => apiPost<WardVendorReport>(`/ward/vendor-reports/${reportId}/assist`),
+  assist: (reportId: number) =>
+    apiPost<WardVendorReport>(`/ward/vendor-reports/${reportId}/assist`),
   /**
    * WARD-19: the officer closes a pending report. 409 when another officer closed it first
    * (the status moved off `expectedStatus`); 400 for a missing note or a refund above the charge.

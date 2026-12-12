@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 
-import { E2E } from './env';
+import { ACCOUNTS, E2E } from './env';
 import { freshPhone, latestOtp } from './otp';
 
 /**
@@ -130,6 +130,20 @@ export async function fileRegistration(
   return id;
 }
 
+/** REG-05: the household withdraws its file (allowed while no rental contract is active). */
+export async function withdrawRegistration(
+  request: APIRequestContext,
+  vendor: NewVendor,
+  registrationId: number,
+) {
+  await ok(
+    await request.post(api(`/vendor/registrations/${registrationId}/withdraw`), {
+      headers: bearer(vendor.token),
+    }),
+    'withdraw registration',
+  );
+}
+
 /** A registration's status as the ward sees it. */
 export async function enrollmentStatus(
   request: APIRequestContext,
@@ -143,32 +157,86 @@ export async function enrollmentStatus(
   return body.status;
 }
 
-/** The ward officer checks the CCCD (BR-41), records the registration fee (here: exempt) and
- * approves the registration, which issues the household business registration certificate. */
+/**
+ * The ward takes a filed registration through Bước 5's four lanes over the API, so specs that
+ * only need an approved household need not drive the review screens:
+ * the desk receives it, the leader assigns the specialist, the specialist checks the original CCCD
+ * (BR-41) -- recording the owner's ID number, since the filing skipped the AI scan and the tax
+ * gateway needs it -- and gives an opinion, then the leader records the fee (exempt) and approves.
+ * The tax office issues the household code (Bước 6), after which the file is APPROVED.
+ * `wardToken` is the leader's (RECEPTION, SPECIALIST and APPROVER of ward 10).
+ */
 export async function approveRegistration(
   request: APIRequestContext,
   wardToken: string,
   registrationId: number,
 ) {
+  const flow = (path: string) => api(`/ward/cases/registrations/${registrationId}/${path}`);
+  const deskToken = await signInApi(request, ACCOUNTS.wardReception);
+  const specialistToken = await signInApi(request, ACCOUNTS.wardSpecialist);
+
+  await ok(
+    await request.post(flow('receive'), {
+      headers: bearer(deskToken),
+      data: { complete: true, expectedStatus: 'SUBMITTED' },
+    }),
+    'desk receives the file',
+  );
+  const specialist = await ok<{ userId: number }>(
+    await request.get(api('/ward/cases/registrations/my-functions'), {
+      headers: bearer(specialistToken),
+    }),
+    'specialist functions',
+  );
+  await ok(
+    await request.post(flow('assign'), {
+      headers: bearer(wardToken),
+      data: { assigneeId: specialist.userId, expectedStatus: 'RECEIVED' },
+    }),
+    'leader assigns the specialist',
+  );
   await ok(
     await request.post(api(`/ward/enrollments/${registrationId}/confirm-identity`), {
-      headers: bearer(wardToken),
-      data: { note: 'Đã đối chiếu CCCD gốc (E2E).' },
+      headers: bearer(specialistToken),
+      data: { note: 'Đã đối chiếu CCCD gốc (E2E).', idNumber: uniqueIdNumber() },
     }),
-    'confirm identity',
+    'specialist confirms the CCCD',
+  );
+  await ok(
+    await request.post(flow('opinion'), {
+      headers: bearer(specialistToken),
+      data: { opinion: 'APPROVE', reason: 'Đủ điều kiện (E2E).', expectedStatus: 'UNDER_REVIEW' },
+    }),
+    'specialist opinion',
   );
   await ok(
     await request.post(api(`/ward/enrollments/${registrationId}/fee`), {
       headers: bearer(wardToken),
       data: { exempt: true, amount: null, receiptNumber: null },
     }),
-    'record fee',
+    'leader records the fee',
   );
   await ok(
-    await request.post(api(`/ward/enrollments/${registrationId}/decision`), {
+    await request.post(flow('decide'), {
       headers: bearer(wardToken),
-      data: { decision: 'APPROVE', reason: 'Đủ điều kiện (E2E).', expectedStatus: 'SUBMITTED' },
+      data: {
+        decision: 'APPROVE',
+        reason: 'Đủ điều kiện (E2E).',
+        expectedStatus: 'PENDING_APPROVAL',
+      },
     }),
-    'approve registration',
+    'leader approves',
   );
+  await expect
+    .poll(() => enrollmentStatus(request, wardToken, registrationId), {
+      message: 'the tax office issues the household code and the file is approved',
+      timeout: 90_000,
+      intervals: [2_000],
+    })
+    .toBe('APPROVED');
+}
+
+/** A 12-digit personal ID number no other test run has used (BR-06: one live household each). */
+function uniqueIdNumber(): string {
+  return `09${String(Date.now()).slice(-7)}${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
 }

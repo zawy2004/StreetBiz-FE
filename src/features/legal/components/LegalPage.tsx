@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { BrandLogo, Icon } from '@/components/common';
@@ -112,7 +113,8 @@ function Block({ block }: { block: LegalBlock }) {
  * the points that matter, a contents list, numbered sections (paragraphs, lists, steps, tables and notes),
  * links to the other legal pages and the footer.
  */
-export function LegalPage({ doc }: { doc: LegalDocument }) {
+/** `extra`: content shown after the summary (the data policy's consent panel). */
+export function LegalPage({ doc, extra }: { doc: LegalDocument; extra?: ReactNode }) {
   const minutes = readingMinutes(doc);
   const others = LEGAL_PAGES.filter((page) => page.title !== doc.title);
 
@@ -174,6 +176,8 @@ export function LegalPage({ doc }: { doc: LegalDocument }) {
             ))}
           </ul>
         </section>
+
+        {extra}
 
         <nav
           aria-label="Mục lục"
