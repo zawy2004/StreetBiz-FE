@@ -68,14 +68,17 @@ export function axisFrame(axis: ZoneStreetAxis): AxisFrame {
 
 export const sideOf = (crossMeters: number): Side => (crossMeters >= 0 ? 'A' : 'B');
 
-/** How far across the street a slot's centre sits: past the kerb by half its depth. */
-export function slotCross(side: Side, depthMeters: number) {
-  const offset = CURB_OFFSET_METERS + depthMeters / 2;
+/**
+ * How far across the street a slot's centre sits: past the kerb by half its depth. `kerbMeters`
+ * is where that side's row starts; the two-lane default is for a side with no slot to read it from.
+ */
+export function slotCross(side: Side, depthMeters: number, kerbMeters = CURB_OFFSET_METERS) {
+  const offset = kerbMeters + depthMeters / 2;
   return side === 'A' ? offset : -offset;
 }
 
-export function featureCross(side: Side) {
-  const offset = CURB_OFFSET_METERS + FEATURE_INSET_METERS;
+export function featureCross(side: Side, kerbMeters = CURB_OFFSET_METERS) {
+  const offset = kerbMeters + FEATURE_INSET_METERS;
   return side === 'A' ? offset : -offset;
 }
 

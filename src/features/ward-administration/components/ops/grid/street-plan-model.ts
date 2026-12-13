@@ -92,6 +92,21 @@ export function layoutOnAxis(
 }
 
 /**
+ * How far from the centre line a side's slots start (their road-side edge): the median over the
+ * slots standing on that side, so one stray slot does not move the row. Null when none stands
+ * there. Street furniture does not count.
+ */
+export function rowKerbMeters(layout: DesignerLayout, side: Side): number | null {
+  const edges = layout.slots
+    .filter((p) => p.side === side)
+    .map((p) => Math.abs(p.crossMeters) - slotDepth(p.item) / 2)
+    .sort((a, b) => a - b);
+  if (edges.length === 0) return null;
+  const mid = Math.floor(edges.length / 2);
+  return edges.length % 2 ? edges[mid]! : (edges[mid - 1]! + edges[mid]!) / 2;
+}
+
+/**
  * How far a point is from a stretch: across it, and past either end. A point level with the
  * stretch is as far as it stands from the centre line.
  */
@@ -168,7 +183,7 @@ export type RowPlan = {
   bays: Bay[];
 };
 
-/** Clear room kept between a new item and the one before it, in metres. */
+/** The most clear room kept between a new item and the one before it, in metres. */
 export const NEW_ITEM_GAP_METERS = 1;
 /** The longest size offered: the room a new item needs past the last one. */
 const LONGEST_TEMPLATE_METERS = Math.max(...SLOT_TEMPLATES.map((t) => t.alongMeters));
@@ -180,16 +195,39 @@ function extent(it: BayItem): [number, number] {
 }
 
 /**
- * Where a new item on a side goes: just after the last one when the street has room for it there,
- * otherwise in the middle of the widest gap between the items (or before the first).
+ * The clear room a new item keeps from the one before it: what the row's slots keep between each
+ * other (the median), so it sits flush on a row whose slots touch. NEW_ITEM_GAP_METERS at most,
+ * and that much when there are not two slots to read it from.
  */
-export function freeSpot(items: readonly BayItem[], lengthMeters: number): number {
+export function rowGapMeters(items: readonly BayItem[]): number {
+  const taken = items
+    .filter((it) => it.kind === 'slot')
+    .map(extent)
+    .sort((a, b) => a[0] - b[0]);
+  const gaps = taken
+    .slice(1)
+    .map(([start], i) => start - taken[i]![1])
+    .sort((a, b) => a - b);
+  if (gaps.length === 0) return NEW_ITEM_GAP_METERS;
+  return Math.min(Math.max(gaps[Math.floor(gaps.length / 2)]!, 0), NEW_ITEM_GAP_METERS);
+}
+
+/**
+ * Where a new item `alongMeters` long goes on a side: just after the last one when the street has
+ * room for it there, otherwise in the middle of the widest gap between the items (or before the
+ * first).
+ */
+export function freeSpot(
+  items: readonly BayItem[],
+  lengthMeters: number,
+  alongMeters = LONGEST_TEMPLATE_METERS,
+): number {
   const taken = items.map(extent).sort((a, b) => a[0] - b[0]);
   const lastEnd = Math.max(0, ...taken.map(([, e]) => e));
-  const room = NEW_ITEM_GAP_METERS + LONGEST_TEMPLATE_METERS;
-  if (taken.length === 0 || lengthMeters - lastEnd >= room) {
-    const at = (taken.length ? lastEnd + NEW_ITEM_GAP_METERS : 0) + LONGEST_TEMPLATE_METERS / 2;
-    return Math.min(at, Math.max(lengthMeters - LONGEST_TEMPLATE_METERS / 2, 0));
+  const gap = rowGapMeters(items);
+  if (taken.length === 0 || lengthMeters - lastEnd >= gap + alongMeters) {
+    const at = (taken.length ? lastEnd + gap : 0) + alongMeters / 2;
+    return Math.min(at, Math.max(lengthMeters - alongMeters / 2, 0));
   }
   let best: [number, number] = [lastEnd, Math.max(lastEnd, lengthMeters)];
   let from = 0;

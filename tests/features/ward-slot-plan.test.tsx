@@ -18,9 +18,12 @@ import {
 } from '@/features/ward-administration/components/ops/grid/street-axis';
 import {
   firstFreeBay,
+  freeSpot,
   layoutOnAxis,
   nearestBay,
   planRow,
+  rowGapMeters,
+  rowKerbMeters,
   shareOut,
   splitPieces,
   stretchCuts,
@@ -58,13 +61,16 @@ vi.mock('@/features/ward-administration/components/SlotGridMap', () => ({
   SlotGridMap: ({
     zoneAreas,
     onMapClick,
+    draft,
   }: {
     zoneAreas?: unknown[];
+    draft?: { bearing?: number | null } | null;
     onMapClick?: (p: { latitude: number; longitude: number }) => void;
   }) => (
     <div>
       map
       <span aria-label="map-zone-areas">{zoneAreas?.length ?? 0}</span>
+      <span aria-label="map-draft-bearing">{draft?.bearing ?? ''}</span>
       <button onClick={() => onMapClick?.({ latitude: 16.0701, longitude: 108.2205 })}>
         tap-near
       </button>
@@ -171,6 +177,29 @@ describe('slot plan: street axis math', () => {
     expect(north.toPoint(10, featureCross('A')).longitude).toBeLessThan(108.22);
   });
 
+  it('measures across from the row given, and from the two-lane kerb without one', () => {
+    expect(slotCross('A', 2)).toBe(5);
+    expect(slotCross('B', 3, 7.5)).toBe(-9);
+    expect(featureCross('B')).toBe(-5);
+    expect(featureCross('A', 7.5)).toBe(8.5);
+  });
+
+  it('reads where a side starts from its slots: the median edge, furniture left out', () => {
+    const frame = axisFrame(EAST);
+    const layout = layoutOnAxis(
+      frame,
+      [
+        // Edges at 7.5 m and 7.5 m, and one stray slot at 4 m that must not move the row.
+        slot(1, ...pt(frame.toPoint(10, -8.5))),
+        slot(2, ...pt(frame.toPoint(20, -9)), { widthMeters: 3 }),
+        slot(3, ...pt(frame.toPoint(30, -5))),
+      ],
+      [feature(9, ...pt(frame.toPoint(40, 6)))],
+    );
+    expect(rowKerbMeters(layout, 'B')).toBeCloseTo(7.5, 0);
+    expect(rowKerbMeters(layout, 'A')).toBeNull();
+  });
+
   it('suggests the street from dots on both of its sides', () => {
     const frame = axisFrame(EAST);
     const dots = [10, 30, 50, 70].flatMap((along) => [
@@ -247,6 +276,29 @@ describe('slot plan: layout read from coordinates', () => {
     // An empty side: the first position is at the start of the street.
     const empty = planRow(layoutOnAxis(frame, [], []), 'A', 100, 2);
     expect(empty.bays.map((b) => b.centerMeters)).toEqual([1.5, 1.5]);
+  });
+
+  it('keeps a new item as close as the slots on the row keep to each other, 1 m at most', () => {
+    const rowOf = (...alongs: number[]) =>
+      planRow(
+        layoutOnAxis(
+          frame,
+          alongs.map((along, i) =>
+            slot(30 + i, ...pt(frame.toPoint(along, 5)), { lengthMeters: 3 }),
+          ),
+          [],
+        ),
+        'A',
+        100,
+        null,
+      ).bays.flatMap((b) => b.item ?? []);
+    // Touching slots (8.5–11.5, 11.5–14.5): a 2 m one starts at 14.5, a 3 m one too.
+    expect(freeSpot(rowOf(10, 13), 100, 2)).toBeCloseTo(15.5, 0);
+    expect(freeSpot(rowOf(10, 13), 100, 3)).toBeCloseTo(16, 0);
+    // Half a metre apart, and far apart (capped), and one slot alone.
+    expect(rowGapMeters(rowOf(10, 13.5))).toBeCloseTo(0.5, 0);
+    expect(rowGapMeters(rowOf(10, 40))).toBe(1);
+    expect(rowGapMeters(rowOf(10))).toBe(1);
   });
 
   it('gives street furniture its own position, like a slot', () => {
@@ -559,6 +611,60 @@ describe('slot plan view', () => {
     expect(input.latitude).toBeLessThan(16.07);
     expect(input.widthMeters).toBe(2);
     expect(input.acknowledgeWarnings).toBe(false);
+  });
+
+  it('lines a new slot up with the slots already on that side of a wide street', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    renderView(onStretch(), [
+      slot(1, ...pt(frame.toPoint(10, -8.5))),
+      slot(2, ...pt(frame.toPoint(20, -8.5))),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const { crossMeters } = frame.locate(create.mock.calls[0]![0]);
+    expect(Math.abs(crossMeters + 8.5)).toBeLessThan(0.2);
+  });
+
+  it('adds a slot flush with a row whose slots touch, at the size picked', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    renderView(onStretch(), [
+      slot(1, ...pt(frame.toPoint(10, -8.5)), { lengthMeters: 3 }),
+      slot(2, ...pt(frame.toPoint(13, -8.5)), { lengthMeters: 3 }),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const { alongMeters } = frame.locate(create.mock.calls[0]![0]);
+    expect(Math.abs(alongMeters - 15.5)).toBeLessThan(0.2);
+  });
+
+  it('turns the selected slot on the map as soon as it is turned in the panel', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    renderView(onStretch(), [slot(1, ...pt(frame.toPoint(10, -8.5)))]);
+    fireEvent.click(screen.getByRole('button', { name: /^Ô S-1,/ }));
+    fireEvent.click(screen.getByRole('button', { name: '+15°' }));
+
+    expect(await screen.findByLabelText('map-draft-bearing')).toHaveTextContent('15');
   });
 
   it('opens the form instead when the spot has a warning', async () => {
