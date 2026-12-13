@@ -8,6 +8,7 @@ import { showToast } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { wardVendorReportsApi } from '@/core/api/ai-api';
 import { vendorRegistrationApi } from '@/core/api/vendor-registration-api';
+import { errorMessage } from '@/core/api';
 import { EvidencePreview } from '@/features/business-registrations/components/EvidencePreview';
 import { isLiveApi } from '@/core/config/env';
 import { useMockDb } from '@/mocks/db';
@@ -68,6 +69,10 @@ import {
   type PickedTarget,
 } from '../components/ops/violation/ViolationTargetPicker';
 import { SheetSection, ViolationSheet } from '../components/ops/violation/ViolationSheet';
+import { EvidenceChain, ViolationBasisFields } from '../components/ops/violation/ViolationBasis';
+import { basisProblem } from '../components/ops/violation/violation-basis';
+import { saveFile } from '@/core/utils/save-file';
+import { nowVnLocal, vnLocalToIso } from '@/features/sanction-complaints/sanction-view';
 import { ViolationTypePicker } from '../components/ops/violation/ViolationTypePicker';
 import { daysUntil, parseFineBracket } from '../components/ops/violation/violation-utils';
 import { violationDescriptionFromReport } from '../vendor-report-view';
@@ -103,6 +108,11 @@ export function RecordViolationScreen({
   // WARD-19: raised from a citizen report. The server closes that report as VIOLATION_RECORDED in
   // the same transaction as this record; the officer still decides every field below.
   const sourceReportId = searchParams.get('sourceReportId') ?? undefined;
+  // The officer's own QR scan at the slot this record is raised from (Điều 58): the patrol result
+  // passes it; a record from a report needs it or a written verification (Điều 59).
+  const scanId = searchParams.get('scanId') ?? undefined;
+  const [occurredAt, setOccurredAt] = useState('');
+  const [verificationNote, setVerificationNote] = useState('');
 
   const navigate = useNavigate();
   const vendors = useMockDb((s) => s.vendors);
@@ -354,6 +364,11 @@ export function RecordViolationScreen({
       showToast('Vui lòng nhập mô tả hành vi vi phạm hiện trường');
       return;
     }
+    const basis = isLiveApi ? basisProblem({ sourceReportId, scanId, verificationNote }) : null;
+    if (basis) {
+      showToast(basis);
+      return;
+    }
     const exhibitInputs: ViolationExhibitInput[] = [];
     if (exhibitsHeld) {
       for (const [index, draft] of exhibitDrafts.entries()) {
@@ -391,6 +406,9 @@ export function RecordViolationScreen({
           explanationMethod: explanationRequired ? explanationMethod : undefined,
           sourceReportId: sourceReportId ? Number(sourceReportId) : undefined,
           exhibits: exhibitInputs.length > 0 ? exhibitInputs : undefined,
+          occurredAt: occurredAt ? (vnLocalToIso(occurredAt) ?? undefined) : undefined,
+          inspectionScanId: scanId ? Number(scanId) : undefined,
+          verificationNote: !scanId && verificationNote.trim() ? verificationNote.trim() : undefined,
         });
         setCreatedViolation(res);
         // The rate that applies is the one in force on the violation date, for this violation's own type.
@@ -815,6 +833,7 @@ export function RecordViolationScreen({
     explanation2: useId(),
     decision: useId(),
     exhibits: useId(),
+    evidence: useId(),
   };
 
   const mockVendorChoices = useMemo<Choice[]>(
@@ -1389,6 +1408,22 @@ export function RecordViolationScreen({
                     setPhotoFileUrl(undefined);
                   }}
                 />
+                {isLiveApi ? (
+                  <ViolationBasisFields
+                    sourceReportId={sourceReportId}
+                    scanId={scanId}
+                    occurredAt={occurredAt}
+                    onOccurredAt={setOccurredAt}
+                    maxOccurredAt={nowVnLocal()}
+                    verificationNote={verificationNote}
+                    onVerificationNote={setVerificationNote}
+                    onScanNow={
+                      sourceReportId
+                        ? () => navigate(`/ward/patrol?sourceReportId=${encodeURIComponent(sourceReportId)}`)
+                        : null
+                    }
+                  />
+                ) : null}
               </SheetSection>
 
               <SheetSection
@@ -1522,6 +1557,20 @@ export function RecordViolationScreen({
                       label="Ảnh hiện trường"
                     />
                   ) : null}
+                </SheetSection>
+              ) : null}
+
+              {createdViolation.evidence ? (
+                <SheetSection icon="shield-check-outline" id={ids.evidence} title="Căn cứ và chứng cứ">
+                  <EvidenceChain
+                    evidence={createdViolation.evidence}
+                    onOpenFile={(fileUrl) => {
+                      vendorRegistrationApi
+                        .downloadEvidenceFile(fileUrl)
+                        .then((blob) => saveFile(blob, fileUrl.split('/').pop() || 'chung-cu'))
+                        .catch((err: unknown) => showToast(errorMessage(err)));
+                    }}
+                  />
                 </SheetSection>
               ) : null}
 

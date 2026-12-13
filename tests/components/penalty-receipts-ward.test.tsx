@@ -23,7 +23,7 @@ vi.mock('@/core/config/env', () => ({
 
 /**
  * Fines are paid to the State Treasury, not through StreetBiz: the ward checks the receipt a
- * household sends, records the fine as paid, and records a decision annulled after payment.
+ * household sends, records the fine as paid, and annuls or amends a decision by a decision of its own.
  */
 
 const listItem: WardFinanceContractItem = {
@@ -324,45 +324,92 @@ describe('Ward finance: Treasury receipts of fines', () => {
   });
 });
 
-describe('Ward finance: a decision annulled after the fine was paid', () => {
+describe('Ward finance: correcting a sanction decision', () => {
   beforeEach(() => {
     vi.spyOn(wardFinanceApi, 'penaltyReceipts').mockResolvedValue([]);
   });
 
-  it('offers the annulment only on a paid fine, and asks for the reason', async () => {
+  it('annuls or amends a paid fine by a numbered decision of the decider (Điều 13 NĐ 118)', async () => {
     vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('PAID'));
-    const annul = vi
-      .spyOn(wardFinanceApi, 'annulPaidPenalty')
-      .mockResolvedValue({ message: 'Đã ghi nhận huỷ quyết định xử phạt 500.000 đ.' });
-    mount('/ward/finance/7');
+    const correct = vi
+      .spyOn(wardFinanceApi, 'correctPenalty')
+      .mockResolvedValue({ message: 'Đã huỷ quyết định xử phạt.', id: 5 });
+    mount('/ward/finance/7', 'Chủ tịch UBND Phường');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Quyết định đã bị huỷ' }));
-    const panel = await screen.findByRole('group', { name: 'Ghi nhận quyết định xử phạt đã bị huỷ' });
-    expect(within(panel).getByText(/do Kho bạc hoàn trả, StreetBiz không giữ/)).toBeInTheDocument();
-    const confirm = within(panel).getByRole('button', { name: 'Xác nhận huỷ quyết định' });
-    expect(confirm).toBeDisabled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Huỷ / sửa quyết định' }));
+    const panel = await screen.findByRole('group', { name: 'Huỷ hoặc sửa quyết định xử phạt' });
+    expect(within(panel).getByText(/Kho bạc hoàn theo Lệnh hoàn trả/)).toBeInTheDocument();
+    const annul = within(panel).getByRole('button', { name: 'Ra quyết định huỷ' });
+    expect(annul).toBeDisabled();
 
-    fireEvent.change(within(panel).getByLabelText(/Lý do huỷ quyết định/), {
-      target: { value: 'Huỷ theo kết luận khiếu nại' },
+    fireEvent.change(within(panel).getByLabelText(/Số quyết định huỷ bỏ \/ sửa đổi/), {
+      target: { value: '09/QĐ-HB' },
     });
-    fireEvent.click(confirm);
-
-    await waitFor(() => expect(annul).toHaveBeenCalledWith(3, 'Huỷ theo kết luận khiếu nại'));
+    fireEvent.change(within(panel).getByLabelText(/Căn cứ huỷ \/ sửa/), {
+      target: { value: 'Ghi sai hành vi trong biên bản' },
+    });
+    expect(annul).toBeEnabled();
+    fireEvent.click(annul);
+    await waitFor(() =>
+      expect(correct).toHaveBeenCalledWith(3, {
+        change: 'ANNUL',
+        newAmount: null,
+        decisionNumber: '09/QĐ-HB',
+        reason: 'Ghi sai hành vi trong biên bản',
+      }),
+    );
   });
 
-  it('offers no annulment on a fine that is not paid, and calls an annulled one by its name', async () => {
+  it('amends a fine only down to a smaller amount', async () => {
+    vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('PAID'));
+    const correct = vi
+      .spyOn(wardFinanceApi, 'correctPenalty')
+      .mockResolvedValue({ message: 'Đã sửa quyết định xử phạt.', id: 6 });
+    mount('/ward/finance/7', 'Chủ tịch UBND Phường');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Huỷ / sửa quyết định' }));
+    const panel = await screen.findByRole('group', { name: 'Huỷ hoặc sửa quyết định xử phạt' });
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Sửa số tiền phạt' }));
+    fireEvent.change(within(panel).getByLabelText(/Số quyết định huỷ bỏ \/ sửa đổi/), {
+      target: { value: '10/QĐ-SĐ' },
+    });
+    fireEvent.change(within(panel).getByLabelText(/Căn cứ huỷ \/ sửa/), {
+      target: { value: 'Áp sai khung tiền phạt' },
+    });
+    const amend = within(panel).getByRole('button', { name: 'Ra quyết định sửa' });
+    // The amount starts at today's 500.000, which is no change.
+    expect(amend).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText('Số tiền phạt đúng'), { target: { value: '300000' } });
+    expect(amend).toBeEnabled();
+    fireEvent.click(amend);
+    await waitFor(() =>
+      expect(correct).toHaveBeenCalledWith(3, {
+        change: 'AMEND',
+        newAmount: 300000,
+        decisionNumber: '10/QĐ-SĐ',
+        reason: 'Áp sai khung tiền phạt',
+      }),
+    );
+  });
+
+  it('offers no correction without the sanction authority, and calls an annulled fine by its name', async () => {
+    vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('PAID'));
+    mount('/ward/finance/7');
+    expect(await screen.findByText(/Chỉ người đã ra quyết định xử phạt/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Huỷ / sửa quyết định' })).not.toBeInTheDocument();
+    cleanup();
+
     vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('UNPAID'));
     mount('/ward/finance/7');
     // A fine is State money paid into the Treasury: the ward cannot record it as cash it took.
     expect(await screen.findByText(/Tiền phạt nộp vào Kho bạc Nhà nước, phường không thu/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ghi nhận đã thu' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Quyết định đã bị huỷ' })).not.toBeInTheDocument();
     cleanup();
 
     vi.spyOn(wardFinanceApi, 'getContract').mockResolvedValue(detail('CANCELLED'));
-    mount('/ward/finance/7');
+    mount('/ward/finance/7', 'Chủ tịch UBND Phường');
     expect(await screen.findByText('QUYẾT ĐỊNH ĐÃ HUỶ')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Quyết định đã bị huỷ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Huỷ / sửa quyết định' })).not.toBeInTheDocument();
   });
 
   it('lets only the officer with sanction authority reduce or waive a fine (Điều 77)', async () => {

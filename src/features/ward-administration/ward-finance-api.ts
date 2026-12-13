@@ -197,9 +197,24 @@ export const wardFinanceApi = {
     apiPost<WardFinanceResult>(`/ward/finance/penalty-receipts/${receiptId}/accept`, { note }),
   rejectPenaltyReceipt: (receiptId: number, reason: string) =>
     apiPost<WardFinanceResult>(`/ward/finance/penalty-receipts/${receiptId}/reject`, { reason }),
-  /** The decision of a paid fine was annulled: the Treasury refunds it (see the refunds list). */
-  annulPaidPenalty: (penaltyId: number, reason: string) =>
-    apiPost<WardFinanceResult>(`/ward/finance/penalties/${penaltyId}/annul`, { reason }),
+  /**
+   * Điều 13 NĐ 118/2021: the decider annuls its own sanction decision or amends the fine down, by a
+   * numbered decision (sanction authority only). A fine already paid gets a Treasury refund to track
+   * under penalty refunds; a decision under complaint is changed through the complaint instead (409).
+   */
+  correctPenalty: (
+    penaltyId: number,
+    body: {
+      change: 'ANNUL' | 'AMEND';
+      newAmount: number | null;
+      decisionNumber: string;
+      reason: string;
+    },
+  ) =>
+    apiPost<WardFinanceResult & { id?: number | null }>(
+      `/ward/finance/penalties/${penaltyId}/correct`,
+      body,
+    ),
   listContracts: () => apiGet<WardFinanceContractItem[]>('/ward/finance/contracts'),
   getContract: (contractId: number) =>
     apiGet<WardFinanceContractDetail>(`/ward/finance/contracts/${contractId}`),

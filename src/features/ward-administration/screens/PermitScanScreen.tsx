@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Button, Icon, type IconName } from '@/components/common';
 import { HelpLine, PhotoPicker, TextField } from '@/components/forms';
@@ -45,6 +45,9 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
  */
 export function PermitScanScreen() {
   const navigate = useNavigate();
+  // Opened from a citizen report ("Quét mã QR tại ô"): the record made from this scan closes it.
+  const [searchParams] = useSearchParams();
+  const sourceReportId = searchParams.get('sourceReportId') ?? undefined;
 
   // Mock DB fallback
   const permits = useMockDb((s) => s.permits);
@@ -253,7 +256,7 @@ export function PermitScanScreen() {
                 variant="outline"
                 onPress={() =>
                   navigate(
-                    `/ward/patrol/violations/new?contractId=${contractId}&slotId=${slotId}&vendorId=${vendorId}`,
+                    `/ward/patrol/violations/new?${violationQuery({ contractId, slotId, vendorId, scanId: liveResult?.scanId, sourceReportId })}`,
                   )
                 }
               />
@@ -329,6 +332,18 @@ export function PermitScanScreen() {
           ) : null
         }
       />
+      {sourceReportId ? (
+        <p
+          role="note"
+          className="flex items-start gap-xs rounded-[14px] bg-sunken px-md py-sm text-body-md text-text"
+        >
+          <Icon name="flag-outline" size={18} color="currentColor" className="mt-0.5 shrink-0" />
+          <span>
+            Đang kiểm tra theo phản ánh #{sourceReportId}. Bật định vị, quét mã QR giấy phép tại ô rồi bấm
+            &quot;Lập biên bản vi phạm&quot;: biên bản dùng lượt quét này làm căn cứ và đóng phản ánh.
+          </span>
+        </p>
+      ) : null}
 
       <div className="grid items-start gap-lg xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:gap-xl">
         {/* `cq`: fields lay out for the panel's width, not the screen's. */}
@@ -518,4 +533,22 @@ function SampleChip({
       {children}
     </button>
   );
+}
+
+/** The record form's query: who and where, the scan it rests on, and the report it closes. */
+function violationQuery(input: {
+  contractId: string;
+  slotId: string;
+  vendorId: string;
+  scanId: number | null | undefined;
+  sourceReportId: string | undefined;
+}): string {
+  const query = new URLSearchParams({
+    contractId: input.contractId,
+    slotId: input.slotId,
+    vendorId: input.vendorId,
+  });
+  if (input.scanId) query.set('scanId', String(input.scanId));
+  if (input.sourceReportId) query.set('sourceReportId', input.sourceReportId);
+  return query.toString();
 }
