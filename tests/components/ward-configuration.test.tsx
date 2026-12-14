@@ -444,18 +444,23 @@ describe('WARD-01 slot grid', () => {
     mapPlacing.enabled = false;
   });
 
-  it('hides the placing tabs for now, and a tap on the map picks no point', async () => {
+  it('hides the placing tabs for now, and two taps still pick a stretch for a zone', async () => {
     mapPlacing.enabled = false;
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
     vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
     mount(<SlotGridEditorScreen />);
 
+    expect(await screen.findByText(/Thêm ô ở tab Sơ đồ/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
 
     expect(screen.queryByRole('button', { name: /Đặt ô theo đoạn/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chướng ngại vật/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Đã có điểm đầu/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Thêm ô và chướng ngại vật ở tab Sơ đồ/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Tạo khu vực mới cho đoạn này/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đặt từng ô/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Rải hàng loạt/ })).not.toBeInTheDocument();
   });
 
   it('says when the ward boundary is not configured', async () => {
@@ -808,6 +813,18 @@ describe('WARD-01 slot grid', () => {
     expect(screen.getByText('Ô trên lưới (9/25 khớp bộ lọc)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /NVL-01\b/ })).toBeInTheDocument();
     expect(screen.queryByText(/Trang \d\/\d/)).not.toBeInTheDocument();
+  });
+
+  it('says why a rented slot cannot be moved or turned', async () => {
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue({
+      ...grid,
+      slots: [slot({ status: 'ACTIVE', canEditGeometry: false })],
+    });
+    mount(<SlotGridEditorScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /NVL-01/ }));
+    expect(screen.getByText(/Ô đang cho thuê: không dời, xoay hay đổi cỡ được/)).toBeInTheDocument();
   });
 
   it('explains why a slot with an open application cannot be suspended here', async () => {

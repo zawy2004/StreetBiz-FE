@@ -216,7 +216,7 @@ describe('Slot bearing ("Hướng ô")', () => {
     grid([slot({ slotId: 1, status: 'ACTIVE', canEditGeometry: false }), street[1]!]);
     openSlot(1);
 
-    expect(await screen.findByText(/chỉ sửa được tiện ích/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ô đang cho thuê: không dời, xoay/)).toBeInTheDocument();
     expect(screen.queryByRole('slider', { name: 'Hướng ô' })).not.toBeInTheDocument();
   });
 });

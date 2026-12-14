@@ -51,6 +51,8 @@ import {
 import { SlotPanel } from '../components/ops/grid/SlotPanel';
 import {
   nearestZoneId,
+  keepOnOwnStretch,
+  OWN_STRETCH_ONLY,
   outsideAreaHint,
   pointInsideZone,
   stretchInsideZone,
@@ -213,6 +215,14 @@ function SlotGridContent() {
   const data = grid.data;
   const defaultZone = zoneFilter ?? zones.data[0]!.zoneId;
 
+  const moveSelected = (point: MapPoint) => {
+    if (!selected) return;
+    const zone = zones.data?.find((z) => z.zoneId === selected.zoneId);
+    const kept = keepOnOwnStretch(zone, selected, point);
+    if (kept.clamped) showToast(OWN_STRETCH_ONLY);
+    setPins([kept.point]);
+  };
+
   /** A map tap and a GPS fix both land here, so "đứng tại chỗ bấm GPS" behaves exactly like a tap. */
   const placePin = (point: MapPoint) => {
     // The zone form is open for the line picked: that line stays as it is until the form closes.
@@ -221,10 +231,13 @@ function SlotGridContent() {
       return;
     }
     setSlotDetails(null);
-    // With the placing tabs hidden, a tap only moves the slot picked.
-    if (!mapPlacing.enabled && !selected) return;
-    // A selected slot, or a street feature: the tap is that one point.
-    if (mode === 'feature' || selected) {
+    // A selected slot moves only along its own stretch.
+    if (selected) {
+      moveSelected(point);
+      return;
+    }
+    // A street feature: the tap is that one point.
+    if (mode === 'feature') {
       setPins([point]);
       return;
     }
@@ -409,8 +422,8 @@ function SlotGridContent() {
 
   const guidance = bulkMode
     ? 'Chạm các ô trên bản đồ hoặc trong danh sách để chọn/bỏ chọn.'
-    : !mapPlacing.enabled
-      ? 'Chạm một ô để xem và sửa. Thêm ô và chướng ngại vật ở tab Sơ đồ.'
+    : !mapPlacing.enabled && segment.length === 0
+      ? 'Chạm hai điểm dọc đường để tạo khu vực hoặc thêm đoạn, hoặc chạm một ô để sửa. Thêm ô ở tab Sơ đồ.'
       : mode === 'feature'
       ? 'Chạm lên bản đồ để đặt vị trí.'
       : segment.length === 0
@@ -523,15 +536,7 @@ function SlotGridContent() {
                     placePin({ latitude: fix.latitude, longitude: fix.longitude });
                   }}
                 />
-                {emptyGrid && (
-                  <EmptyMapHint
-                    text={
-                      mapPlacing.enabled
-                        ? 'Chạm điểm đầu của đoạn vỉa hè cần đặt ô.'
-                        : 'Chưa có ô nào. Đặt ô ở tab Sơ đồ.'
-                    }
-                  />
-                )}
+                {emptyGrid && <EmptyMapHint text="Chạm điểm đầu của đoạn vỉa hè cần đặt ô." />}
                 <Suspense
                   fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}
                 >
@@ -551,7 +556,7 @@ function SlotGridContent() {
                     ruler={!bulkMode && segmentAction === 'batch' ? ruler : null}
                     streetBearings={streetBearings}
                     draft={draft}
-                    onMoveSlot={editingSlot ? (_slot, point) => setPins([point]) : undefined}
+                    onMoveSlot={editingSlot ? (_slot, point) => moveSelected(point) : undefined}
                     onTurnSlot={
                       editingSlot
                         ? (slot, bearing) => setTurn({ slotId: slot.slotId, bearing })
@@ -629,6 +634,7 @@ function SlotGridContent() {
                 )}
                 {!bulkMode && mode === 'segment' && !selected && segmentPath && (
                   <SegmentCard
+                    canPlace={mapPlacing.enabled}
                     // A point added or dropped: the zone offered first is worked out again.
                     key={segmentPath.length}
                     pieceMeters={pathPieces(segmentPath).map(([a, b]) => distanceMeters(a, b))}

@@ -799,7 +799,7 @@ function BayCard({
         aria-label={`Ô ${slot.slotCode}, vị trí ${bay.index + 1}, ${Math.round(placed.alongMeters)} m, dãy ${placed.side}`}
         aria-pressed={selected}
         title={`${slot.slotCode} · ${slotAlong(slot)} × ${slotDepth(slot)} m${
-          slot.canEditGeometry ? ' · kéo để dời' : ''
+          slot.canEditGeometry ? ' · kéo để dời' : ' · không dời được'
         }`}
         className={[
           'absolute inset-0 flex touch-none flex-col justify-between rounded-[12px] border-2 p-xs text-left',
@@ -812,8 +812,13 @@ function BayCard({
           slot.canEditGeometry ? 'cursor-grab' : 'cursor-pointer',
         ].join(' ')}
       >
-        <span className="truncate font-sign text-[16px] font-[750] leading-5 tracking-[0.02em] [font-stretch:72%]">
-          #{slot.slotCode}
+        <span className="flex items-center justify-between gap-1">
+          <span className="truncate font-sign text-[16px] font-[750] leading-5 tracking-[0.02em] [font-stretch:72%]">
+            #{slot.slotCode}
+          </span>
+          {!slot.canEditGeometry && (
+            <Icon name="lock-outline" size={13} color="currentColor" className="shrink-0" />
+          )}
         </span>
         <span className="truncate text-body-xs opacity-90">
           {measured
