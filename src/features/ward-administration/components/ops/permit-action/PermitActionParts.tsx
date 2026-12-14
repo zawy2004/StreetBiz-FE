@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/common';
 import { VERDICT_TONES } from '@/components/illustrations';
 
-export type PermitActionKind = 'SUSPEND' | 'REINSTATE' | 'REVOKE';
+/** Revocation is not here: it takes a notice, the household's explanation and a decision (Thu hồi ô). */
+export type PermitActionKind = 'SUSPEND' | 'REINSTATE';
 
 const DANGER = VERDICT_TONES.danger;
 const OK = VERDICT_TONES.ok;
@@ -11,7 +12,6 @@ const OK = VERDICT_TONES.ok;
 const STAMP_WORDS: Record<PermitActionKind, string> = {
   SUSPEND: 'TẠM ĐÌNH CHỈ',
   REINSTATE: 'GỠ ĐÌNH CHỈ',
-  REVOKE: 'THU HỒI VĨNH VIỄN',
 };
 
 /**
@@ -63,20 +63,6 @@ export function StampPreview({
               <span className="hidden h-2 w-8/12 rounded-full bg-sunken xl:block" />
             </div>
           </div>
-          {action === 'REVOKE' ? (
-            <svg
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              className="absolute inset-0 h-full w-full"
-            >
-              <path
-                d="M4 92 L96 8"
-                strokeWidth="2.2"
-                vectorEffect="non-scaling-stroke"
-                className={`${DANGER.stroke} [stroke-width:5px]`}
-              />
-            </svg>
-          ) : null}
         </div>
 
         {/* A new key per action, so the old stamp lifts and the new one comes down. */}
@@ -110,17 +96,11 @@ const CHOICES: {
     description: 'Hộ đã khắc phục vi phạm, được bán lại đến hết thời hạn hợp đồng',
     icon: 'check-circle-outline',
   },
-  {
-    value: 'REVOKE',
-    label: 'Thu hồi vĩnh viễn giấy phép',
-    description: 'Vi phạm nghiêm trọng, tái phạm nhiều lần hoặc chuyển nhượng trái phép',
-    icon: 'block-helper',
-  },
 ];
 
 /**
- * The two actions open to the permit as large cards in a radio group (same roles as SelectField),
- * so the weight of each is compared before choosing. Revoke has the heavier edge.
+ * The action open to the permit as a large card in a radio group (same roles as SelectField):
+ * suspend an active permit, reinstate a suspended one. Revocation has its own two-step screen.
  */
 export function ActionChoice({
   label,
@@ -161,7 +141,7 @@ export function ActionChoice({
                 'flex min-h-[104px] items-start gap-sm rounded-[18px] p-md text-left transition-[background-color,box-shadow,transform] duration-150 active:translate-y-px',
                 selected
                   ? `${tone.wash} ${tone.ink} shadow-[inset_0_0_0_2px_currentColor]`
-                  : `bg-card hover:bg-sunken ${opt.value === 'REVOKE' ? 'shadow-[inset_0_0_0_2px_rgb(var(--c-error)/0.45)]' : 'shadow-[inset_0_0_0_1.5px_rgb(var(--c-border))]'}`,
+                  : 'bg-card shadow-[inset_0_0_0_1.5px_rgb(var(--c-border))] hover:bg-sunken',
               ].join(' ')}
             >
               <span

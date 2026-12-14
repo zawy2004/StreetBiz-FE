@@ -40,6 +40,22 @@ describe('notificationTarget', () => {
     expect(vendor('FOOD_SAFETY', 'food-safety')).toBe('/vendor/store/food-safety');
   });
 
+  it('opens the complaint, refund and revocation screens on both sides', () => {
+    const vendor = (type: string, entity: string, id: number | null = 7) =>
+      notificationTarget(note(type, entity, id), 'VENDOR');
+    const ward = (type: string, entity: string, id: number | null = 7) =>
+      notificationTarget(note(type, entity, id), 'WARD_AUTHORITY');
+    expect(vendor('SANCTION_COMPLAINT', 'SanctionComplaint')).toBe('/vendor/finance/complaints/7');
+    expect(vendor('SANCTION_COMPLAINT', 'SanctionComplaint', null)).toBe('/vendor/finance/complaints');
+    expect(vendor('PENALTY_REFUND', 'PenaltyRefund')).toBe('/vendor/finance/complaints');
+    expect(vendor('PERMIT_REVOCATION', 'PermitRevocation')).toBe('/vendor/slots/revocations');
+    expect(ward('SANCTION_COMPLAINT', 'SanctionComplaint')).toBe('/ward/complaints/7');
+    expect(ward('SANCTION_COMPLAINT', 'SanctionComplaint', null)).toBe('/ward/complaints');
+    expect(ward('PENALTY_REFUND', 'PenaltyRefund')).toBe('/ward/penalty-refunds');
+    expect(ward('PERMIT_REVOCATION', 'PermitRevocation')).toBe('/ward/revocations/7');
+    expect(ward('PERMIT_REVOCATION', 'PermitRevocation', null)).toBe('/ward/revocations');
+  });
+
   it('opens the exact file the ward has to act on', () => {
     const ward = (type: string, entity: string) => notificationTarget(note(type, entity, 7), 'WARD_AUTHORITY');
     expect(ward('WARD_REVIEW', 'BusinessRegistration')).toBe('/ward/inbox/registrations/7');
@@ -114,8 +130,8 @@ describe('notificationTarget', () => {
 describe('notificationGroup', () => {
   it('puts every type in one group', () => {
     const groups = {
-      files: ['ENROLLMENT_STATUS_UPDATE', 'WARD_REVIEW', 'PERMIT_ISSUED', 'PERMIT_EXPIRING', 'RENEWAL_REJECTED', 'CONTRACT_EXPIRED', 'SLOT_RETURNED', 'SLOT_TRANSFER_REQUEST', 'ZONE_HOURS_CHANGED', 'FOOD_SAFETY'],
-      violations: ['VIOLATION_RECORDED', 'PENALTY', 'PENALTY_SANCTION_ISSUED', 'VENDOR_REPORT_NEW', 'CONTENT_REPORT_NEW', 'CONTENT_MODERATION'],
+      files: ['ENROLLMENT_STATUS_UPDATE', 'WARD_REVIEW', 'PERMIT_ISSUED', 'PERMIT_EXPIRING', 'RENEWAL_REJECTED', 'CONTRACT_EXPIRED', 'SLOT_RETURNED', 'SLOT_TRANSFER_REQUEST', 'ZONE_HOURS_CHANGED', 'FOOD_SAFETY', 'PERMIT_REVOCATION'],
+      violations: ['VIOLATION_RECORDED', 'PENALTY', 'PENALTY_SANCTION_ISSUED', 'VENDOR_REPORT_NEW', 'CONTENT_REPORT_NEW', 'CONTENT_MODERATION', 'SANCTION_COMPLAINT', 'PENALTY_REFUND'],
       orders: ['ORDER', 'ORDER_COMPLAINT', 'ORDER_COMPLAINT_NEW'],
       money: ['FEE', 'TAX', 'PAYMENT_ACCOUNT', 'SLOT_PRICE_CHANGED', 'ZONE_PRICE_CHANGED', 'ZONE_FEES_CHANGED'],
       other: ['SECURITY_ALERT', 'ACCOUNT_STATUS', 'SOMETHING_NEW'],

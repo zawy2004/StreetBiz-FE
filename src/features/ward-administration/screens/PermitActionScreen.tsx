@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { Button } from '@/components/common';
+import { Button, Icon } from '@/components/common';
 import { TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { StatusChip } from '@/components/status';
@@ -24,17 +24,16 @@ import { complianceApi } from '../ward-api';
 const DONE: Record<PermitActionKind, string> = {
   SUSPEND: 'Đã tạm đình chỉ giấy phép sử dụng hè phố',
   REINSTATE: 'Đã gỡ đình chỉ, giấy phép có hiệu lực trở lại',
-  REVOKE: 'Đã thu hồi giấy phép sử dụng hè phố',
 };
 const SPOKEN: Record<PermitActionKind, string> = {
   SUSPEND: 'Sẽ tạm đình chỉ',
   REINSTATE: 'Sẽ gỡ đình chỉ',
-  REVOKE: 'Sẽ thu hồi vĩnh viễn',
 };
 
 /**
- * W16: suspend, reinstate or revoke a permit. The screen slows the officer down by one
- * beat: the chosen action is stamped on a faded permit, the reason has a
+ * W16: suspend or reinstate a permit. Revoking it is not a click here: it opens the two-step
+ * revocation (a notice, the household's explanation, then a decision of the sanction authority),
+ * as the server refuses a one-step revoke. The screen slows the officer down by one beat: the chosen action is stamped on a faded permit, the reason has a
  * ruler, and what happens next is spelled out right above the one danger
  * button. The button itself is the confirmation (no dialog, as before).
  */
@@ -49,7 +48,6 @@ export function PermitActionScreen() {
   const contracts = useMockDb((s) => s.contracts);
   const slots = useMockDb((s) => s.slots);
   const suspend = useMockDb((s) => s.suspendPermit);
-  const revoke = useMockDb((s) => s.revokePermit);
   const reactivate = useMockDb((s) => s.reactivatePermit);
 
   // The patrol result passes the state it just read; the server checks it again.
@@ -57,7 +55,6 @@ export function PermitActionScreen() {
   const [action, setAction] = useState<PermitActionKind>(suspended ? 'REINSTATE' : 'SUSPEND');
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
-  const [basedOnComplianceThreshold, setBasedOnComplianceThreshold] = useState(false);
   // The ward suspends the permit it issued (a management measure, not the tước-giấy-phép sanction
   // of Điều 25 Luật XLVPHC, which only a sanction decision imposes): 1 to 24 months, or '' to
   // leave it open until reinstated.
@@ -98,13 +95,7 @@ export function PermitActionScreen() {
       setLoading(true);
       try {
         const idNum = Number(permitId);
-        await complianceApi.permitAction(
-          idNum,
-          action,
-          trimmed,
-          basedOnComplianceThreshold,
-          months,
-        );
+        await complianceApi.permitAction(idNum, action, trimmed, months);
         showToast(months ? `${DONE[action]} trong ${months} tháng` : DONE[action]);
         navigate(-1);
         return;
@@ -119,8 +110,7 @@ export function PermitActionScreen() {
     // Mock fallback
     if (permit) {
       if (action === 'SUSPEND') suspend(permit.id);
-      else if (action === 'REINSTATE') reactivate(permit.id);
-      else revoke(permit.id);
+      else reactivate(permit.id);
       showToast(DONE[action]);
       navigate(-1);
     }
@@ -214,27 +204,20 @@ export function PermitActionScreen() {
               placeholder={
                 action === 'REINSTATE'
                   ? 'Ghi rõ hộ đã khắc phục những gì...'
-                  : 'Ghi rõ hành vi vi phạm, số biên bản hoặc căn cứ pháp lý để đình chỉ / thu hồi...'
+                  : 'Ghi rõ hành vi vi phạm, số biên bản hoặc căn cứ pháp lý để đình chỉ...'
               }
             />
             <ReasonMeter length={reason.trim().length} />
             <ReasonTemplates action={action} onPick={insertTemplate} />
           </div>
 
-          {action === 'REVOKE' && (
-            <label className="sb-pop flex min-h-12 cursor-pointer items-start gap-sm rounded-[16px] bg-card p-md ring-1 ring-inset ring-border">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-5 w-5 shrink-0 accent-[#B42318]"
-                checked={basedOnComplianceThreshold}
-                onChange={(e) => setBasedOnComplianceThreshold(e.target.checked)}
-              />
-              <span className="text-body-md text-text">
-                Thu hồi dựa trên đề xuất đạt ngưỡng vi phạm (từ màn hình chi tiết vi phạm) — ghi rõ
-                trong nhật ký để phân biệt với quyết định độc lập của cán bộ.
-              </span>
-            </label>
-          )}
+          <RevocationEntry
+            onOpen={
+              isLiveApi && permitId
+                ? () => navigate(`/ward/revocations/new?permitId=${encodeURIComponent(permitId)}`)
+                : null
+            }
+          />
 
           <AfterConfirmList
             footnote={
@@ -247,5 +230,44 @@ export function PermitActionScreen() {
         </div>
       </div>
     </Screen>
+  );
+}
+
+/**
+ * Revocation is not one of the choices above: the ward first notices the household of the intended
+ * revocation, gives it time to explain (2 working days in person, 5 in writing), and only then may
+ * the sanction authority decide. Rent of the current period and the deposit are settled on the
+ * revocation screen.
+ */
+function RevocationEntry({ onOpen }: { onOpen: (() => void) | null }) {
+  return (
+    <section
+      aria-labelledby="revocation-entry-title"
+      className="flex flex-col gap-sm rounded-[20px] bg-card p-md ring-1 ring-inset ring-border md:p-lg"
+    >
+      <div className="flex items-start gap-sm">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sunken text-error"
+        >
+          <Icon name="block-helper" size={20} color="currentColor" />
+        </span>
+        <div className="min-w-0">
+          <h2 id="revocation-entry-title" className="text-[17px] font-semibold text-text">
+            Thu hồi giấy phép
+          </h2>
+          <p className="mt-0.5 text-body-md text-text/80">
+            Không thu hồi bằng một thao tác. Phường gửi thông báo dự kiến thu hồi, hộ kinh doanh có
+            thời hạn giải trình, sau đó người có thẩm quyền mới ra quyết định. Tiền thuê, tiền đặt
+            cọc và các kỳ chưa bắt đầu được tính ngay trên màn hình thu hồi.
+          </p>
+        </div>
+      </div>
+      {onOpen ? (
+        <Button label="Mở thủ tục thu hồi" variant="outline" fullWidth={false} onPress={onOpen} />
+      ) : (
+        <p className="text-body-sm text-muted">Chỉ có khi kết nối máy chủ.</p>
+      )}
+    </section>
   );
 }

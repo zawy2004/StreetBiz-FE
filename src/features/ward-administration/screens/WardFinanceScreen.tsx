@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
@@ -46,6 +46,9 @@ const STATUS_LABEL: Record<string, string> = {
   WAIVED: 'Đã miễn',
   WARNED: 'Đã cảnh cáo',
 };
+
+/** Điều 13 NĐ 118/2021: the decider annuls the decision, or amends the fine down. */
+type PenaltyChange = 'ANNUL' | 'AMEND';
 
 /** A fine is CANCELLED when its decision was annulled; a fee instalment is CANCELLED when waived. */
 const PENALTY_LABEL: Record<string, string> = { ...STATUS_LABEL, CANCELLED: 'Quyết định đã huỷ' };
@@ -104,7 +107,7 @@ function ActionPanel({
 
 type Open =
   | { kind: 'ADJUST' | 'WAIVE' | 'PAY'; target: 'FEE'; id: number }
-  | { kind: 'WAIVE' | 'REDUCE' | 'ANNUL'; target: 'PENALTY'; id: number }
+  | { kind: 'WAIVE' | 'REDUCE' | 'CORRECT'; target: 'PENALTY'; id: number }
   | { kind: 'REFUND' }
   | { kind: 'SLOT_PRICE' }
   | null;
@@ -132,6 +135,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const [decisionNumber, setDecisionNumber] = useState('');
+  const [change, setChange] = useState<PenaltyChange>('ANNUL');
 
   const close = () => {
     setOpen(null);
@@ -141,6 +145,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
     setReference('');
     setNote('');
     setDecisionNumber('');
+    setChange('ANNUL');
     setMethod('CASH');
   };
 
@@ -176,9 +181,21 @@ function ContractDetail({ contractId }: { contractId: number }) {
       wardFinanceApi.reducePenalty(id, amount ?? 0, decisionNumber.trim(), reason.trim()),
     ...done,
   });
-  const annul = useMutation({
-    mutationFn: (id: number) => wardFinanceApi.annulPaidPenalty(id, reason.trim()),
+  // Điều 13 NĐ 118/2021: the decider annuls or amends its own decision by a numbered decision. A fine
+  // already paid is refunded by the State Treasury on the ward's refund order (Hoàn tiền phạt).
+  const correct = useMutation({
+    mutationFn: (id: number) =>
+      wardFinanceApi.correctPenalty(id, {
+        change,
+        newAmount: change === 'AMEND' ? amount : null,
+        decisionNumber: decisionNumber.trim(),
+        reason: reason.trim(),
+      }),
     ...done,
+    onSuccess: (result: { message: string }) => {
+      done.onSuccess(result);
+      void client.invalidateQueries({ queryKey: ['ward', 'penalty-refunds'] });
+    },
   });
   const pay = useMutation({
     // A fine is paid into the State Treasury: the ward records only fees it took itself.
@@ -365,26 +382,53 @@ function ContractDetail({ contractId }: { contractId: number }) {
         </ActionPanel>
       );
     }
-    if (open.kind === 'ANNUL') {
+    if (open.kind === 'CORRECT') {
+      const penalty = d.penalties.find((p) => p.penaltyId === id);
+      const current = penalty?.amount ?? 0;
+      const amountOk = change === 'ANNUL' || (amount != null && amount > 0 && amount < current);
       return (
         <ActionPanel
-          title="Ghi nhận quyết định xử phạt đã bị huỷ"
-          confirmLabel="Xác nhận huỷ quyết định"
-          pending={annul.isPending}
-          disabled={!hasReason}
+          title="Huỷ hoặc sửa quyết định xử phạt"
+          confirmLabel={change === 'ANNUL' ? 'Ra quyết định huỷ' : 'Ra quyết định sửa'}
+          pending={correct.isPending}
+          disabled={!hasReason || !decisionNumber.trim() || !amountOk}
           onCancel={close}
-          onConfirm={() => annul.mutate(id)}
+          onConfirm={() => correct.mutate(id)}
         >
+          <SegmentedControl<PenaltyChange>
+            value={change}
+            onChange={setChange}
+            options={[
+              { value: 'ANNUL', label: 'Huỷ quyết định' },
+              { value: 'AMEND', label: 'Sửa số tiền phạt' },
+            ]}
+          />
+          {change === 'AMEND' ? (
+            <MoneyInput
+              label="Số tiền phạt đúng"
+              value={amount}
+              onChange={setAmount}
+              helperText={`Hiện tại ${formatVnd(current)}. Phải nhỏ hơn số hiện tại.`}
+            />
+          ) : null}
           <TextField
-            label="Lý do huỷ quyết định *"
+            label="Số quyết định huỷ bỏ / sửa đổi *"
+            value={decisionNumber}
+            onChangeText={setDecisionNumber}
+            maxLength={50}
+          />
+          <TextField
+            label="Căn cứ huỷ / sửa (sai sót nào, phát hiện ra sao) *"
             value={reason}
             onChangeText={setReason}
             multiline
             maxLength={500}
           />
           <p className="text-body-sm text-muted">
-            Khoản phạt chuyển sang Đã huỷ. Số tiền hộ đã nộp do Kho bạc hoàn trả, StreetBiz không giữ
-            tiền này; khi Kho bạc đã hoàn, ghi nhận ở Báo cáo thu → Cần hoàn tiền.
+            Người đã ra quyết định xử phạt tự huỷ hoặc sửa khi phát hiện sai sót (Điều 13 Nghị định
+            118/2021/NĐ-CP). Nếu hộ đã nộp phạt, phần nộp thừa do Kho bạc hoàn theo Lệnh hoàn trả của
+            phường, theo dõi ở <Link className="font-semibold text-primary underline" to="/ward/penalty-refunds">Hoàn tiền phạt</Link>. Quyết định đang bị khiếu nại thì huỷ / sửa bằng
+            quyết định giải quyết khiếu nại.
           </p>
         </ActionPanel>
       );
@@ -403,19 +447,28 @@ function ContractDetail({ contractId }: { contractId: number }) {
     );
   };
 
+  const correctButton = (p: WardPenaltyItem) => (
+    <Button
+      label="Huỷ / sửa quyết định"
+      variant="ghost"
+      fullWidth={false}
+      onPress={() => {
+        close();
+        setAmount(p.amount);
+        setOpen({ kind: 'CORRECT', target: 'PENALTY', id: p.penaltyId });
+      }}
+    />
+  );
+
   const penaltyActions = (p: WardPenaltyItem) =>
     p.status === 'PAID' ? (
-      <div className="flex flex-wrap gap-xs">
-        <Button
-          label="Quyết định đã bị huỷ"
-          variant="ghost"
-          fullWidth={false}
-          onPress={() => {
-            close();
-            setOpen({ kind: 'ANNUL', target: 'PENALTY', id: p.penaltyId });
-          }}
-        />
-      </div>
+      canRelieve ? (
+        <div className="flex flex-wrap gap-xs">{correctButton(p)}</div>
+      ) : (
+        <p className="text-body-xs text-muted">
+          Chỉ người đã ra quyết định xử phạt (hoặc người được giao) mới huỷ hoặc sửa quyết định.
+        </p>
+      )
     ) : p.status === 'UNPAID' ? (
       <div className="flex flex-col gap-xs">
         <HelpLine label="Tiền phạt nộp vào Kho bạc" text={"Tiền phạt nộp vào Kho bạc Nhà nước, phường không thu. Hộ gửi biên lai ở mục Biên lai nộp phạt; phường kiểm tra rồi đối chiếu bảng kê của Kho bạc."} className="text-body-sm text-muted" />
@@ -440,6 +493,7 @@ function ContractDetail({ contractId }: { contractId: number }) {
                 setOpen({ kind: 'WAIVE', target: 'PENALTY', id: p.penaltyId });
               }}
             />
+            {correctButton(p)}
           </div>
         ) : (
           <p className="text-body-xs text-muted">

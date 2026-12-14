@@ -1,17 +1,32 @@
 import { useId, useState } from 'react';
 
 import { Button, formatVnd, Icon } from '@/components/common';
-import { HelpLine, SelectField } from '@/components/forms';
+import { HelpLine, SelectField, TextField } from '@/components/forms';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
-import type { VendorReportOutcome } from '@/core/api/ai-api';
+import { FOLLOW_UP_DAYS, type VendorReportOutcome } from '@/core/api/ai-api';
 import { formatBoardStamp, formatDueDay } from '@/features/price-board/price-board-format';
+import { formatDay } from '@/features/fee-schedules/schedule-progress';
 import { reportTypeShort, resolutionLabel } from '@/features/vendor-reports/report-kinds';
 import { MoneyInput } from '../ConfigFields';
 
 const NOTE_MAX = 500;
 
-type Choice = 'DISMISSED' | 'MEDIATED' | 'VIOLATION';
+type Choice = 'DISMISSED' | 'MEDIATED' | 'NOT_CONFIRMED' | 'VIOLATION';
+export type ResolveOutcome = Exclude<Choice, 'VIOLATION'>;
+
+const NOTE_LABEL: Record<ResolveOutcome, string> = {
+  DISMISSED: 'Lý do bác (người phản ánh sẽ đọc)',
+  MEDIATED: 'Ghi chú hoà giải',
+  NOT_CONFIRMED: 'Kết quả kiểm tra tại chỗ (người phản ánh sẽ đọc)',
+};
+
+const NOTE_PLACEHOLDER: Record<ResolveOutcome, string> = {
+  DISMISSED: 'VD: Cán bộ đã kiểm tra tại quầy, giá bán đúng với bảng giá niêm yết.',
+  MEDIATED: 'VD: Người bán đã xin lỗi và hoàn lại phần chênh lệch tại quầy.',
+  NOT_CONFIRMED:
+    'VD: 15h20 cán bộ đến ô A-01, quầy đã thu gọn trong ranh giới ô, không còn bàn ghế lấn lòng đường.',
+};
 
 export type ResolveError = { message: string; conflict: boolean };
 
@@ -22,16 +37,23 @@ type PanelProps = {
   suggestedViolation: string | null;
   submitting: boolean;
   error: ResolveError | null;
-  onResolve: (outcome: 'DISMISSED' | 'MEDIATED', note: string, refundAmount: number | null) => void;
+  onResolve: (
+    outcome: ResolveOutcome,
+    note: string,
+    refundAmount: number | null,
+    followUpDays: number | null,
+  ) => void;
   onRecordViolation: () => void;
   onReload: () => void;
 };
 
 /**
- * WARD-19: the officer closes a pending report in one of three ways, and nothing closes it
+ * WARD-19: the officer closes a pending report in one of four ways, and nothing closes it
  * without them (BR-41/43). "Bác" needs the reason the reporter will read; "Đã hoà giải" a note
- * and, for an overcharge, any refund up to what was charged; "Lập biên bản" opens the record
- * form filled from the report, which closes the report in the same transaction.
+ * and, for an overcharge, any refund up to what was charged; "Chưa xác lập được vi phạm" (the
+ * officer went and the act was over) a note and the days the slot is inspected unannounced, a
+ * reminder that never counts as a sanction; "Lập biên bản" opens the record form filled from the
+ * report, which closes the report in the same transaction.
  */
 export function VendorReportResolvePanel({
   chargedAmount,
@@ -46,6 +68,7 @@ export function VendorReportResolvePanel({
   const [choice, setChoice] = useState<Choice>('MEDIATED');
   const [note, setNote] = useState('');
   const [refund, setRefund] = useState<number | null>(null);
+  const [followUpDays, setFollowUpDays] = useState(String(FOLLOW_UP_DAYS.default));
   const [tried, setTried] = useState(false);
 
   const trimmed = note.trim();
@@ -53,7 +76,9 @@ export function VendorReportResolvePanel({
     tried && !trimmed
       ? choice === 'DISMISSED'
         ? 'Nhập lý do bác: người phản ánh sẽ đọc lý do này.'
-        : 'Nhập ghi chú hoà giải.'
+        : choice === 'NOT_CONFIRMED'
+          ? 'Ghi lại cán bộ đã thấy gì khi đến kiểm tra.'
+          : 'Nhập ghi chú hoà giải.'
       : trimmed.length > NOTE_MAX
         ? `Tối đa ${NOTE_MAX} ký tự.`
         : undefined;
@@ -61,12 +86,23 @@ export function VendorReportResolvePanel({
     choice === 'MEDIATED' && refund != null && chargedAmount != null && refund > chargedAmount
       ? `Số tiền hoàn không được vượt số tiền khách bị tính (${formatVnd(chargedAmount)}).`
       : undefined;
+  const days = Number(followUpDays);
+  const daysError =
+    choice === 'NOT_CONFIRMED' &&
+    (!Number.isInteger(days) || days < 1 || days > FOLLOW_UP_DAYS.max)
+      ? `Từ 1 đến ${FOLLOW_UP_DAYS.max} ngày.`
+      : undefined;
 
   const submit = () => {
     setTried(true);
     if (choice === 'VIOLATION') return;
-    if (!trimmed || trimmed.length > NOTE_MAX || refundError) return;
-    onResolve(choice, trimmed, choice === 'MEDIATED' ? refund : null);
+    if (!trimmed || trimmed.length > NOTE_MAX || refundError || daysError) return;
+    onResolve(
+      choice,
+      trimmed,
+      choice === 'MEDIATED' ? refund : null,
+      choice === 'NOT_CONFIRMED' ? days : null,
+    );
   };
 
   return (
@@ -103,6 +139,12 @@ export function VendorReportResolvePanel({
             description: 'Hai bên đã thoả thuận; ghi số tiền người bán hoàn nếu có.',
           },
           {
+            value: 'NOT_CONFIRMED',
+            label: 'Chưa xác lập được vi phạm',
+            description:
+              'Cán bộ đã đến nhưng hành vi đã chấm dứt. Chỉ nhắc nhở, không xử phạt; ô được kiểm tra đột xuất thêm.',
+          },
+          {
             value: 'VIOLATION',
             label: 'Lập biên bản',
             description: 'Mở biểu mẫu biên bản đã điền sẵn từ phản ánh này.',
@@ -134,7 +176,7 @@ export function VendorReportResolvePanel({
         <div className="flex flex-col gap-sm">
           <div className="field">
             <label htmlFor={noteId} className="field-label text-label text-text">
-              {choice === 'DISMISSED' ? 'Lý do bác (người phản ánh sẽ đọc)' : 'Ghi chú hoà giải'}
+              {NOTE_LABEL[choice]}
             </label>
             <div className="field-control">
               <textarea
@@ -144,11 +186,7 @@ export function VendorReportResolvePanel({
                 rows={3}
                 aria-invalid={noteError ? true : undefined}
                 aria-describedby={`${noteId}-message`}
-                placeholder={
-                  choice === 'DISMISSED'
-                    ? 'VD: Cán bộ đã kiểm tra tại quầy, giá bán đúng với bảng giá niêm yết.'
-                    : 'VD: Người bán đã xin lỗi và hoàn lại phần chênh lệch tại quầy.'
-                }
+                placeholder={NOTE_PLACEHOLDER[choice]}
                 className={`input-shell w-full rounded-sm border bg-card px-sm py-sm text-body-lg text-text placeholder:text-muted/80 ${noteError ? 'border-error' : 'border-border'}`}
               />
               <span
@@ -168,6 +206,16 @@ export function VendorReportResolvePanel({
               helperText={`Tối đa ${formatVnd(chargedAmount)}, số tiền khách bị tính.`}
             />
           ) : null}
+          {choice === 'NOT_CONFIRMED' ? (
+            <TextField
+              label="Kiểm tra đột xuất trong (ngày)"
+              value={followUpDays}
+              onChangeText={(v) => setFollowUpDays(v.replace(/\D/g, '').slice(0, 2))}
+              keyboardType="numeric"
+              error={daysError}
+              helperText="Ô nằm trong danh sách kiểm tra đột xuất đến hết số ngày này. Lần quét mã QR tiếp theo của cán bộ tại ô được ghi nhận là đã kiểm tra lại."
+            />
+          ) : null}
           {error ? (
             <div
               role="alert"
@@ -180,12 +228,24 @@ export function VendorReportResolvePanel({
             </div>
           ) : null}
           <Button
-            label={choice === 'DISMISSED' ? 'Bác phản ánh' : 'Xác nhận đã hoà giải'}
-            variant={choice === 'DISMISSED' ? 'civic' : 'approve'}
+            label={
+              choice === 'DISMISSED'
+                ? 'Bác phản ánh'
+                : choice === 'NOT_CONFIRMED'
+                  ? 'Đóng phản ánh, kiểm tra đột xuất'
+                  : 'Xác nhận đã hoà giải'
+            }
+            variant={choice === 'MEDIATED' ? 'approve' : 'civic'}
             loading={submitting}
             icon={
               <Icon
-                name={choice === 'DISMISSED' ? 'close-circle-outline' : 'handshake'}
+                name={
+                  choice === 'DISMISSED'
+                    ? 'close-circle-outline'
+                    : choice === 'NOT_CONFIRMED'
+                      ? 'eye-outline'
+                      : 'handshake'
+                }
                 size={19}
                 color="currentColor"
               />
@@ -226,6 +286,11 @@ export function VendorReportOutcomeCard({
       {outcome.refundAmount ? (
         <p className="text-body-md font-semibold text-text">
           Người bán hoàn: {formatVnd(outcome.refundAmount)}
+        </p>
+      ) : null}
+      {outcome.followUpDueOn ? (
+        <p className="text-body-md text-text">
+          Kiểm tra đột xuất đến hết ngày {formatDay(outcome.followUpDueOn)}. Đây là lời nhắc, không tính là vi phạm.
         </p>
       ) : null}
       <p className="text-body-sm text-muted">

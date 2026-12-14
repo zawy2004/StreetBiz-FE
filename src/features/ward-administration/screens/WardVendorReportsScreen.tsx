@@ -11,6 +11,7 @@ import { StatusChip } from '@/components/status';
 import { errorMessage } from '@/core/api';
 import {
   wardVendorReportsApi,
+  type FollowUpInspection,
   type VendorReportType,
   type WardVendorReportSummary,
 } from '@/core/api/ai-api';
@@ -22,8 +23,9 @@ import {
   reportTypeShort,
   resolutionLabel,
 } from '@/features/vendor-reports/report-kinds';
+import { formatDay } from '@/features/fee-schedules/schedule-progress';
 import { useMockDb } from '@/mocks/db';
-import { formatAgoVi, parseServerDate } from '../components/review/format';
+import { formatAgoVi, formatDateTimeVi, parseServerDate } from '../components/review/format';
 import { REPORT_STATUS_FILTERS, REPORT_TYPE_FILTERS } from '../vendor-report-view';
 
 type StatusFilter = (typeof REPORT_STATUS_FILTERS)[number]['value'] | 'ALL';
@@ -122,6 +124,9 @@ export function WardVendorReportsScreen() {
         subtitle="Người dân phản ánh trong phường của bạn; cán bộ xem và đóng từng phản ánh"
         back
       />
+      {isLiveApi ? (
+        <FollowUpPanel onOpen={(id) => navigate(`/ward/inbox/vendor-reports/${id}`)} />
+      ) : null}
       <div className="flex flex-col gap-xs">
         <FilterChips value={status} onChange={reset(setStatus)} options={STATUS_OPTIONS} />
         <div className="flex flex-col gap-xs md:flex-row md:items-center md:justify-between">
@@ -236,6 +241,75 @@ function ReportRow({ report, onOpen }: { report: WardVendorReportSummary; onOpen
         <StatusChip label={outcome.label} tone={outcome.tone} />
       ) : (
         <StatusChip code={report.status} />
+      )}
+      <Icon name="chevron-right" size={20} color="currentColor" className="shrink-0 text-muted" />
+    </button>
+  );
+}
+
+/**
+ * Slots to inspect unannounced after a report the officer could not confirm on the spot
+ * (NOT_CONFIRMED). The next QR scan of the slot by an officer shows as done; a slot leaves the
+ * list once its last day has passed. Hidden when there is nothing to inspect.
+ */
+function FollowUpPanel({ onOpen }: { onOpen: (reportId: number) => void }) {
+  const followUps = useQuery({
+    queryKey: ['ward', 'follow-ups'],
+    queryFn: () => wardVendorReportsApi.followUps(),
+    retry: false,
+  });
+  const rows = followUps.data ?? [];
+  if (followUps.isError) {
+    return <ErrorState message={errorMessage(followUps.error)} onRetry={() => followUps.refetch()} />;
+  }
+  if (rows.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="follow-up-title"
+      className="flex flex-col gap-sm rounded-[20px] bg-card p-md shadow-card ring-1 ring-border"
+    >
+      <div>
+        <h2 id="follow-up-title" className="font-heading text-[18px] font-bold text-text">
+          Kiểm tra đột xuất ({rows.length})
+        </h2>
+        <p className="text-body-sm text-muted">
+          Phản ánh đã đóng vì cán bộ đến nơi nhưng chưa xác lập được vi phạm. Quét mã QR tại ô khi
+          kiểm tra lại; nếu phát hiện vi phạm thì lập biên bản từ lượt quét đó.
+        </p>
+      </div>
+      <ul className="flex flex-col divide-y divide-border">
+        {rows.map((row) => (
+          <li key={row.reportId}>
+            <FollowUpRow row={row} onOpen={() => onOpen(row.reportId)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FollowUpRow({ row, onOpen }: { row: FollowUpInspection; onOpen: () => void }) {
+  const inspected = formatDateTimeVi(row.lastInspectedAt);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center gap-sm py-sm text-left hover:bg-sunken/60"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold text-text">
+          {row.slotCode ? `Ô ${row.slotCode}` : 'Chưa xác định ô'}
+          {row.vendorName ? ` · ${row.vendorName}` : ''}
+        </span>
+        <span className="block text-body-sm text-muted">
+          {reportTypeShort(row.reportType)} · đến hết {formatDay(row.followUpDueOn)} (còn{' '}
+          {row.daysLeft} ngày)
+        </span>
+      </span>
+      {inspected ? (
+        <StatusChip label={`Đã kiểm tra ${inspected}`} tone="ok" />
+      ) : (
+        <StatusChip label="Chưa kiểm tra lại" tone="pending" />
       )}
       <Icon name="chevron-right" size={20} color="currentColor" className="shrink-0 text-muted" />
     </button>

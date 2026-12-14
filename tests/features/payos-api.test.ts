@@ -53,7 +53,7 @@ describe('fines are paid to the Treasury', () => {
     expect(client.apiPost).toHaveBeenCalledWith('/vendor/finance/penalties/4/receipts', body);
   });
 
-  it('lets the ward list, accept, reject and annul', async () => {
+  it('lets the ward list, accept, reject and correct a decision', async () => {
     client.apiGet.mockResolvedValue([]);
     client.apiPost.mockResolvedValue({ message: 'ok' });
 
@@ -61,7 +61,12 @@ describe('fines are paid to the Treasury', () => {
     await wardFinanceApi.penaltyReceipts('SUBMITTED');
     await wardFinanceApi.acceptPenaltyReceipt(21, 'Khớp');
     await wardFinanceApi.rejectPenaltyReceipt(21, 'Ảnh mờ');
-    await wardFinanceApi.annulPaidPenalty(3, 'Huỷ theo khiếu nại');
+    await wardFinanceApi.correctPenalty(3, {
+      change: 'ANNUL',
+      newAmount: null,
+      decisionNumber: '09/QĐ-HB',
+      reason: 'Ghi sai hành vi',
+    });
 
     expect(client.apiGet).toHaveBeenNthCalledWith(1, '/ward/finance/penalty-receipts');
     expect(client.apiGet).toHaveBeenNthCalledWith(2, '/ward/finance/penalty-receipts?status=SUBMITTED');
@@ -71,8 +76,11 @@ describe('fines are paid to the Treasury', () => {
     expect(client.apiPost).toHaveBeenNthCalledWith(2, '/ward/finance/penalty-receipts/21/reject', {
       reason: 'Ảnh mờ',
     });
-    expect(client.apiPost).toHaveBeenNthCalledWith(3, '/ward/finance/penalties/3/annul', {
-      reason: 'Huỷ theo khiếu nại',
+    expect(client.apiPost).toHaveBeenNthCalledWith(3, '/ward/finance/penalties/3/correct', {
+      change: 'ANNUL',
+      newAmount: null,
+      decisionNumber: '09/QĐ-HB',
+      reason: 'Ghi sai hành vi',
     });
   });
 });

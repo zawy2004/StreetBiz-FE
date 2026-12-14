@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { AppHeader, Screen } from '@/components/layout';
 import { EmptyState, ErrorState, Skeleton } from '@/components/feedback';
@@ -82,6 +82,14 @@ export function VendorViolationsScreen() {
               <ViolationSheet key={v.violationId} violation={v} />
             ))}
           </div>
+          <Link
+            to="/vendor/finance/complaints"
+            className="rounded-[16px] bg-card p-md text-body-md text-text shadow-card ring-1 ring-border hover:shadow-card-hover"
+          >
+            <span className="block font-semibold text-primary">Không đồng ý với quyết định xử phạt?</span>
+            Bạn khiếu nại đến người đã ra quyết định trong 90 ngày. Tiền phạt đã nộp được Kho bạc hoàn nếu
+            quyết định bị huỷ hoặc sửa giảm.
+          </Link>
           <HelpLine
             label="Biên bản do Cán bộ phường lập"
             text="Tiền phạt nộp vào Kho bạc Nhà nước theo quyết định xử phạt, rồi gửi biên lai trên StreetBiz để phường ghi nhận."

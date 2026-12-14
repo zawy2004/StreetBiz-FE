@@ -493,6 +493,8 @@ export type InspectPermitResult = {
   isOwnWard?: boolean;
   /** Size, neighbours and fixed marks of the slot; own ward only. */
   survey?: SlotSurvey | null;
+  /** This scan, for a record raised from it (own ward only). */
+  scanId?: number | null;
 };
 
 export type PenaltyScheduleItem = {
@@ -658,6 +660,54 @@ export type WardViolationDetail = WardViolationItem & {
   permitSuspensionReason?: string | null;
   /** Điều 22: 14 to under 16 on the violation day, so a warning is open whatever the rate row says. */
   violatorIsMinorForWarning?: boolean;
+  /** The evidence chain and the deadlines it runs against; absent from older servers. */
+  evidence?: ViolationEvidence | null;
+};
+
+/** What the server knows of how one evidence file came in (EvidenceCaptures, append-only). */
+export type EvidenceCapture = {
+  fileUrl: string;
+  sha256: string;
+  /** The reference printed on the record ("mã đối chiếu"). */
+  shortHash: string;
+  captureMethod: 'CAMERA' | 'LIBRARY' | 'WEB' | (string & {});
+  captureMethodLabel: string;
+  uploaderRole: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  deviceCapturedAt: string | null;
+  receivedAt: string;
+};
+
+/** One link of the chain: a report, a scan, a photo, a verification, an explanation. */
+export type EvidenceItem = {
+  kind: 'REPORT' | 'SCAN' | 'PHOTO' | 'VERIFICATION' | 'EXPLANATION' | (string & {});
+  label: string;
+  origin: 'OFFICER' | 'CITIZEN' | 'VENDOR' | (string & {});
+  /** False for anything the ward did not capture itself: a lead, not a basis. */
+  verified: boolean;
+  fileUrl: string | null;
+  at: string;
+  byName: string | null;
+  distanceMeters: number | null;
+  capture: EvidenceCapture | null;
+  note: string | null;
+};
+
+export type ViolationEvidence = {
+  occurredAt: string;
+  occurredAtDeclared: boolean;
+  source: string;
+  sourceReportId: number | null;
+  inspectionScanId: number | null;
+  verificationNote: string | null;
+  /** yyyy-MM-dd: the last day a sanction may be decided (Điều 6, one year). */
+  limitationEndsOn: string;
+  /** yyyy-MM-dd: 7 working days from the record, a month when explained or verified (Điều 66). */
+  decisionDueOn: string;
+  items: EvidenceItem[];
+  warnings: string[];
 };
 
 /** Advisory only -- never blocks or auto-triggers anything (BR-41). Null thresholds mean the
@@ -960,16 +1010,15 @@ export const complianceApi = {
     }),
   permitAction: (
     permitId: number,
-    action: 'SUSPEND' | 'REINSTATE' | 'REVOKE',
+    /** Revocation goes through the two-step revocation screen; the server refuses REVOKE here. */
+    action: 'SUSPEND' | 'REINSTATE',
     reason: string,
-    basedOnComplianceThreshold = false,
     /** SUSPEND only: 1-24 months; the server lifts the suspension the day after. Omitted = until reinstated. */
     suspensionMonths?: number,
   ) =>
     apiPost<boolean>(`/ward/permits/${permitId}/action`, {
       action,
       reason,
-      basedOnComplianceThreshold,
       suspensionMonths: action === 'SUSPEND' ? suspensionMonths : undefined,
     }),
 
@@ -1004,6 +1053,12 @@ export const complianceApi = {
     sourceReportId?: number;
     /** Exhibits held at the scene (at most 20); listed in item 9 of the record. */
     exhibits?: ViolationExhibitInput[];
+    /** ISO instant the violation happened, if not now: never later than the record, at most a year back. */
+    occurredAt?: string;
+    /** The officer's own QR scan at the slot (InspectPermitResult.scanId), within 12 hours. */
+    inspectionScanId?: number;
+    /** Điều 59: the written verification (30–2000 characters) when there is no scan. */
+    verificationNote?: string;
   }) => apiPost<WardViolationDetail>('/ward/violations', request),
   /** An exhibit held after the record was made; refused once the case is decided. */
   addExhibit: (id: number, exhibit: ViolationExhibitInput) =>

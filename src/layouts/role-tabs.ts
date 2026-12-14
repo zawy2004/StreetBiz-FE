@@ -29,6 +29,7 @@ export const VENDOR_TABS: RoleTabItem[] = [
       { to: '/vendor/slots/rental-applications', label: 'Đơn thuê ô' },
       { to: '/vendor/slots/contracts', label: 'Hợp đồng & giấy phép' },
       { to: '/vendor/slots/transfers', label: 'Chuyển nhượng ô' },
+      { to: '/vendor/slots/revocations', label: 'Thông báo thu hồi ô', match: [] },
       { to: '/vendor/slots/slot-proposals/new', label: 'Đề xuất ô mới', match: [] },
     ],
   },
@@ -91,6 +92,7 @@ export const VENDOR_TABS: RoleTabItem[] = [
         label: 'Vi phạm & tiền phạt',
         match: ['/vendor/finance/penalties'],
       },
+      { to: '/vendor/finance/complaints', label: 'Khiếu nại & hoàn tiền phạt', match: [] },
       { to: '/vendor/finance/payout-account', label: 'Tài khoản nhận tiền' },
     ],
   },
@@ -176,7 +178,19 @@ export const WARD_TABS: RoleTabItem[] = [
     ],
   },
   // Fines are paid into the State Treasury, not to the ward: their own entry, apart from rent.
-  { to: '/ward/penalties', label: 'Tiền phạt & Kho bạc', icon: 'gavel' },
+  // Complaints against the ward's decisions, the Treasury refunds they lead to and the two-step
+  // revocation of a slot sit beside them.
+  {
+    to: '/ward/penalties',
+    label: 'Tiền phạt & khiếu nại',
+    icon: 'gavel',
+    children: [
+      { to: '/ward/penalties', label: 'Tiền phạt & Kho bạc' },
+      { to: '/ward/complaints', label: 'Đơn khiếu nại', match: [] },
+      { to: '/ward/penalty-refunds', label: 'Hoàn tiền phạt', match: [] },
+      { to: '/ward/revocations', label: 'Thu hồi ô', match: [] },
+    ],
+  },
   { to: '/ward/tax', label: 'Thuế', icon: 'calculator' },
   {
     to: '/ward/reports',

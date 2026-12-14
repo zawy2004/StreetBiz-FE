@@ -326,6 +326,47 @@ const VendorRefundsScreen = lazyScreen(
   () => import('@/features/orders/screens'),
   'VendorRefundsScreen',
 );
+// Complaints against sanction and revocation decisions, Treasury refunds of fines, two-step revocation.
+const VendorComplaintDetailScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorComplaintDetailScreen',
+);
+const VendorComplaintFormScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorComplaintFormScreen',
+);
+const VendorComplaintsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorComplaintsScreen',
+);
+const VendorRevocationsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorRevocationsScreen',
+);
+const WardComplaintDetailScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardComplaintDetailScreen',
+);
+const WardComplaintsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardComplaintsScreen',
+);
+const WardPenaltyRefundsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardPenaltyRefundsScreen',
+);
+const WardRevocationDetailScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardRevocationDetailScreen',
+);
+const WardRevocationNoticeScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardRevocationNoticeScreen',
+);
+const WardRevocationsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardRevocationsScreen',
+);
 const AddressConflictReviewScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/AddressConflictReviewScreen'),
   'AddressConflictReviewScreen',
@@ -725,6 +766,7 @@ export function AppRouter() {
           <Route path="slots/contracts/:id/transfer" element={<TransferInitiateScreen />} />
           <Route path="slots/transfers" element={<TransfersListScreen />} />
           <Route path="slots/transfers/:id/accept" element={<AcceptTransferScreen />} />
+          <Route path="slots/revocations" element={<VendorRevocationsScreen />} />
           <Route path="finance" element={<FinanceHomeScreen />} />
           <Route path="finance/fees/:id/payment" element={<FeePaymentScreen />} />
           <Route path="finance/penalties/:id/payment" element={<PenaltyPaymentScreen />} />
@@ -732,6 +774,9 @@ export function AppRouter() {
           <Route path="finance/invoices/:id" element={<InvoiceDetailScreen />} />
           <Route path="finance/payments" element={<PaymentHistoryScreen />} />
           <Route path="finance/violations" element={<VendorViolationsScreen />} />
+          <Route path="finance/complaints" element={<VendorComplaintsScreen />} />
+          <Route path="finance/complaints/new" element={<VendorComplaintFormScreen />} />
+          <Route path="finance/complaints/:complaintId" element={<VendorComplaintDetailScreen />} />
           <Route path="finance/contracts/:id" element={<ContractScheduleScreen />} />
           <Route path="finance/payout-account" element={<VendorPayoutAccountScreen />} />
           <Route path="tax" element={<TaxHomeScreen />} />
@@ -767,6 +812,12 @@ export function AppRouter() {
           <Route path="finance/payout-account" element={<WardPayoutAccountScreen />} />
           <Route path="finance/receipts" element={<WardReceiptsScreen />} />
           <Route path="penalties" element={<WardPenaltiesScreen />} />
+          <Route path="penalty-refunds" element={<WardPenaltyRefundsScreen />} />
+          <Route path="complaints" element={<WardComplaintsScreen />} />
+          <Route path="complaints/:complaintId" element={<WardComplaintDetailScreen />} />
+          <Route path="revocations" element={<WardRevocationsScreen />} />
+          <Route path="revocations/new" element={<WardRevocationNoticeScreen />} />
+          <Route path="revocations/:revocationId" element={<WardRevocationDetailScreen />} />
           <Route path="finance/:contractId" element={<WardFinanceScreen />} />
           <Route path="tax" element={<WardTaxScreen />} />
           <Route path="reports/debtors" element={<WardDebtorsScreen />} />

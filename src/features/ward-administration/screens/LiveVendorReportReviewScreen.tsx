@@ -81,8 +81,13 @@ export function LiveVendorReportReviewScreen() {
       cache.setQueryData(['ward', 'vendor-report', reportId], fresh);
       await cache.invalidateQueries({ queryKey: ['ward', 'vendor-reports'] });
       void cache.invalidateQueries({ queryKey: ['ward', 'dashboard'] });
+      void cache.invalidateQueries({ queryKey: ['ward', 'follow-ups'] });
       showToast(
-        fresh.outcome?.resolution === 'DISMISSED' ? 'Đã bác phản ánh' : 'Đã ghi nhận hoà giải',
+        fresh.outcome?.resolution === 'DISMISSED'
+          ? 'Đã bác phản ánh'
+          : fresh.outcome?.resolution === 'NOT_CONFIRMED'
+            ? 'Đã đóng phản ánh, ô vào danh sách kiểm tra đột xuất'
+            : 'Đã ghi nhận hoà giải',
       );
     },
   });
@@ -164,12 +169,13 @@ export function LiveVendorReportReviewScreen() {
               suggestedViolation={suggested}
               submitting={resolve.isPending}
               error={resolveError}
-              onResolve={(outcome, note, refundAmount) =>
+              onResolve={(outcome, note, refundAmount, followUpDays) =>
                 resolve.mutate({
                   expectedStatus: data.status,
                   outcome,
                   note,
                   refundAmount: outcome === 'MEDIATED' ? refundAmount : null,
+                  followUpDays: outcome === 'NOT_CONFIRMED' ? followUpDays : null,
                 })
               }
               onRecordViolation={() => navigate(violationFormPath(data))}

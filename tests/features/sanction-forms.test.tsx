@@ -1,6 +1,6 @@
 import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useToastStore } from '@/components/feedback';
@@ -623,9 +623,15 @@ describe('PermitActionScreen: a suspension with a term (live)', { timeout: 20_00
         <Routes>
           <Route path="/ward/patrol" element={<div>patrol</div>} />
           <Route path="/ward/patrol/permits/:permitId/action" element={<PermitActionScreen />} />
+          <Route path="/ward/revocations/new" element={<RevocationTarget />} />
         </Routes>
       </MemoryRouter>,
     );
+  }
+
+  function RevocationTarget() {
+    const [params] = useSearchParams();
+    return <div>revocation-notice {params.get('permitId')}</div>;
   }
 
   it('suspends for the months picked, and says so', async () => {
@@ -637,7 +643,7 @@ describe('PermitActionScreen: a suspension with a term (live)', { timeout: 20_00
     await user.type(screen.getByLabelText(/Lý do xử lý/), 'Tái phạm lần 2');
     await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
 
-    expect(action).toHaveBeenCalledWith(128, 'SUSPEND', 'Tái phạm lần 2', false, 6);
+    expect(action).toHaveBeenCalledWith(128, 'SUSPEND', 'Tái phạm lần 2', 6);
     expect(await screen.findByText('patrol')).toBeInTheDocument();
     expect(toast()).toBe('Đã tạm đình chỉ giấy phép sử dụng hè phố trong 6 tháng');
   });
@@ -653,13 +659,14 @@ describe('PermitActionScreen: a suspension with a term (live)', { timeout: 20_00
 
     await user.click(screen.getByRole('radio', { name: 'Không ghi thời hạn' }));
     await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
-    expect(action).toHaveBeenCalledWith(128, 'SUSPEND', 'Tái phạm lần 2', false, undefined);
+    expect(action).toHaveBeenCalledWith(128, 'SUSPEND', 'Tái phạm lần 2', undefined);
   });
 
-  it('offers no term for revoking', async () => {
+  it('offers no one-click revocation: it opens the two-step revocation instead', async () => {
     const user = userEvent.setup();
     renderPermit();
-    await user.click(screen.getByRole('radio', { name: /Thu hồi vĩnh viễn giấy phép/ }));
-    expect(screen.queryByLabelText('Hoặc nhập số tháng')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Thu hồi/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mở thủ tục thu hồi' }));
+    expect(await screen.findByText('revocation-notice 128')).toBeInTheDocument();
   });
 });

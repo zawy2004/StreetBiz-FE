@@ -118,7 +118,7 @@ type State = {
   resolveReport: (
     id: string,
     outcome: {
-      resolution: 'DISMISSED' | 'MEDIATED' | 'VIOLATION_RECORDED';
+      resolution: 'DISMISSED' | 'MEDIATED' | 'NOT_CONFIRMED' | 'VIOLATION_RECORDED';
       note: string;
       refundAmount?: number | null;
     },

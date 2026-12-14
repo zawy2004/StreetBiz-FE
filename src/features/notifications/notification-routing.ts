@@ -28,6 +28,9 @@ import type { NotificationItem } from './notifications-api';
  *   VIOLATION_RECORDED        Violation                      a record was made, no decision yet
  *   ORDER_COMPLAINT_NEW       ORDER                          a buyer complained about an order
  *   PAYMENT_ACCOUNT           PayeeAccount                   payOS refused the keys: reconnect
+ *   SANCTION_COMPLAINT        SanctionComplaint              the ward received, decided or closed a complaint
+ *   PENALTY_REFUND            PenaltyRefund                  a fine to be refunded: give an account, confirm receipt
+ *   PERMIT_REVOCATION         PermitRevocation               notice of revocation, decision, deposit/rent settlement
  *   SLOT_PRICE_CHANGED        SidewalkSlot                   price of a slot the vendor applied for
  *   ZONE_*_CHANGED            PricingZone                    price, fees or hours of the vendor's zone
  *   FOOD_SAFETY               food-safety                    food-safety application reviewed
@@ -51,6 +54,9 @@ import type { NotificationItem } from './notifications-api';
  *   PENALTY                   Penalty                        a Treasury receipt waits to be checked
  *   SLOT_RETURNED             RentalContract                 a household gave a slot back
  *   PAYMENT_ACCOUNT           PayeeAccount                   the ward's payOS keys were refused
+ *   SANCTION_COMPLAINT        SanctionComplaint              a complaint filed or withdrawn
+ *   PENALTY_REFUND            PenaltyRefund                  the household gave an account or disputed a refund
+ *   PERMIT_REVOCATION         PermitRevocation               an explanation arrived, a deadline passed
  * PLATFORM_ADMIN
  *   CONTENT_REPORT_NEW        ReportedContent                reported content waits for a moderator
  *   ORDER_COMPLAINT_NEW       Complaint                      a complaint or refund request waits
@@ -153,6 +159,13 @@ export function notificationTarget(
       // The reporter is never named to the vendor: the notice leads to the stall's own price
       // board and history, where a wrong price is fixed and the board reprinted.
       return '/vendor/store/menu';
+    case 'SanctionComplaint':
+      return id ? `/vendor/finance/complaints/${id}` : '/vendor/finance/complaints';
+    case 'PenaltyRefund':
+      // Refunds are listed above the complaints, where the account form and receipt live.
+      return '/vendor/finance/complaints';
+    case 'PermitRevocation':
+      return '/vendor/slots/revocations';
     case 'TAX_REVENUE_DAY': {
       // The id spells the day the reminder was about (20261204): open the add sheet on that day,
       // which is still right when the reminder is opened the next morning.
@@ -200,6 +213,12 @@ function wardTarget(type: string, entity: string | null, id: number | null): str
       return id ? `/ward/finance/${id}` : '/ward/finance';
     case 'PayeeAccount':
       return '/ward/finance/payout-account';
+    case 'SanctionComplaint':
+      return id ? `/ward/complaints/${id}` : '/ward/complaints';
+    case 'PenaltyRefund':
+      return '/ward/penalty-refunds';
+    case 'PermitRevocation':
+      return id ? `/ward/revocations/${id}` : '/ward/revocations';
     default:
       if (type === 'VENDOR_REPORT_NEW') return '/ward/inbox/vendor-reports';
       return type === 'WARD_REVIEW' ? '/ward/inbox' : null;
@@ -219,7 +238,7 @@ export const NOTIFICATION_GROUPS: { key: NotificationGroup; label: string }[] = 
 
 export function notificationGroup(type: string): NotificationGroup {
   if (type.startsWith('ORDER')) return 'orders';
-  if (/^(VIOLATION|PENALTY|VENDOR_REPORT|CONTENT)/.test(type)) return 'violations';
+  if (/^(VIOLATION|PENALTY|VENDOR_REPORT|CONTENT|SANCTION_COMPLAINT)/.test(type)) return 'violations';
   if (/^(FEE|INVOICE|TAX|PAYMENT|SLOT_PRICE|ZONE_PRICE|ZONE_FEES)/.test(type)) return 'money';
   if (/^(ENROLLMENT|PERMIT|CONTRACT|RENEWAL|WARD_REVIEW|SLOT|ZONE|FOOD_SAFETY)/.test(type)) {
     return 'files';

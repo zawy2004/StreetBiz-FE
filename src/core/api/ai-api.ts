@@ -92,7 +92,11 @@ export type VendorReportAssist = {
 /** VendorReports.report_type: what a citizen report is about (BUY-05 / BUY-07). */
 export type VendorReportType = 'GENERAL' | 'OVERCHARGE' | 'PRICE_NOT_POSTED';
 /** How an officer closed a report (WARD-19); VIOLATION_RECORDED only by raising a biên bản from it. */
-export type VendorReportResolution = 'DISMISSED' | 'MEDIATED' | 'VIOLATION_RECORDED';
+export type VendorReportResolution =
+  | 'DISMISSED'
+  | 'MEDIATED'
+  | 'NOT_CONFIRMED'
+  | 'VIOLATION_RECORDED';
 
 /**
  * An overcharge's price evidence, computed by the server from the price history at the purchase
@@ -119,6 +123,8 @@ export type VendorReportOutcome = {
   refundAmount: number | null;
   reviewedAt: string | null;
   reviewedByName: string | null;
+  /** NOT_CONFIRMED: the slot stays on the unannounced-inspection list until this day (yyyy-MM-dd). */
+  followUpDueOn?: string | null;
 };
 
 export type WardVendorReportSummary = {
@@ -162,13 +168,36 @@ export type WardVendorReport = {
   violationId?: number | null;
 };
 
-/** WARD-19 body: DISMISSED needs the reason the reporter reads; MEDIATED a note and maybe a refund. */
+/**
+ * WARD-19 body: DISMISSED needs the reason the reporter reads; MEDIATED a note and maybe a refund;
+ * NOT_CONFIRMED (the officer went and the act was over) a note and the days of unannounced
+ * follow-up inspections, 1 to 30 (default 7). It is a reminder, never a sanction.
+ */
 export type ResolveVendorReportRequest = {
   expectedStatus: string;
-  outcome: 'DISMISSED' | 'MEDIATED';
+  outcome: 'DISMISSED' | 'MEDIATED' | 'NOT_CONFIRMED';
   note: string;
   refundAmount?: number | null;
+  followUpDays?: number | null;
 };
+
+/** One slot to inspect unannounced after a report the officer could not confirm on the spot. */
+export type FollowUpInspection = {
+  reportId: number;
+  reportType: string;
+  slotId: number | null;
+  slotCode: string | null;
+  vendorId: number | null;
+  vendorName: string | null;
+  closedAt: string;
+  /** yyyy-MM-dd: the last day the slot stays on the list. */
+  followUpDueOn: string;
+  daysLeft: number;
+  /** The latest QR scan of the slot by an officer since the report was closed; null = still to do. */
+  lastInspectedAt: string | null;
+};
+
+export const FOLLOW_UP_DAYS = { default: 7, max: 30 } as const;
 
 export type WardVendorReportFilter = { type?: VendorReportType; overdue?: boolean };
 
@@ -217,4 +246,6 @@ export const wardVendorReportsApi = {
    */
   resolve: (reportId: number, request: ResolveVendorReportRequest) =>
     apiPost<WardVendorReport>(`/ward/vendor-reports/${reportId}/resolve`, request),
+  /** Slots still on the unannounced-inspection list, the nearest last day first. */
+  followUps: () => apiGet<FollowUpInspection[]>('/ward/vendor-reports/follow-ups'),
 };
