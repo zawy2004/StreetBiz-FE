@@ -21,7 +21,14 @@ import { GridWorkbench, MapLoading } from './GridWorkbench';
 import { NewSlotForm } from './NewSlotForm';
 import { hasBlock } from './placement';
 import { SlotPanel } from './SlotPanel';
-import { outsideAreaHint, pointInsideZone, stretchInsideZone, zoneAreaShapes } from './zone-areas';
+import {
+  keepOnOwnStretch,
+  OWN_STRETCH_ONLY,
+  outsideAreaHint,
+  pointInsideZone,
+  stretchInsideZone,
+  zoneAreaShapes,
+} from './zone-areas';
 import {
   axisFrame,
   axisFromPins,
@@ -139,6 +146,8 @@ export function SlotPlanView({
     () => zoneSlots.find((s) => s.slotId === initialSlotId) ?? null,
   );
   const [movePoint, setMovePoint] = useState<MapPoint | null>(null);
+  // The slot last added or moved: the next new one goes beside it.
+  const [anchorSlotId, setAnchorSlotId] = useState<number | null>(initialSlotId ?? null);
   // The turn being tried on a slot: the panel's field and the map's turn handle move together.
   const [turn, setTurn] = useState<{ slotId: number; bearing: number } | null>(null);
   const draftBearing = turn && turn.slotId === selected?.slotId ? turn.bearing : null;
@@ -215,11 +224,11 @@ export function SlotPlanView({
     () =>
       frame && layout
         ? {
-            A: planRow(layout, 'A', frame.lengthMeters, plannedA),
-            B: planRow(layout, 'B', frame.lengthMeters, plannedB),
+            A: planRow(layout, 'A', frame.lengthMeters, plannedA, anchorSlotId),
+            B: planRow(layout, 'B', frame.lengthMeters, plannedB, anchorSlotId),
           }
         : null,
-    [frame, layout, plannedA, plannedB],
+    [frame, layout, plannedA, plannedB, anchorSlotId],
   );
 
   // Where the saved stretch could be cut so each cluster of slots has its own plan.
@@ -427,6 +436,7 @@ export function SlotPlanView({
       });
       showToast(`Đã thêm ô ${result.slot.slotCode}`);
       setSelected(result.slot);
+      setAnchorSlotId(result.slot.slotId);
       onRefresh();
     });
 
@@ -489,6 +499,7 @@ export function SlotPlanView({
       });
       showToast(`Đã dời ô ${slot.slotCode}`);
       setSelected(result.slot);
+      setAnchorSlotId(result.slot.slotId);
       onRefresh();
     });
   };
@@ -520,7 +531,7 @@ export function SlotPlanView({
     const items = (rows?.[side].bays ?? [])
       .flatMap((b) => b.item ?? [])
       .filter((it) => it.kind !== 'slot' || it.placed.item.slotId !== ignoreSlotId);
-    return freeSpot(items, frame?.lengthMeters ?? 0, alongSizeMeters);
+    return freeSpot(items, frame?.lengthMeters ?? 0, alongSizeMeters, anchorSlotId);
   };
   const addSlot = (side: Side, along: number, template: SlotTemplate) => {
     if (!frame || blockedWhileDrawing()) return;
@@ -533,17 +544,18 @@ export function SlotPlanView({
     if (!frame || blockedWhileDrawing()) return;
     void placeFeature(frame.toPoint(along, featureCross(side, kerbOf(side))), type);
   };
-  // A tray item pressed instead of dragged goes where row A's "+" cell is; a full row says so
-  // rather than stacking items at the end of the street.
-  const nextInRowA = () => {
-    const free = rows ? firstFreeBay(rows.A) : null;
+  // A tray item pressed instead of dragged goes where the "+" cell of the anchor's row is (row A
+  // without one); a full row says so rather than stacking items at the end of the street.
+  const nextInRow = () => {
+    const side: Side = layout?.slots.find((p) => p.item.slotId === anchorSlotId)?.side ?? 'A';
+    const free = rows ? firstFreeBay(rows[side]) : null;
     if (!free) {
       showToast(
-        'Dãy A đã kín vị trí: tăng số vị trí ở thẻ "Số vị trí mỗi dãy", hoặc kéo vào chỗ muốn đặt.',
+        `Dãy ${side} đã kín vị trí: tăng số vị trí ở thẻ "Số vị trí mỗi dãy", hoặc kéo vào chỗ muốn đặt.`,
       );
       return null;
     }
-    return free.centerMeters;
+    return { side, along: free.centerMeters };
   };
 
   const askDeleteSlot = (slot: WardSlot) => {
@@ -644,6 +656,12 @@ export function SlotPlanView({
     }
   };
 
+  const keptOnStretch = (slot: WardSlot, point: MapPoint) => {
+    const kept = keepOnOwnStretch(zone, slot, point);
+    if (kept.clamped) showToast(OWN_STRETCH_ONLY);
+    return kept.point;
+  };
+
   const onDrop = (payload: DragPayload, target: DropTarget) => {
     if (!frame || blockedWhileDrawing()) return;
     // On the plan the row decides how far from the kerb it stands; on the map, the exact spot.
@@ -681,7 +699,13 @@ export function SlotPlanView({
           payload.slot.lengthMeters ?? 2,
           payload.slot.slotId,
         );
-        if (point) void moveSlot(payload.slot, point);
+        if (point) {
+          // Dropped on the plan it is already on the stretch; on the map it may not be.
+          void moveSlot(
+            payload.slot,
+            target.kind === 'map' ? keptOnStretch(payload.slot, point) : point,
+          );
+        }
         break;
       case 'feature':
         point = featureAt();
@@ -726,7 +750,7 @@ export function SlotPlanView({
     }
     // A dot on the map is an item at exactly that spot; the plan places it by its coordinates.
     if (selected?.canEditGeometry) {
-      setMovePoint(point);
+      setMovePoint(keptOnStretch(selected, point));
       scrollToForm();
       return;
     }
@@ -873,6 +897,8 @@ export function SlotPlanView({
           }
           onClose={clearWork}
           onChanged={(slot) => {
+            if (slot.latitude !== selected.latitude || slot.longitude !== selected.longitude)
+              setAnchorSlotId(slot.slotId);
             setSelected(slot);
             setMovePoint(null);
             setTurn(null);
@@ -892,8 +918,9 @@ export function SlotPlanView({
             widthMeters: action.template.depthMeters,
             lengthMeters: action.template.alongMeters,
           }}
-          onCreated={() => {
+          onCreated={(slot) => {
             clearWork();
+            setAnchorSlotId(slot.slotId);
             onRefresh();
           }}
         />
@@ -957,13 +984,13 @@ export function SlotPlanView({
               <DesignerPalette
                 onAddSlot={(template) => {
                   setTool({ kind: 'slot', template });
-                  const along = nextInRowA();
-                  if (along != null) addSlot('A', along, template);
+                  const next = nextInRow();
+                  if (next) addSlot(next.side, next.along, template);
                 }}
                 onAddFeature={(type) => {
                   setTool({ kind: 'feature', type });
-                  const along = nextInRowA();
-                  if (along != null) addFeature('A', along, type);
+                  const next = nextInRow();
+                  if (next) addFeature(next.side, next.along, type);
                 }}
               />
             )}
@@ -1114,7 +1141,9 @@ export function SlotPlanView({
                       : null
                   }
                   onMoveSlot={
-                    selected?.canEditGeometry ? (_slot, point) => setMovePoint(point) : undefined
+                    selected?.canEditGeometry
+                      ? (slot, point) => setMovePoint(keptOnStretch(slot, point))
+                      : undefined
                   }
                   onTurnSlot={
                     selected?.canEditGeometry

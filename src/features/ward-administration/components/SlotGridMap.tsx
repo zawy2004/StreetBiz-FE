@@ -153,6 +153,8 @@ const LINE_RUN_MS = 400;
 
 /** The turn handle sits this far beyond the end of the slot's length side. */
 const HANDLE_GAP_METERS = 1.5;
+// The handle keeps this far from the slot's dot on screen, so it never covers the dot being dragged.
+const HANDLE_MIN_PIXELS = 44;
 
 /**
  * Equirectangular approximation of a metre-radius ring around `center` -- good
@@ -297,15 +299,19 @@ function TurnHandle({
   bearing,
   lengthMeters,
   streetBearing,
+  zoom,
   onTurn,
 }: {
   center: MapPoint;
   bearing: number;
   lengthMeters: number;
   streetBearing: number | null;
+  zoom: number;
   onTurn: (bearing: number) => void;
 }) {
-  const reach = lengthMeters / 2 + HANDLE_GAP_METERS;
+  // Web Mercator with 512 px tiles.
+  const metersPerPixel = (78271.5 * Math.cos((center.latitude * Math.PI) / 180)) / 2 ** zoom;
+  const reach = Math.max(lengthMeters / 2 + HANDLE_GAP_METERS, HANDLE_MIN_PIXELS * metersPerPixel);
   const t = (bearing * Math.PI) / 180;
   const [longitude, latitude] = offsetMeters(center, Math.sin(t) * reach, Math.cos(t) * reach);
   const turnTo = (event: DragEvent) => {
@@ -902,7 +908,10 @@ export function SlotGridMap({
               ring={highlighted ? palette.light.primary : undefined}
               beacon={isSelected}
               title={`${s.slotCode} · ${slotStatusLabels[s.status]}${isSelected && editable && onMoveSlot ? ' · kéo để dời ô' : ''}`}
-              onSelect={() => onSelectSlot(s)}
+              // Letting go of a dragged dot also clicks it: that must not drop the move just made.
+              onSelect={() => {
+                if (!(isSelected && editable && onMoveSlot)) onSelectSlot(s);
+              }}
               onDragEnd={
                 isSelected && editable && onMoveSlot ? (p) => onMoveSlot(editable, p) : undefined
               }
@@ -916,6 +925,7 @@ export function SlotGridMap({
             bearing={selectedBearing}
             lengthMeters={editable.lengthMeters ?? PLACEHOLDER_LENGTH_METERS}
             streetBearing={selectedStreet}
+            zoom={viewport.zoom}
             onTurn={(b) => onTurnSlot(editable, b)}
           />
         )}

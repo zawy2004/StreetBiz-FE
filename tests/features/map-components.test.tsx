@@ -265,6 +265,32 @@ describe('ward slot grid map', () => {
     expect(onTurnSlot).toHaveBeenLastCalledWith(SLOTS[0], 90);
   });
 
+  it('keeps the handle clear of the dot it would otherwise cover when zoomed in', () => {
+    renderGrid({ selectedSlotId: 1 });
+    call('onViewportChange', {
+      latitude: 16.061,
+      longitude: 108.218,
+      zoom: 18,
+      pitch: 0,
+      bearing: 0,
+    });
+
+    const handle = map.markers.filter((m) => typeof m.onDrag === 'function').at(-1)!;
+    const metersEast =
+      ((handle.longitude as number) - SLOTS[0]!.longitude) *
+      111320 *
+      Math.cos((16.061 * Math.PI) / 180);
+    const metersNorth = ((handle.latitude as number) - SLOTS[0]!.latitude) * 111320;
+    // 44 px at zoom 18 is about 12.6 m; the slot's own end is only a couple of metres out.
+    expect(Math.hypot(metersEast, metersNorth)).toBeGreaterThan(12);
+  });
+
+  it('does not select the dragged slot again when letting go clicks its dot', () => {
+    const { onSelectSlot } = renderGrid({ selectedSlotId: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /kéo để dời ô/ }));
+    expect(onSelectSlot).not.toHaveBeenCalled();
+  });
+
   it('gives a rented slot no drag and no handle', () => {
     renderGrid({ selectedSlotId: 2 });
     expect(screen.queryByRole('img', { name: /Tay cầm xoay ô/ })).not.toBeInTheDocument();

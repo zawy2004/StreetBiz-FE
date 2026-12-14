@@ -1,8 +1,13 @@
 import type { MapPoint, ZoneAreaShape } from '../../SlotGridMap';
-import { distanceMeters, type WardZone, type ZoneStreetAxis } from '../../../ward-config-api';
+import {
+  distanceMeters,
+  type WardSlot,
+  type WardZone,
+  type ZoneStreetAxis,
+} from '../../../ward-config-api';
 import { ZONE_LIMITS } from '../schedule/zone-limits';
 import { axisFrame, zoneAreaPolygon } from './street-axis';
-import { stretchDistance } from './street-plan-model';
+import { shareOut, slotAlong, slotDepth, stretchDistance } from './street-plan-model';
 
 /** The zone's rectangle around each of its stretches, and where its name goes on the map. */
 export function zoneAreaShapes(zones: readonly WardZone[]): ZoneAreaShape[] {
@@ -46,6 +51,33 @@ const INSIDE_STEP_METERS = 5;
 
 const halfWidthOf = (zone: WardZone) =>
   zone.areaHalfWidthMeters ?? ZONE_LIMITS.defaultAreaHalfWidth;
+
+/** Said when a move was pulled back onto the slot's stretch. */
+export const OWN_STRETCH_ONLY = 'Ô chỉ dời trong đoạn của nó.';
+
+/**
+ * Where a move of `slot` to `point` may end: on the stretch the slot stands on, the whole slot
+ * between its two ends and inside the zone's half width. A slot on no stretch moves freely.
+ */
+export function keepOnOwnStretch(
+  zone: WardZone | undefined,
+  slot: WardSlot,
+  point: MapPoint,
+): { point: MapPoint; clamped: boolean } {
+  const frames = (zone?.streetSegments ?? []).map((seg) => axisFrame(seg.axis));
+  const frame = frames[shareOut(frames, [slot], []).slots.findIndex((list) => list.length > 0)];
+  if (!zone || !frame) return { point, clamped: false };
+  const clamp = (value: number, min: number, max: number) =>
+    min > max ? (min + max) / 2 : Math.min(Math.max(value, min), max);
+  const { alongMeters, crossMeters } = frame.locate(point);
+  const halfAlong = slotAlong(slot) / 2;
+  const reach = halfWidthOf(zone) - slotDepth(slot) / 2;
+  const along = clamp(alongMeters, halfAlong, frame.lengthMeters - halfAlong);
+  const cross = clamp(crossMeters, -reach, reach);
+  return along === alongMeters && cross === crossMeters
+    ? { point, clamped: false }
+    : { point: frame.toPoint(along, cross), clamped: true };
+}
 
 /** Why a stretch was refused, for the toast and the hint under the button. */
 export function outsideAreaHint(zone: WardZone): string {

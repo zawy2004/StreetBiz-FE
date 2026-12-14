@@ -212,16 +212,63 @@ export function rowGapMeters(items: readonly BayItem[]): number {
   return Math.min(Math.max(gaps[Math.floor(gaps.length / 2)]!, 0), NEW_ITEM_GAP_METERS);
 }
 
+/** How far a new item may run into its neighbour or past the end: the server's overlap tolerance. */
+const FIT_TOLERANCE_METERS = 0.2;
+
 /**
- * Where a new item `alongMeters` long goes on a side: just after the last one when the street has
- * room for it there, otherwise in the middle of the widest gap between the items (or before the
- * first).
+ * The free spot nearest the anchor slot: right after it, else right before it, else next to
+ * whichever neighbour is closest. Null when the street has no room beside any item.
+ */
+function besideSpot(
+  items: readonly BayItem[],
+  lengthMeters: number,
+  alongMeters: number,
+  anchorSlotId: number,
+): number | null {
+  const anchor = items.find((it) => it.kind === 'slot' && it.placed.item.slotId === anchorSlotId);
+  if (!anchor) return null;
+  const gap = rowGapMeters(items);
+  const [anchorStart, anchorEnd] = extent(anchor);
+  const others = items.filter((it) => it !== anchor).map(extent);
+  const taken = items.map(extent);
+  const fits = (start: number) =>
+    start >= -FIT_TOLERANCE_METERS &&
+    start + alongMeters <= lengthMeters + FIT_TOLERANCE_METERS &&
+    taken.every(
+      ([s, e]) =>
+        start + alongMeters <= s + FIT_TOLERANCE_METERS || start >= e - FIT_TOLERANCE_METERS,
+    );
+  const away = (start: number) =>
+    start >= anchorEnd - FIT_TOLERANCE_METERS
+      ? start - anchorEnd
+      : anchorStart - (start + alongMeters);
+  // The anchor's own two sides come first, so they win a tie (the sort keeps the order).
+  const start = [
+    anchorEnd + gap,
+    anchorStart - gap - alongMeters,
+    ...others.flatMap(([s, e]) => [e + gap, s - gap - alongMeters]),
+  ]
+    .filter(fits)
+    .sort((a, b) => away(a) - away(b))[0];
+  return start === undefined ? null : start + alongMeters / 2;
+}
+
+/**
+ * Where a new item `alongMeters` long goes on a side: as close as it fits to the anchor slot (the
+ * one last added or moved) when that is on this side. Otherwise just after the last one when the
+ * street has room for it there, or in the middle of the widest gap between the items (or before
+ * the first).
  */
 export function freeSpot(
   items: readonly BayItem[],
   lengthMeters: number,
   alongMeters = LONGEST_TEMPLATE_METERS,
+  anchorSlotId: number | null = null,
 ): number {
+  if (anchorSlotId != null) {
+    const beside = besideSpot(items, lengthMeters, alongMeters, anchorSlotId);
+    if (beside != null) return beside;
+  }
   const taken = items.map(extent).sort((a, b) => a[0] - b[0]);
   const lastEnd = Math.max(0, ...taken.map(([, e]) => e));
   const gap = rowGapMeters(items);
@@ -249,6 +296,7 @@ export function planRow(
   side: Side,
   lengthMeters: number,
   planned: number | null,
+  anchorSlotId: number | null = null,
 ): RowPlan {
   const items: BayItem[] = [
     ...layout.slots
@@ -260,7 +308,7 @@ export function planRow(
   ].sort((a, b) => a.placed.alongMeters - b.placed.alongMeters);
   const m = items.length;
   const count = Math.max(planned ?? m + 1, m);
-  const spot = freeSpot(items, Math.max(lengthMeters, 0));
+  const spot = freeSpot(items, Math.max(lengthMeters, 0), undefined, anchorSlotId);
   const bays: Bay[] = Array.from({ length: count }, (_, index) => {
     const item = items[index] ?? null;
     return { index, centerMeters: item ? item.placed.alongMeters : spot, item };

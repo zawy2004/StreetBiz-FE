@@ -43,6 +43,7 @@ import { areaView } from '@/features/sidewalk-slots/useSceneCamera';
 import { SegmentCard } from '@/features/ward-administration/components/ops/grid/SegmentCard';
 import {
   insideAreas,
+  keepOnOwnStretch,
   pointInsideZone,
   stretchInsideZone,
   zoneAreaShapes,
@@ -299,6 +300,32 @@ describe('slot plan: layout read from coordinates', () => {
     expect(rowGapMeters(rowOf(10, 13.5))).toBeCloseTo(0.5, 0);
     expect(rowGapMeters(rowOf(10, 40))).toBe(1);
     expect(rowGapMeters(rowOf(10))).toBe(1);
+  });
+
+  it('puts a new item beside the slot just added or moved, before it when the next is taken', () => {
+    const rowOf = (...alongs: number[]) =>
+      planRow(
+        layoutOnAxis(
+          frame,
+          alongs.map((along, i) => slot(30 + i, ...pt(frame.toPoint(along, 5)))),
+          [],
+        ),
+        'A',
+        100,
+        null,
+      ).bays.flatMap((b) => b.item ?? []);
+    // After the anchor (9–11 m, then 1 m), not after the last slot of the row.
+    expect(freeSpot(rowOf(10, 40), 100, 2, 30)).toBeCloseTo(13, 0);
+    // The next slot starts right after the anchor: before it instead.
+    expect(freeSpot(rowOf(10, 12), 100, 2, 30)).toBeCloseTo(8, 0);
+    // At the far end with a neighbour right before it: next to that neighbour, not in the wide
+    // gap in the middle of the street.
+    const crowded = freeSpot(rowOf(10, 88, 90), 91, 2, 32);
+    expect(crowded).toBeGreaterThan(83);
+    expect(crowded).toBeLessThan(87);
+    // No anchor, or one on the other side: after the last one, as before.
+    expect(freeSpot(rowOf(10, 40), 100, 2)).toBeCloseTo(43, 0);
+    expect(freeSpot(rowOf(10, 40), 100, 2, 99)).toBeCloseTo(43, 0);
   });
 
   it('gives street furniture its own position, like a slot', () => {
@@ -832,6 +859,53 @@ describe('slot plan view', () => {
     expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ inline: 'center' }));
   });
 
+  it('adds the next slot beside the one just added or moved, not at the end of the row', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[onStretch()]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, -5))), slot(2, ...pt(frame.toPoint(60, -5)))]}
+          features={[]}
+          initialSlotId={1}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(frame.locate(create.mock.calls[0]![0]).alongMeters).toBeCloseTo(13, 0);
+  });
+
+  it('keeps a move of the selected slot on its own stretch, and says so', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[onStretch()]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, -5)))]}
+          features={[]}
+          initialSlotId={1}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'tap-far-1' }));
+    expect(JSON.stringify(useToastStore.getState())).toContain('Ô chỉ dời trong đoạn của nó.');
+  });
+
   // A second stretch about 200 m north of EAST.
   const NORTH = { ...EAST, startLatitude: 16.0718, endLatitude: 16.0718 };
   const twoStretches = {
@@ -1237,6 +1311,35 @@ describe("a zone's area on the map", () => {
     const top = axisFrame(north).toPoint(axisFrame(north).lengthMeters - 5, 0);
     expect(pointInsideZone(ell, foot) && pointInsideZone(ell, top)).toBe(true);
     expect(stretchInsideZone(ell, foot, top)).toBe(false);
+  });
+
+  it('keeps a moved slot on the stretch it stands on, the whole of it inside', () => {
+    const frame = axisFrame(EAST);
+    const zone = {
+      zoneId: 1,
+      streetSegments: [{ segmentId: 1, axis: EAST, plannedSlotsA: null, plannedSlotsB: null }],
+    } as unknown as WardZone;
+    const moved = slot(1, ...pt(frame.toPoint(10, -5)), { lengthMeters: 3 });
+
+    const inside = frame.toPoint(50, -6);
+    expect(keepOnOwnStretch(zone, moved, inside)).toEqual({ point: inside, clamped: false });
+
+    // Past the far end and far to the side: half its length short of the end, half its depth
+    // short of the area's edge.
+    const out = keepOnOwnStretch(zone, moved, frame.toPoint(frame.lengthMeters + 40, -60));
+    const local = frame.locate(out.point);
+    expect(out.clamped).toBe(true);
+    expect(local.alongMeters).toBeCloseTo(frame.lengthMeters - 1.5, 0);
+    expect(local.crossMeters).toBeCloseTo(-14, 0);
+
+    // Before the start.
+    const back = keepOnOwnStretch(zone, moved, frame.toPoint(-30, -5));
+    expect(frame.locate(back.point).alongMeters).toBeCloseTo(1.5, 0);
+
+    // A zone with no stretch keeps to nothing.
+    const bare = { zoneId: 1, streetSegments: [] } as unknown as WardZone;
+    const far = { latitude: 16.08, longitude: 108.23 };
+    expect(keepOnOwnStretch(bare, moved, far)).toEqual({ point: far, clamped: false });
   });
 
   it('splits a line of points into its straight pieces', () => {

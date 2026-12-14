@@ -61,6 +61,7 @@ export function SegmentCard({
   onAddToZone,
   canJoin = () => true,
   adding = false,
+  canPlace = true,
 }: {
   /** Length of each straight piece, in order. */
   pieceMeters: readonly number[];
@@ -79,6 +80,8 @@ export function SegmentCard({
   /** Whether the line lies inside this zone's area (a zone's new stretch must). */
   canJoin?: (zoneId: number) => boolean;
   adding?: boolean;
+  /** False hides placing items on the stretch: it is picked only for a zone. */
+  canPlace?: boolean;
 }) {
   const [zoneId, setZoneId] = useState(defaultZoneId ?? zones[0]?.zoneId ?? null);
   const meters = pieceMeters.reduce((sum, m) => sum + m, 0);
@@ -137,33 +140,37 @@ export function SegmentCard({
         icon={<Icon name="undo" size={18} color="currentColor" />}
         onPress={onUndo}
       />
-      <p className="text-body-md text-text">Đặt ô thế nào trên đoạn này?</p>
-      <div className="grid gap-xs sm:grid-cols-2">
-        {ACTIONS.map(({ value, label, hint, glyph: Glyph }) => {
-          const disabled = value === 'batch' && !batchAllowed;
-          return (
-            <button
-              key={value}
-              type="button"
-              disabled={disabled}
-              onClick={() => onChoose(value)}
-              className="flex min-h-12 items-start gap-sm rounded-[14px] p-sm text-left ring-1 ring-border hover:bg-[rgb(var(--c-brand)/0.08)] hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:ring-border"
-            >
-              <span className="shrink-0 text-primary">
-                <Glyph />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-label font-semibold text-text">{label}</span>
-                <span className="block text-body-sm text-muted">
-                  {disabled
-                    ? 'Chỉ dùng cho đoạn thẳng 2 điểm. Đường cong: thêm vào khu rồi rải ở Sơ đồ.'
-                    : hint}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {canPlace && (
+        <>
+          <p className="text-body-md text-text">Đặt ô thế nào trên đoạn này?</p>
+          <div className="grid gap-xs sm:grid-cols-2">
+            {ACTIONS.map(({ value, label, hint, glyph: Glyph }) => {
+              const disabled = value === 'batch' && !batchAllowed;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onChoose(value)}
+                  className="flex min-h-12 items-start gap-sm rounded-[14px] p-sm text-left ring-1 ring-border hover:bg-[rgb(var(--c-brand)/0.08)] hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:ring-border"
+                >
+                  <span className="shrink-0 text-primary">
+                    <Glyph />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-label font-semibold text-text">{label}</span>
+                    <span className="block text-body-sm text-muted">
+                      {disabled
+                        ? 'Chỉ dùng cho đoạn thẳng 2 điểm. Đường cong: thêm vào khu rồi rải ở Sơ đồ.'
+                        : hint}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       {zones.length > 0 && (
         <div className="flex flex-col gap-xs rounded-[14px] p-sm ring-1 ring-border">
           <label className="flex flex-col gap-1 text-label font-semibold text-text">
