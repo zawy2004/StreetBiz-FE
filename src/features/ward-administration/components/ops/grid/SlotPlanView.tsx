@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
 import { ConfirmDialog, LoadingState, showToast } from '@/components/feedback';
+import { zoneStreetBearings } from '@/features/sidewalk-slots/slot-3d';
 import type { MapFocus, MapPoint } from '../../SlotGridMap';
 import {
   errorMessage,
@@ -24,6 +25,7 @@ import { outsideAreaHint, pointInsideZone, stretchInsideZone, zoneAreaShapes } f
 import {
   axisFrame,
   axisFromPins,
+  CURB_OFFSET_METERS,
   featureCross,
   MIN_STRETCH_METERS,
   sideOf,
@@ -42,10 +44,12 @@ import {
 } from './StreetDesigner';
 import {
   firstFreeBay,
+  freeSpot,
   layoutOnAxis,
   shareOut,
   nearestBay,
   planRow,
+  rowKerbMeters,
   SLOT_TEMPLATES,
   SPLIT_GAP_METERS,
   splitPieces,
@@ -104,6 +108,7 @@ export function SlotPlanView({
   // Every zone's area, as on the map screen: the one shown stands out, the rest are faint.
   const zoneAreas = useMemo(() => zoneAreaShapes(zones), [zones]);
   const zoneSlots = useMemo(() => slots.filter((s) => s.zoneId === zoneId), [slots, zoneId]);
+  const streetBearings = useMemo(() => zoneStreetBearings(slots), [slots]);
   const zoneFeatures = useMemo(
     () => features.filter((f) => f.zoneId === zoneId),
     [features, zoneId],
@@ -134,6 +139,9 @@ export function SlotPlanView({
     () => zoneSlots.find((s) => s.slotId === initialSlotId) ?? null,
   );
   const [movePoint, setMovePoint] = useState<MapPoint | null>(null);
+  // The turn being tried on a slot: the panel's field and the map's turn handle move together.
+  const [turn, setTurn] = useState<{ slotId: number; bearing: number } | null>(null);
+  const draftBearing = turn && turn.slotId === selected?.slotId ? turn.bearing : null;
   // Bumped on every new action, so its form starts over with what was dropped.
   const [actionKey, setActionKey] = useState(0);
   const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -253,6 +261,7 @@ export function SlotPlanView({
     setAction(null);
     setSelected(null);
     setMovePoint(null);
+    setTurn(null);
   };
   const begin = (next: Action) => {
     clearWork();
@@ -503,13 +512,26 @@ export function SlotPlanView({
       onRefresh();
     });
 
+  // What the plan adds or moves lines up with the slots already standing on that side.
+  const kerbOf = (side: Side) =>
+    (layout ? rowKerbMeters(layout, side) : null) ?? CURB_OFFSET_METERS;
+  // A free position stands for the longest size; what is put there is placed for its own length.
+  const spotFor = (side: Side, alongSizeMeters: number, ignoreSlotId?: number) => {
+    const items = (rows?.[side].bays ?? [])
+      .flatMap((b) => b.item ?? [])
+      .filter((it) => it.kind !== 'slot' || it.placed.item.slotId !== ignoreSlotId);
+    return freeSpot(items, frame?.lengthMeters ?? 0, alongSizeMeters);
+  };
   const addSlot = (side: Side, along: number, template: SlotTemplate) => {
     if (!frame || blockedWhileDrawing()) return;
-    void placeSlot(frame.toPoint(along, slotCross(side, template.depthMeters)), template);
+    const free = rows ? firstFreeBay(rows[side])?.centerMeters : undefined;
+    const meters = along === free ? spotFor(side, template.alongMeters) : along;
+    const cross = slotCross(side, template.depthMeters, kerbOf(side));
+    void placeSlot(frame.toPoint(meters, cross), template);
   };
   const addFeature = (side: Side, along: number, type: StreetFeatureType) => {
     if (!frame || blockedWhileDrawing()) return;
-    void placeFeature(frame.toPoint(along, featureCross(side)), type);
+    void placeFeature(frame.toPoint(along, featureCross(side, kerbOf(side))), type);
   };
   // A tray item pressed instead of dragged goes where row A's "+" cell is; a full row says so
   // rather than stacking items at the end of the street.
@@ -625,19 +647,27 @@ export function SlotPlanView({
   const onDrop = (payload: DragPayload, target: DropTarget) => {
     if (!frame || blockedWhileDrawing()) return;
     // On the plan the row decides how far from the kerb it stands; on the map, the exact spot.
-    const at = (cross: (side: Side) => number, snap = false): MapPoint | null => {
+    const at = (
+      cross: (side: Side) => number,
+      slotSize?: { alongMeters: number; slotId?: number },
+    ): MapPoint | null => {
       if (target.kind === 'map') return unprojectRef.current?.(target.x, target.y) ?? null;
-      // A slot let go on the plan takes the position nearest to where it was dropped.
-      const bay = snap && rows ? nearestBay(rows[target.side], target.alongMeters) : null;
-      return frame.toPoint(bay?.centerMeters ?? target.alongMeters, cross(target.side));
+      // An item let go on the plan takes the position nearest to where it was dropped.
+      const bay = rows ? nearestBay(rows[target.side], target.alongMeters) : null;
+      const meters =
+        bay && !bay.item && slotSize
+          ? spotFor(target.side, slotSize.alongMeters, slotSize.slotId)
+          : bay?.centerMeters;
+      return frame.toPoint(meters ?? target.alongMeters, cross(target.side));
     };
-    const slotAt = (depth: number) => at((side) => slotCross(side, depth), true);
-    const featureAt = () => at(featureCross, true);
+    const slotAt = (depth: number, alongMeters: number, slotId?: number) =>
+      at((side) => slotCross(side, depth, kerbOf(side)), { alongMeters, slotId });
+    const featureAt = () => at((side) => featureCross(side, kerbOf(side)));
     let point: MapPoint | null;
     switch (payload.kind) {
       case 'new-slot':
         setTool({ kind: 'slot', template: payload.template });
-        point = slotAt(payload.template.depthMeters);
+        point = slotAt(payload.template.depthMeters, payload.template.alongMeters);
         if (point) void placeSlot(point, payload.template);
         break;
       case 'new-feature':
@@ -646,7 +676,11 @@ export function SlotPlanView({
         if (point) void placeFeature(point, payload.type);
         break;
       case 'slot':
-        point = slotAt(payload.slot.widthMeters ?? 2);
+        point = slotAt(
+          payload.slot.widthMeters ?? 2,
+          payload.slot.lengthMeters ?? 2,
+          payload.slot.slotId,
+        );
         if (point) void moveSlot(payload.slot, point);
         break;
       case 'feature':
@@ -832,10 +866,16 @@ export function SlotPlanView({
           slot={selected}
           zones={zones}
           newPosition={selected.canEditGeometry ? movePoint : null}
+          streetBearing={streetBearings.get(selected.zoneId) ?? null}
+          draftBearing={draftBearing}
+          onDraftBearing={(bearing) =>
+            setTurn(bearing == null ? null : { slotId: selected.slotId, bearing })
+          }
           onClose={clearWork}
           onChanged={(slot) => {
             setSelected(slot);
             setMovePoint(null);
+            setTurn(null);
             onRefresh();
           }}
         />
@@ -1067,13 +1107,19 @@ export function SlotPlanView({
                   zoneAreas={zoneAreas}
                   activeZoneId={zoneId}
                   unprojectRef={unprojectRef}
+                  streetBearings={streetBearings}
                   draft={
                     selected?.canEditGeometry
-                      ? { slotId: selected.slotId, position: movePoint, bearing: null }
+                      ? { slotId: selected.slotId, position: movePoint, bearing: draftBearing }
                       : null
                   }
                   onMoveSlot={
                     selected?.canEditGeometry ? (_slot, point) => setMovePoint(point) : undefined
+                  }
+                  onTurnSlot={
+                    selected?.canEditGeometry
+                      ? (slot, bearing) => setTurn({ slotId: slot.slotId, bearing })
+                      : undefined
                   }
                   onMapClick={onMapClick}
                   onSelectSlot={(slot) => {

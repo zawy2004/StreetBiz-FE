@@ -12,6 +12,7 @@ import { useAuthStore } from '@/store/auth-store';
 import type { MapFocus, MapPoint, SlotDraft } from '../components/SlotGridMap';
 import { WardGate } from '../components/WardGate';
 import { BatchPanel } from '../components/ops/grid/BatchPanel';
+import { mapPlacing } from '../components/ops/grid/map-placing';
 import { BulkStatusPanel } from '../components/ops/grid/BulkStatusPanel';
 import { FeaturePanel } from '../components/ops/grid/FeaturePanel';
 import { ZoneCombobox } from '../components/ops/grid/ZoneCombobox';
@@ -220,6 +221,8 @@ function SlotGridContent() {
       return;
     }
     setSlotDetails(null);
+    // With the placing tabs hidden, a tap only moves the slot picked.
+    if (!mapPlacing.enabled && !selected) return;
     // A selected slot, or a street feature: the tap is that one point.
     if (mode === 'feature' || selected) {
       setPins([point]);
@@ -406,7 +409,9 @@ function SlotGridContent() {
 
   const guidance = bulkMode
     ? 'Chạm các ô trên bản đồ hoặc trong danh sách để chọn/bỏ chọn.'
-    : mode === 'feature'
+    : !mapPlacing.enabled
+      ? 'Chạm một ô để xem và sửa. Thêm ô và chướng ngại vật ở tab Sơ đồ.'
+      : mode === 'feature'
       ? 'Chạm lên bản đồ để đặt vị trí.'
       : segment.length === 0
         ? 'Chọn đoạn vỉa hè: chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM ĐẦU.'
@@ -491,9 +496,9 @@ function SlotGridContent() {
                 <Icon name="check-circle" size={22} color="currentColor" />
                 Đang chọn nhiều ô: {bulkIds.size} ô đã chọn
               </p>
-            ) : (
+            ) : mapPlacing.enabled ? (
               <ModePalette value={mode} onChange={switchMode} />
-            )
+            ) : null
           }
           map={
             <>
@@ -518,7 +523,15 @@ function SlotGridContent() {
                     placePin({ latitude: fix.latitude, longitude: fix.longitude });
                   }}
                 />
-                {emptyGrid && <EmptyMapHint text="Chạm điểm đầu của đoạn vỉa hè cần đặt ô." />}
+                {emptyGrid && (
+                  <EmptyMapHint
+                    text={
+                      mapPlacing.enabled
+                        ? 'Chạm điểm đầu của đoạn vỉa hè cần đặt ô.'
+                        : 'Chưa có ô nào. Đặt ô ở tab Sơ đồ.'
+                    }
+                  />
+                )}
                 <Suspense
                   fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}
                 >
@@ -583,7 +596,7 @@ function SlotGridContent() {
             ) : (
               <>
                 <GuidanceCard mode={mode} bulk={bulkMode} text={guidance} />
-                <SurveyTips />
+                {mapPlacing.enabled && <SurveyTips />}
                 {bulkMode && (
                   <BulkStatusPanel
                     slots={bulkSlots}
@@ -843,7 +856,7 @@ function SlotGridContent() {
             />
           </div>
         )}
-        {data.slots.length <= 2 && !bulkMode && <FewDataGuide />}
+        {mapPlacing.enabled && data.slots.length <= 2 && !bulkMode && <FewDataGuide />}
       </section>
     </Screen>
   );
