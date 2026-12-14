@@ -19,6 +19,7 @@ import {
 import { PenaltyScheduleScreen } from '@/features/ward-administration/screens/PenaltyScheduleScreen';
 import { PricingScheduleScreen } from '@/features/ward-administration/screens/PricingScheduleScreen';
 import { SlotGridEditorScreen } from '@/features/ward-administration/screens/SlotGridEditorScreen';
+import { mapPlacing } from '@/features/ward-administration/components/ops/grid/map-placing';
 import { useAuthStore } from '@/store/auth-store';
 
 vi.mock('@/core/config/env', () => ({
@@ -435,6 +436,27 @@ describe('WARD-02 pricing & hours', () => {
 
 describe('WARD-01 slot grid', () => {
   const grid: WardSlotGrid = { slots: [], features: [], boundaryConfigured: false, clearanceCheckEnabled: false };
+  // The placing tabs are hidden on the screen for now; these tests still cover what they do.
+  beforeEach(() => {
+    mapPlacing.enabled = true;
+  });
+  afterEach(() => {
+    mapPlacing.enabled = false;
+  });
+
+  it('hides the placing tabs for now, and a tap on the map picks no point', async () => {
+    mapPlacing.enabled = false;
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
+    mount(<SlotGridEditorScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+
+    expect(screen.queryByRole('button', { name: /Đặt ô theo đoạn/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chướng ngại vật/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã có điểm đầu/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Thêm ô và chướng ngại vật ở tab Sơ đồ/)).toBeInTheDocument();
+  });
 
   it('says when the ward boundary is not configured', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
