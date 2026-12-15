@@ -14,7 +14,7 @@ vi.mock('@/core/config/env', async (importOriginal) => {
   return { ...actual, isLiveApi: true };
 });
 
-const { PricingScheduleScreen } =
+const { PricingScheduleScreen, ZoneEditor } =
   await import('@/features/ward-administration/screens/PricingScheduleScreen');
 
 /** WARD-02 beyond the price change itself: new zones, events, fees, deleting, history, errors. */
@@ -103,21 +103,38 @@ describe('pricing zones', () => {
   it('creates an event zone with a fee component, asking for no permitting document', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([]);
     const create = vi.spyOn(wardConfigApi, 'createZone').mockResolvedValue(zone({ zoneId: 9 }));
-    mount();
-
-    const [createButton] = await screen.findAllByRole('button', { name: 'Tạo khu vực' });
-    fireEvent.click(createButton!);
+    // The new-zone form as the slot grid opens it, with the two ends tapped on its map.
+    const ends = [
+      { latitude: 16.07, longitude: 108.224 },
+      { latitude: 16.072, longitude: 108.224 },
+    ];
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter>
+          <ZoneEditor
+            zone={null}
+            ends={ends}
+            headingId="new-zone"
+            onClose={vi.fn()}
+            onSaved={vi.fn()}
+            onConflict={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
     type('Tên khu vực', 'Phố đi bộ');
     type('Mã khu vực', 'hc-pdb');
     expect(screen.getByLabelText('Mã khu vực')).toHaveValue('HC-PDB');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Sự kiện (ngắn hạn, theo ngày)' }));
-    type('Ngày bắt đầu sự kiện', '2026-12-20');
-    type('Ngày kết thúc sự kiện', '2026-12-31');
+    type('Ngày bắt đầu sự kiện', '2030-12-20');
+    type('Ngày kết thúc sự kiện', '2030-12-31');
     type('Giá thuê mỗi ngày', '50000');
     type('Đoạn từ', 'Bạch Đằng');
     type('Đoạn đến', 'Trần Phú');
-    type('Hạn nhận đơn (không bắt buộc)', '2026-12-15');
+    type('Hạn nhận đơn (không bắt buộc)', '2030-12-15');
     expect(screen.queryByLabelText('Số hiệu văn bản')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thêm khoản phí' }));
@@ -133,19 +150,53 @@ describe('pricing zones', () => {
       zoneName: 'Phố đi bộ',
       zoneCode: 'HC-PDB',
       rentalMode: 'EVENT',
-      eventStartDate: '2026-12-20',
-      eventEndDate: '2026-12-31',
+      eventStartDate: '2030-12-20',
+      eventEndDate: '2030-12-31',
       priceDisplayUnit: 'DAY',
       quarterDiscountPercent: null,
       segmentFrom: 'Bạch Đằng',
       segmentTo: 'Trần Phú',
-      applicationDeadline: '2026-12-15',
+      applicationDeadline: '2030-12-15',
       regulationNumber: null,
       regulationIssuedOn: null,
       regulationIssuer: null,
       feeComponents: [{ componentName: 'Vệ sinh', unitAmount: 5000 }],
+      // The two taps are the zone's own centre line.
+      areaAxis: {
+        startLatitude: 16.07,
+        startLongitude: 108.224,
+        endLatitude: 16.072,
+        endLongitude: 108.224,
+      },
     });
     await waitFor(() => expect(toast()).toBe('Đã tạo khu vực'));
+  });
+
+  it('makes no new zone without its two ends on the map', async () => {
+    const create = vi.spyOn(wardConfigApi, 'createZone').mockResolvedValue(zone({ zoneId: 9 }));
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter>
+          <ZoneEditor
+            zone={null}
+            headingId="new-zone"
+            onClose={vi.fn()}
+            onSaved={vi.fn()}
+            onConflict={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    type('Tên khu vực', 'Phố đi bộ');
+    type('Mã khu vực', 'hc-pdb');
+    type('Giá thuê mỗi ngày', '50000');
+
+    expect(screen.getByText(/Chạm hai điểm trên bản đồ: đầu và cuối khu/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tạo khu vực' }).at(-1)!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('deletes an empty zone after confirming, and reports a failed delete', async () => {

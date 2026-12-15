@@ -456,14 +456,47 @@ describe('WARD-01 slot grid', () => {
 
     expect(screen.queryByRole('button', { name: /Đặt ô theo đoạn/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chướng ngại vật/ })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Tạo khu vực mới cho đoạn này/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' })).toBeEnabled();
     expect(
       screen.getByRole('button', { name: new RegExp(`^Thêm đoạn này vào ${zone.zoneName}`) }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Đặt từng ô/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Rải hàng loạt/ })).not.toBeInTheDocument();
+  });
+
+  it('makes a new zone of a picked stretch: its ends the centre line, the stretch its own', async () => {
+    mapPlacing.enabled = false;
+    useToastStore.setState(useToastStore.getInitialState());
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
+    const made = { ...zone, zoneId: 9, zoneName: 'Phố mới', versionToken: 'v9' };
+    const create = vi.spyOn(wardConfigApi, 'createZone').mockResolvedValue(made);
+    const add = vi.spyOn(wardConfigApi, 'addStreetSegments').mockResolvedValue(made);
+    mount(<SlotGridEditorScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
+
+    expect(screen.getByRole('heading', { name: 'Tạo khu vực mới' })).toBeInTheDocument();
+    // Both ends are there already: nothing more to tap.
+    expect(screen.queryByText(/Chạm hai điểm trên bản đồ: đầu và cuối khu/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Tên khu vực'), { target: { value: 'Phố mới' } });
+    fireEvent.change(screen.getByLabelText('Mã khu vực'), { target: { value: 'hc-pm' } });
+    fireEvent.change(screen.getByLabelText('Giá thuê mỗi ngày'), { target: { value: '30000' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Đoạn từ' }), { target: { value: 'A' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Đoạn đến' }), { target: { value: 'B' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tạo khu vực' }).at(-1)!);
+
+    const axis = { startLatitude: 16.05, startLongitude: 108.22, endLatitude: 16.0503, endLongitude: 108.22 };
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).toMatchObject({ zoneName: 'Phố mới', areaAxis: axis });
+    // Then the stretch itself, on the zone just made.
+    await waitFor(() => expect(add).toHaveBeenCalledWith(9, [axis], 'v9'));
+    await waitFor(() =>
+      expect(useToastStore.getState().message).toBe('Đã tạo khu vực Phố mới với 1 đoạn, xem ở Sơ đồ.'),
+    );
   });
 
   it('says when the ward boundary is not configured', async () => {
@@ -613,9 +646,8 @@ describe('WARD-01 slot grid', () => {
     fireEvent.click(screen.getByRole('button', { name: 'map-click-east' }));
     expect(screen.getByText(/Đã chấm điểm đầu/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
-    expect(
-      screen.queryByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }),
-    ).not.toBeInTheDocument();
+    // Or a new zone of its own.
+    expect(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' })).toBeEnabled();
     expect(screen.getByLabelText('Thêm vào khu có sẵn')).toBeInTheDocument();
 
     // A line from the zone's head: added to the zone, turned so it ends on the head.

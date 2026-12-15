@@ -18,20 +18,25 @@ export function zoneAreaShapes(zones: readonly WardZone[]): ZoneAreaShape[] {
   return zones.flatMap((zone) => {
     const halfWidth = zone.areaHalfWidthMeters ?? ZONE_LIMITS.defaultAreaHalfWidth;
     // A short line across the street at each end of every stretch, so where a stretch stops reads.
+    // In a zone with an area of its own the line runs straight across that area, edge to edge, at
+    // the stretch's end: it never reaches outside the zone, however the stretch lies in it.
+    const ownAxis = zone.areaAxis ?? null;
+    const own = ownAxis ? axisFrame(ownAxis) : null;
     const limits = (zone.streetSegments ?? []).flatMap((seg) => {
       const frame = axisFrame(seg.axis);
-      return [0, frame.lengthMeters].map((along) => [
-        frame.toPoint(along, -halfWidth),
-        frame.toPoint(along, halfWidth),
-      ]);
+      return [0, frame.lengthMeters].map((along) => {
+        if (!own) return [frame.toPoint(along, -halfWidth), frame.toPoint(along, halfWidth)];
+        const at = own.locate(frame.toPoint(along, 0)).alongMeters;
+        const across = Math.min(Math.max(at, 0), own.lengthMeters);
+        return [own.toPoint(across, -halfWidth), own.toPoint(across, halfWidth)];
+      });
     });
-    if (zone.areaAxis) {
-      const own = axisFrame(zone.areaAxis);
+    if (own && ownAxis) {
       return [
         {
           zoneId: zone.zoneId,
           zoneName: zone.zoneName,
-          rectangles: [zoneAreaPolygon(zone.areaAxis, halfWidth)],
+          rectangles: [zoneAreaPolygon(ownAxis, halfWidth)],
           limits,
           labelAt: own.toPoint(own.lengthMeters / 2, 0),
         },
@@ -121,7 +126,13 @@ export function zoneEnds(zone: WardZone): { head: MapPoint; tail: MapPoint } | n
   };
 }
 
-/** The end of the zone a tap is close enough to run on from (within the area's half width). */
+/**
+ * How close a tap must be to a zone's end to be set on it. A few metres, the slip of a finger: the
+ * area's half width (15 m and more) pulled a tap well off the street and left the line askew.
+ */
+export const JOIN_REACH_METERS = 5;
+
+/** The end of the zone a tap is close enough to run on from (within JOIN_REACH_METERS). */
 export function nearestEnd(
   zone: WardZone,
   point: MapPoint,
@@ -131,7 +142,7 @@ export function nearestEnd(
   const toHead = distanceMeters(point, ends.head);
   const toTail = distanceMeters(point, ends.tail);
   const side = toHead < toTail ? 'head' : 'tail';
-  return Math.min(toHead, toTail) <= halfWidthOf(zone) ? { side, point: ends[side] } : null;
+  return Math.min(toHead, toTail) <= JOIN_REACH_METERS ? { side, point: ends[side] } : null;
 }
 
 /**
@@ -165,21 +176,22 @@ export type StretchOverlap = { zoneName: string; segmentNumber: number };
 /**
  * The stretch a picked line lies along, if any: some point of a piece (every few metres) falls
  * between the two ends of a stretch, within its zone's half width, while the piece runs the same
- * way. A piece that crosses a stretch, or runs on from its end, does not count. `skipZoneId` leaves
- * out the zone being redrawn.
+ * way. A piece that crosses a stretch, or runs on from its end, does not count. `skipSegmentId`
+ * leaves out only the stretch being redrawn: the zone's other stretches still count, so a redraw
+ * cannot lay one stretch over another of the same zone.
  */
 export function overlapOf(
   path: readonly MapPoint[],
   zones: readonly WardZone[],
-  skipZoneId: number | null = null,
+  skipSegmentId: number | null = null,
 ): StretchOverlap | null {
   for (const [a, b] of path.slice(1).map((end, i) => [path[i]!, end] as const)) {
     const steps = Math.max(1, Math.ceil(distanceMeters(a, b) / INSIDE_STEP_METERS));
     for (const zone of zones) {
-      if (zone.zoneId === skipZoneId) continue;
       const halfWidth = halfWidthOf(zone);
       const segments = zone.streetSegments ?? [];
       for (const [i, segment] of segments.entries()) {
+        if (segment.segmentId === skipSegmentId) continue;
         const frame = axisFrame(segment.axis);
         const from = frame.locate(a);
         const to = frame.locate(b);
@@ -248,7 +260,7 @@ function areaOf(zone: WardZone, redrawnSegmentId: number | null) {
 
 /** Said when a line is not inside the square of the zone it would be added to. */
 export const outsideSquareHint = (zone: WardZone) =>
-  `Đoạn phải nằm trọn trong hình vuông của khu ${zone.zoneName}.`;
+  `Đoạn phải nằm trọn trong hình chữ nhật của khu ${zone.zoneName}.`;
 
 /** Whether a picked line lies inside the zone's own square (always true for a zone without one). */
 export function insideOwnSquare(zone: WardZone, path: readonly MapPoint[]): boolean {
