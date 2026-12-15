@@ -341,7 +341,8 @@ describe('audit log', () => {
     mount('/platform/audit-logs', <AuditLogsScreen />);
     await screen.findByRole('list', { name: 'Nhật ký thao tác' });
 
-    await user.selectOptions(await screen.findByLabelText('Hành động'), 'ADM_ACCOUNT_SUSPEND');
+    await user.click(await screen.findByRole('combobox', { name: 'Hành động' }));
+    await user.click(await screen.findByRole('option', { name: /ADM_ACCOUNT_SUSPEND/ }));
     await user.click(screen.getByRole('tab', { name: /Cán bộ phường/ }));
     await user.click(screen.getByLabelText('Gồm cả đăng nhập'));
     await waitFor(() =>
