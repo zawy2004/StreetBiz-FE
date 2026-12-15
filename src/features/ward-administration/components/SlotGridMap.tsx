@@ -83,6 +83,8 @@ export type ZoneAreaShape = {
   rectangles: MapPoint[][];
   limits?: MapPoint[][];
   labelAt: MapPoint;
+  /** Which way the name hangs off labelAt, clear of the zone's area. Centred when absent. */
+  labelSide?: 'above' | 'right';
 };
 
 export type { SlotDraft };
@@ -901,7 +903,13 @@ export function SlotGridMap({
                 }}
                 aria-pressed={zone.zoneId === activeZoneId}
                 title={`Khu ${zone.zoneName}: bấm để chọn khu này`}
-                className={`-translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-sm py-0.5 text-body-xs font-semibold shadow-card ring-1 ${
+                className={`${
+                  zone.labelSide === 'above'
+                    ? '-translate-x-1/2 -translate-y-[calc(100%+6px)]'
+                    : zone.labelSide === 'right'
+                      ? 'translate-x-[6px] -translate-y-1/2'
+                      : '-translate-x-1/2 -translate-y-1/2'
+                } whitespace-nowrap rounded-full px-sm py-0.5 text-body-xs font-semibold shadow-card ring-1 ${
                   zone.zoneId === activeZoneId
                     ? 'bg-primary text-on-primary ring-primary'
                     : 'bg-card/90 text-primary ring-primary/40 hover:bg-card'

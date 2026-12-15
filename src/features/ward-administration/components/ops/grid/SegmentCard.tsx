@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useId, useState, type ReactElement } from 'react';
 
 import { Button, Icon } from '@/components/common';
 import type { WardZone } from '../../../ward-config-api';
@@ -6,7 +6,7 @@ import { InspectorCard } from './fields';
 import { PinPlusGlyph, StripGlyph } from './ModePalette';
 import { formatSegment } from './placement';
 import { MIN_STRETCH_METERS } from './street-axis';
-import { HelpLine } from '@/components/forms';
+import { Dropdown, dropdownFieldClass, HelpLine } from '@/components/forms';
 
 export type SegmentAction = 'batch' | 'single';
 
@@ -87,6 +87,7 @@ export function SegmentCard({
   newZoneNote?: string | null;
 }) {
   const [zoneId, setZoneId] = useState(defaultZoneId ?? zones[0]?.zoneId ?? null);
+  const zoneFieldId = useId();
   const meters = pieceMeters.reduce((sum, m) => sum + m, 0);
   const pieces = pieceMeters.length;
   const length = `${formatSegment(meters)} m`;
@@ -134,11 +135,17 @@ export function SegmentCard({
       title={`Dài khoảng ${length}, ${shape}`}
       action={<Button label="Chọn lại đoạn" variant="ghost" fullWidth={false} onPress={onReset} />}
     >
-      <HelpLine label="Đường cong" text={"Đường cong: chạm tiếp các điểm dọc theo đường, mỗi khúc giữa hai điểm thành một đoạn của khu."} className="text-body-sm text-muted" />
+      <HelpLine
+        label="Đường cong"
+        text={
+          'Đường cong: chạm tiếp các điểm dọc theo đường, mỗi khúc giữa hai điểm thành một đoạn của khu.'
+        }
+        className="text-body-sm text-muted"
+      />
       <p className="text-body-sm text-muted">
         Thêm đoạn vào một khu có sẵn, hoặc tạo khu vực mới từ đoạn này (hai đầu đoạn là tim khu).
-        Chạm gần đầu hoặc cuối khu (trong 5 m) thì đoạn nối liền vào khu, chạm chỗ khác thì thành đoạn
-        riêng của khu. Đoạn không được nằm đè lên đoạn cũ.
+        Chạm gần đầu hoặc cuối khu (trong 5 m) thì đoạn nối liền vào khu, chạm chỗ khác thì thành
+        đoạn riêng của khu. Đoạn không được nằm đè lên đoạn cũ.
       </p>
       <Button
         label="Bỏ điểm cuối"
@@ -180,20 +187,23 @@ export function SegmentCard({
       )}
       {zones.length > 0 && (
         <div className="flex flex-col gap-xs rounded-[14px] p-sm ring-1 ring-border">
-          <label className="flex flex-col gap-1 text-label font-semibold text-text">
-            Thêm vào khu có sẵn
-            <select
-              value={zoneId ?? ''}
-              onChange={(e) => setZoneId(Number(e.target.value))}
-              className="min-h-12 rounded-[12px] bg-card px-sm text-body-md font-normal text-text ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              {zones.map((z) => (
-                <option key={z.zoneId} value={z.zoneId}>
-                  {z.zoneName}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={zoneFieldId} className="text-label font-semibold text-text">
+              Thêm vào khu có sẵn
+            </label>
+            <Dropdown
+              id={zoneFieldId}
+              ariaLabel="Thêm vào khu có sẵn"
+              value={zoneId == null ? '' : String(zoneId)}
+              options={zones.map((z) => ({ value: String(z.zoneId), label: z.zoneName }))}
+              onChange={(v) => setZoneId(Number(v))}
+              placeholder="Chọn khu vực"
+              searchPlaceholder="Tìm khu vực, không cần dấu…"
+              menuMinWidth={260}
+              triggerClassName={dropdownFieldClass()}
+              chevronClassName="text-muted"
+            />
+          </div>
           <Button
             label={
               chosen

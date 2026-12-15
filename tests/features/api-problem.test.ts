@@ -60,6 +60,19 @@ describe('ProblemDetails mapping', () => {
     expect(toApiError(500, {}).code).toBe('server_error');
   });
 
+  it("shows a Vietnamese line for the API's catch-all 500, not its English detail", () => {
+    const error = toApiError(500, {
+      status: 500,
+      title: 'server_error',
+      detail: 'An unexpected error occurred.',
+    });
+    expect(error.code).toBe('server_error');
+    expect(error.message).toBe('Hệ thống đang bận. Vui lòng thử lại sau.');
+    expect(toApiError(503, { detail: 'Không liên lạc được MoMo.' }).message).toBe(
+      'Không liên lạc được MoMo.',
+    );
+  });
+
   it('reports a transport failure as a network error', () => {
     const error = toApiError(undefined, undefined);
     expect(error.code).toBe('network_error');
@@ -74,7 +87,10 @@ describe('ProblemDetails mapping', () => {
 
 describe('backend messages are passed through, since the API speaks Vietnamese', () => {
   it('shows the backend detail as-is', () => {
-    const error = toApiError(401, { type: 'unauthorized', detail: 'Số điện thoại hoặc mật khẩu không đúng.' });
+    const error = toApiError(401, {
+      type: 'unauthorized',
+      detail: 'Số điện thoại hoặc mật khẩu không đúng.',
+    });
     expect(error.message).toBe('Số điện thoại hoặc mật khẩu không đúng.');
   });
 
@@ -112,7 +128,9 @@ describe('isTokenFailure', () => {
   });
 
   it('does not refresh for a handler 401 with a ProblemDetails body', () => {
-    expect(isTokenFailure(401, { type: 'unauthorized', detail: 'The verification code is incorrect.' })).toBe(false);
+    expect(
+      isTokenFailure(401, { type: 'unauthorized', detail: 'The verification code is incorrect.' }),
+    ).toBe(false);
     expect(isTokenFailure(403, '')).toBe(false);
   });
 });
@@ -129,10 +147,12 @@ describe('errorMessageWithWait', () => {
   });
 
   it('leaves messages without a wait time, and other statuses, as they were', () => {
-    expect(errorMessageWithWait(toApiError(429, { type: 'otp_cooldown', detail: locked }))).toBe(locked);
-    expect(errorMessageWithWait(toApiError(401, { detail: 'Sai mật khẩu.', retryAfterSeconds: 30 }))).toBe(
-      'Sai mật khẩu.',
+    expect(errorMessageWithWait(toApiError(429, { type: 'otp_cooldown', detail: locked }))).toBe(
+      locked,
     );
+    expect(
+      errorMessageWithWait(toApiError(401, { detail: 'Sai mật khẩu.', retryAfterSeconds: 30 })),
+    ).toBe('Sai mật khẩu.');
     expect(errorMessageWithWait(new Error('Mất mạng'))).toBe('Mất mạng');
   });
 

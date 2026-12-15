@@ -4,6 +4,7 @@ export * from './PasswordField';
 export * from './OtpInput';
 export * from './SelectField';
 export * from './Dropdown';
+export * from './dropdown-field';
 export * from './PhotoPicker';
 export * from './SegmentedControl';
 export * from './FilterChips';

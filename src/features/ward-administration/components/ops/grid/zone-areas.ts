@@ -38,7 +38,7 @@ export function zoneAreaShapes(zones: readonly WardZone[]): ZoneAreaShape[] {
           zoneName: zone.zoneName,
           rectangles: [zoneAreaPolygon(ownAxis, halfWidth)],
           limits,
-          labelAt: own.toPoint(own.lengthMeters / 2, 0),
+          ...labelBeside(own, halfWidth),
         },
       ];
     }
@@ -51,10 +51,30 @@ export function zoneAreaShapes(zones: readonly WardZone[]): ZoneAreaShape[] {
         zoneName: zone.zoneName,
         rectangles: segments.map((seg) => zoneAreaPolygon(seg.axis, halfWidth)),
         limits,
-        labelAt: first.toPoint(first.lengthMeters / 2, 0),
+        ...labelBeside(first, halfWidth),
       },
     ];
   });
+}
+
+/**
+ * The name sits just outside the zone's area, beside the middle of its line: above a street that
+ * runs across the screen, right of one that runs up it. Not on the line, where the slots are, and
+ * not past an end, where the next zone along the street may begin.
+ */
+function labelBeside(
+  frame: ReturnType<typeof axisFrame>,
+  halfWidth: number,
+): Pick<ZoneAreaShape, 'labelAt' | 'labelSide'> {
+  const mid = frame.lengthMeters / 2;
+  const a = frame.toPoint(0, 0);
+  const b = frame.toPoint(frame.lengthMeters, 0);
+  const east = (b.longitude - a.longitude) * Math.cos((a.latitude * Math.PI) / 180);
+  const across = Math.abs(east) >= Math.abs(b.latitude - a.latitude);
+  const one = frame.toPoint(mid, halfWidth);
+  const other = frame.toPoint(mid, -halfWidth);
+  if (across) return { labelAt: one.latitude >= other.latitude ? one : other, labelSide: 'above' };
+  return { labelAt: one.longitude >= other.longitude ? one : other, labelSide: 'right' };
 }
 
 /** The zone whose stretches lie nearest to a picked line, or null while no zone has a stretch. */

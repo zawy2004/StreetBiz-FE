@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { Button, Pagination } from '@/components/common';
 import { EmptyState, ErrorState, Skeleton } from '@/components/feedback';
-import { FilterChips, TextField } from '@/components/forms';
+import { Dropdown, dropdownFieldClass, FilterChips, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
 import { ROLE_LABELS } from '@/core/types/role';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -27,8 +27,6 @@ const positive = (value: string | null) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-const selectClass =
-  'h-12 w-full rounded-sm border border-border bg-card px-sm text-body-md text-text focus-visible:border-primary focus-visible:shadow-[0_0_0_3px_rgb(var(--c-primary)/0.16)]';
 const dateClass = 'h-12 rounded-sm border border-border bg-card px-sm text-body-md text-text';
 
 export function AuditLogsScreen() {
@@ -127,46 +125,54 @@ function AuditLogsContent() {
               <label htmlFor={ids.action} className="text-label text-text">
                 Hành động
               </label>
-              <select
+              <Dropdown
                 id={ids.action}
+                ariaLabel="Hành động"
                 value={action}
-                onChange={(e) => change(setAction)(e.target.value)}
-                className={selectClass}
-              >
-                <option value="">Mọi hành động</option>
-                {(facets.data?.actions ?? []).map((facet) => (
-                  <option key={facet.value} value={facet.value}>
-                    {auditActionLabel(facet.value)} · {facet.value} ({facet.count})
-                  </option>
-                ))}
-                {action && !facets.data?.actions.some((f) => f.value === action) ? (
-                  <option value={action}>{auditActionLabel(action)}</option>
-                ) : null}
-              </select>
+                options={[
+                  { value: '', label: 'Mọi hành động' },
+                  ...(facets.data?.actions ?? []).map((facet) => ({
+                    value: facet.value,
+                    label: `${auditActionLabel(facet.value)} · ${facet.value} (${facet.count})`,
+                  })),
+                  ...(action && !facets.data?.actions.some((f) => f.value === action)
+                    ? [{ value: action, label: auditActionLabel(action) }]
+                    : []),
+                ]}
+                onChange={change(setAction)}
+                searchPlaceholder="Tìm hành động, không cần dấu…"
+                menuMinWidth={320}
+                triggerClassName={dropdownFieldClass()}
+                chevronClassName="text-muted"
+              />
             </div>
             <div className="flex flex-col gap-2xs">
               <label htmlFor={ids.entity} className="text-label text-text">
                 Loại hồ sơ
               </label>
-              <select
+              <Dropdown
                 id={ids.entity}
+                ariaLabel="Loại hồ sơ"
                 value={entityType}
-                onChange={(e) => {
-                  change(setEntityType)(e.target.value);
+                options={[
+                  { value: '', label: 'Mọi loại' },
+                  ...(facets.data?.entityTypes ?? []).map((facet) => ({
+                    value: facet.value,
+                    label: `${auditEntityLabel(facet.value)} (${facet.count})`,
+                  })),
+                  ...(entityType && !facets.data?.entityTypes.some((f) => f.value === entityType)
+                    ? [{ value: entityType, label: auditEntityLabel(entityType) }]
+                    : []),
+                ]}
+                onChange={(v) => {
+                  change(setEntityType)(v);
                   setEntityId(undefined);
                 }}
-                className={selectClass}
-              >
-                <option value="">Mọi loại</option>
-                {(facets.data?.entityTypes ?? []).map((facet) => (
-                  <option key={facet.value} value={facet.value}>
-                    {auditEntityLabel(facet.value)} ({facet.count})
-                  </option>
-                ))}
-                {entityType && !facets.data?.entityTypes.some((f) => f.value === entityType) ? (
-                  <option value={entityType}>{auditEntityLabel(entityType)}</option>
-                ) : null}
-              </select>
+                searchPlaceholder="Tìm loại hồ sơ, không cần dấu…"
+                menuMinWidth={280}
+                triggerClassName={dropdownFieldClass()}
+                chevronClassName="text-muted"
+              />
             </div>
             <div className="flex items-end gap-xs">
               <div className="flex min-w-0 flex-1 flex-col gap-2xs">

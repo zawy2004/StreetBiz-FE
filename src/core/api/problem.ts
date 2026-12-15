@@ -133,7 +133,11 @@ export function toApiError(status: number | undefined, body: unknown): ApiError 
 
   // For AppExceptions the backend puts the human message in `detail`; for
   // validation failures `detail` is absent, so prefer the first field message.
-  const message = problem.detail ?? Object.values(fieldErrors)[0]?.[0] ?? FALLBACK_MESSAGES[code];
+  // The API's catch-all 500 carries a generic line (English on older APIs): show ours instead.
+  const message =
+    problem.title === 'server_error'
+      ? FALLBACK_MESSAGES.server_error
+      : (problem.detail ?? Object.values(fieldErrors)[0]?.[0] ?? FALLBACK_MESSAGES[code]);
 
   return new ApiError(code, status, message, fieldErrors, problem.retryAfterSeconds);
 }

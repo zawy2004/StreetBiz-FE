@@ -105,7 +105,7 @@ export function AuthPavement({ scene, variant = 'panel', className = '' }: Props
           })}
         </div>
       </div>
-      <span className="absolute bottom-2 right-3 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-[#2B3640]">
+      <span className="absolute right-3 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-[#2B3640]">
         Ảnh minh hoạ
       </span>
     </div>

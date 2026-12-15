@@ -445,7 +445,10 @@ describe('slot plan: layout read from coordinates', () => {
     expect(Math.abs(facing - 2)).toBeLessThanOrEqual(3);
     // Far from it, nothing moves: the same spot as a street with nothing on side A.
     const clear = planRow(layoutOnAxis(frame, [onA(60)], []), 'B', 100, 1).bays[0]!.centerMeters;
-    expect(clear).toBeCloseTo(planRow(layoutOnAxis(frame, [], []), 'B', 100, 1).bays[0]!.centerMeters, 5);
+    expect(clear).toBeCloseTo(
+      planRow(layoutOnAxis(frame, [], []), 'B', 100, 1).bays[0]!.centerMeters,
+      5,
+    );
   });
 
   it('gives every slot a position even when more stand there than planned', () => {
@@ -1310,8 +1313,19 @@ describe('a spot on a picked stretch of sidewalk', () => {
 });
 
 describe('the square of a zone made with a centre line of its own', () => {
-  const own = { startLatitude: 16.07, startLongitude: 108.21995, endLatitude: 16.072, endLongitude: 108.21995 };
-  const square = { zoneId: 7, zoneName: 'Lê Duẩn', areaAxis: own, areaHalfWidthMeters: 15, streetSegments: [] } as unknown as WardZone;
+  const own = {
+    startLatitude: 16.07,
+    startLongitude: 108.21995,
+    endLatitude: 16.072,
+    endLongitude: 108.21995,
+  };
+  const square = {
+    zoneId: 7,
+    zoneName: 'Lê Duẩn',
+    areaAxis: own,
+    areaHalfWidthMeters: 15,
+    streetSegments: [],
+  } as unknown as WardZone;
 
   it('is drawn at once, before the zone has a stretch', () => {
     const [shape] = zoneAreaShapes([square]);
@@ -1324,14 +1338,18 @@ describe('the square of a zone made with a centre line of its own', () => {
       ...square,
       streetSegments: [
         { segmentId: 1, axis: own, plannedSlotsA: null, plannedSlotsB: null },
-        { segmentId: 2, axis: { ...own, startLatitude: 16.072, endLatitude: 16.074 }, plannedSlotsA: null, plannedSlotsB: null },
+        {
+          segmentId: 2,
+          axis: { ...own, startLatitude: 16.072, endLatitude: 16.074 },
+          plannedSlotsA: null,
+          plannedSlotsB: null,
+        },
       ],
     } as unknown as WardZone;
     const limits = zoneAreaShapes([stretched])[0]!.limits!;
     expect(limits).toHaveLength(4);
     // Each runs across the street, 15 m either side of the centre line (about 30 m in all).
-    for (const [left, right] of limits)
-      expect(distanceMeters(left!, right!)).toBeCloseTo(30, 0);
+    for (const [left, right] of limits) expect(distanceMeters(left!, right!)).toBeCloseTo(30, 0);
   });
 
   it("keeps every stretch's end lines inside the zone's area, even for a stretch off its centre", () => {
@@ -1342,7 +1360,12 @@ describe('the square of a zone made with a centre line of its own', () => {
       streetSegments: [
         {
           segmentId: 1,
-          axis: { startLatitude: 16.0705, startLongitude: 108.22004, endLatitude: 16.0712, endLongitude: 108.22008 },
+          axis: {
+            startLatitude: 16.0705,
+            startLongitude: 108.22004,
+            endLatitude: 16.0712,
+            endLongitude: 108.22008,
+          },
           plannedSlotsA: null,
           plannedSlotsB: null,
         },
@@ -1369,7 +1392,12 @@ describe('the square of a zone made with a centre line of its own', () => {
 
   it('is no limit on an older zone, which has no square of its own', () => {
     const older = { ...square, areaAxis: null } as unknown as WardZone;
-    expect(insideOwnSquare(older, [{ latitude: 16.5, longitude: 108.5 }, { latitude: 16.6, longitude: 108.5 }])).toBe(true);
+    expect(
+      insideOwnSquare(older, [
+        { latitude: 16.5, longitude: 108.5 },
+        { latitude: 16.6, longitude: 108.5 },
+      ]),
+    ).toBe(true);
   });
 });
 
@@ -1416,7 +1444,8 @@ describe('what to do on a picked stretch', () => {
     const props = renderCard();
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn này vào Bạch Đằng' }));
     expect(props.onAddToZone).toHaveBeenLastCalledWith(1);
-    fireEvent.change(screen.getByLabelText('Thêm vào khu có sẵn'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Thêm vào khu có sẵn' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Hoàng Diệu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn này vào Hoàng Diệu' }));
     expect(props.onAddToZone).toHaveBeenLastCalledWith(2);
   });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 
 import { Button, Icon } from '@/components/common';
-import { TextField } from '@/components/forms';
+import { Dropdown, dropdownFieldClass, TextField } from '@/components/forms';
 import { showToast } from '@/components/feedback';
 import { errorMessage } from '@/core/api';
 import { ApiError } from '@/core/api/problem';
@@ -90,6 +90,7 @@ export function RegistrationWorkflowPanel({
   const [items, setItems] = useState<SupplementItemInput[]>([]);
   const [incomplete, setIncomplete] = useState(false);
   const [assignee, setAssignee] = useState<string>('');
+  const assigneeId = useId();
   const [code, setCode] = useState(declaredCode ?? '');
   const [signed, setSigned] = useState(false);
   const [notarized, setNotarized] = useState(false);
@@ -328,21 +329,28 @@ export function RegistrationWorkflowPanel({
         <div className="flex flex-col gap-sm border-t border-border pt-md">
           {can('assign') ? (
             <>
-              <label className="flex flex-col gap-1 text-body-sm text-text">
-                Phân công chuyên viên thẩm định
-                <select
+              <div className="flex flex-col gap-1">
+                <label htmlFor={assigneeId} className="text-body-sm text-text">
+                  Phân công chuyên viên thẩm định
+                </label>
+                <Dropdown
+                  id={assigneeId}
+                  ariaLabel="Phân công chuyên viên thẩm định"
                   value={assignee}
-                  onChange={(e) => setAssignee(e.target.value)}
-                  className="input-shell min-h-11 rounded-sm border border-border bg-card px-sm"
-                >
-                  <option value="">Tự động (chuyên viên ít hồ sơ nhất)</option>
-                  {staff?.specialists.map((s) => (
-                    <option key={s.userId} value={String(s.userId)}>
-                      {s.name} ({s.openFiles} hồ sơ đang thẩm định)
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    { value: '', label: 'Tự động (chuyên viên ít hồ sơ nhất)' },
+                    ...(staff?.specialists ?? []).map((s) => ({
+                      value: String(s.userId),
+                      label: `${s.name} (${s.openFiles} hồ sơ đang thẩm định)`,
+                    })),
+                  ]}
+                  onChange={setAssignee}
+                  searchPlaceholder="Tìm chuyên viên, không cần dấu…"
+                  menuMinWidth={280}
+                  triggerClassName={dropdownFieldClass()}
+                  chevronClassName="text-muted"
+                />
+              </div>
               <Button
                 label="Phân công"
                 fullWidth={false}

@@ -118,11 +118,8 @@ test('a new household signs up, files its registration and the ward approves it'
   await test.step('the leader assigns the specialist', async () => {
     const leader = await personAt(browser, ACCOUNTS.wardHaiChau);
     await leader.page.goto(caseUrl);
-    const pick = leader.page.getByRole('combobox', { name: 'Phân công chuyên viên thẩm định' });
-    const specialist = await pick
-      .locator('option', { hasText: 'Phan Văn Đức' })
-      .getAttribute('value');
-    await pick.selectOption(specialist!);
+    await leader.page.getByRole('combobox', { name: 'Phân công chuyên viên thẩm định' }).click();
+    await leader.page.getByRole('option', { name: /Phan Văn Đức/ }).click();
     await leader.page.getByRole('button', { name: 'Phân công', exact: true }).click();
     await expect(toast(leader.page, 'Đã phân công thẩm định')).toBeVisible();
     await leader.context.close();

@@ -204,8 +204,8 @@ function PricingContent() {
               <Button
                 label="Tạo khu vực"
                 fullWidth={false}
-                variant="civic"
-                icon={<Icon name="plus-circle-outline" size={18} color="currentColor" />}
+                variant="outline"
+                icon={<Icon name="plus" size={18} color="currentColor" />}
                 onPress={createOnMap}
               />
             }
