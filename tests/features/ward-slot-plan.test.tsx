@@ -47,6 +47,7 @@ import {
   insideOwnSquare,
   joinToZone,
   keepOnOwnStretch,
+  nearestEnd,
   overlapOf,
   pointInsideZone,
   stretchInsideZone,
@@ -86,15 +87,15 @@ vi.mock('@/features/ward-administration/components/SlotGridMap', () => ({
       <button onClick={() => onMapClick?.({ latitude: 16.081, longitude: 108.231 })}>
         tap-far-2
       </button>
-      {/* ~11 m west of the zone's head (EAST's start), then 107 m further west */}
-      <button onClick={() => onMapClick?.({ latitude: 16.07, longitude: 108.2199 })}>
+      {/* ~3 m west of the zone's head (EAST's start), then 107 m further west */}
+      <button onClick={() => onMapClick?.({ latitude: 16.07, longitude: 108.21997 })}>
         tap-head
       </button>
       <button onClick={() => onMapClick?.({ latitude: 16.07, longitude: 108.219 })}>
         tap-west
       </button>
-      {/* ~7 m east of the zone's tail (NORTH's end), then 114 m east of it */}
-      <button onClick={() => onMapClick?.({ latitude: 16.0718, longitude: 108.221 })}>
+      {/* ~3 m east of the zone's tail (NORTH's end), then 114 m east of it */}
+      <button onClick={() => onMapClick?.({ latitude: 16.0718, longitude: 108.22096 })}>
         tap-tail
       </button>
       <button onClick={() => onMapClick?.({ latitude: 16.0718, longitude: 108.222 })}>
@@ -188,26 +189,34 @@ describe('zone stretches: running on from a zone, never over one', () => {
   const at = (latitude: number, longitude: number) => ({ latitude, longitude });
 
   it("sets a line's end on the zone's tail or head and turns it to run on from there", () => {
-    // Starts near the tail and goes away: kept, first point on the tail.
-    expect(joinToZone(stretched, [at(16.0718, 108.221), at(16.0718, 108.222)])).toEqual([
+    // Starts about 3 m from the tail and goes away: kept, first point on the tail.
+    expect(joinToZone(stretched, [at(16.0718, 108.22096), at(16.0718, 108.222)])).toEqual([
       tail,
       at(16.0718, 108.222),
     ]);
-    // Starts near the head and goes away: turned, so it ends on the head.
-    expect(joinToZone(stretched, [at(16.07, 108.2199), at(16.07, 108.219)])).toEqual([
+    // Starts about 3 m from the head and goes away: turned, so it ends on the head.
+    expect(joinToZone(stretched, [at(16.07, 108.21997), at(16.07, 108.219)])).toEqual([
       at(16.07, 108.219),
       head,
     ]);
     // Drawn towards the head: kept, last point on the head.
-    expect(joinToZone(stretched, [at(16.07, 108.219), at(16.07, 108.2199)])).toEqual([
+    expect(joinToZone(stretched, [at(16.07, 108.219), at(16.07, 108.21997)])).toEqual([
       at(16.07, 108.219),
       head,
     ]);
     // Drawn towards the tail: turned, so it starts on the tail.
-    expect(joinToZone(stretched, [at(16.0718, 108.222), at(16.0718, 108.221)])).toEqual([
+    expect(joinToZone(stretched, [at(16.0718, 108.222), at(16.0718, 108.22096)])).toEqual([
       tail,
       at(16.0718, 108.222),
     ]);
+  });
+
+  it('does not pull an end more than a few metres onto the zone', () => {
+    // About 11 m from the head: inside the 15 m half width, but too far to be a slip of the finger.
+    const near = [at(16.07, 108.2199), at(16.07, 108.219)];
+    expect(joinToZone(stretched, near)).toEqual(near);
+    expect(nearestEnd(stretched, at(16.07, 108.2199))).toBeNull();
+    expect(nearestEnd(stretched, at(16.07, 108.21997))).toEqual({ side: 'head', point: head });
   });
 
   it('leaves a line that is near neither end as it is', () => {
@@ -225,8 +234,13 @@ describe('zone stretches: running on from a zone, never over one', () => {
     expect(overlapOf([tail, at(16.0718, 108.222)], [stretched])).toBeNull();
     // A cross street through the middle of the first stretch.
     expect(overlapOf([at(16.0698, 108.22046), at(16.0702, 108.22046)], [stretched])).toBeNull();
-    // The zone being redrawn is left out.
+    // The stretch being redrawn is left out...
     expect(overlapOf([at(16.07, 108.2201), at(16.07, 108.2205)], [stretched], 1)).toBeNull();
+    // ...but not the zone's other stretches: redrawing stretch 2 over stretch 1 is an overlap.
+    expect(overlapOf([at(16.07, 108.2201), at(16.07, 108.2205)], [stretched], 2)).toEqual({
+      zoneName: 'Bạch Đằng',
+      segmentNumber: 1,
+    });
   });
 });
 
@@ -1318,6 +1332,32 @@ describe('the square of a zone made with a centre line of its own', () => {
     // Each runs across the street, 15 m either side of the centre line (about 30 m in all).
     for (const [left, right] of limits)
       expect(distanceMeters(left!, right!)).toBeCloseTo(30, 0);
+  });
+
+  it("keeps every stretch's end lines inside the zone's area, even for a stretch off its centre", () => {
+    // About 10 m east of the centre line and slanting: a line 15 m either side of the stretch
+    // itself would reach past the area's edge.
+    const slanted = {
+      ...square,
+      streetSegments: [
+        {
+          segmentId: 1,
+          axis: { startLatitude: 16.0705, startLongitude: 108.22004, endLatitude: 16.0712, endLongitude: 108.22008 },
+          plannedSlotsA: null,
+          plannedSlotsB: null,
+        },
+      ],
+    } as unknown as WardZone;
+    const frame = axisFrame(own);
+    const limits = zoneAreaShapes([slanted])[0]!.limits!;
+    expect(limits).toHaveLength(2);
+    for (const line of limits)
+      for (const point of line) {
+        const { alongMeters, crossMeters } = frame.locate(point);
+        expect(Math.abs(crossMeters)).toBeLessThanOrEqual(15.01);
+        expect(alongMeters).toBeGreaterThanOrEqual(-0.01);
+        expect(alongMeters).toBeLessThanOrEqual(frame.lengthMeters + 0.01);
+      }
   });
 
   it('holds a line inside it, and refuses one that leaves it', () => {

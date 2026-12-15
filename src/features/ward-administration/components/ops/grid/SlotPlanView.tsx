@@ -206,7 +206,7 @@ export function SlotPlanView({
             { latitude: pickedAxis.endLatitude, longitude: pickedAxis.endLongitude },
           ],
           zones,
-          drawing.mode === 'redraw' ? (zone?.zoneId ?? null) : null,
+          drawing.mode === 'redraw' ? (current?.segmentId ?? null) : null,
         )
       : null;
   // Drawn, but shorter than the server saves.

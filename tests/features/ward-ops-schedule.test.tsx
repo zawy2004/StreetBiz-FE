@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import type { ReactElement } from 'react';
@@ -50,6 +50,11 @@ function mount(ui: ReactElement) {
       <MemoryRouter>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+/** Where "Tạo khu vực" lands: the slot grid, with the query that opens its new-zone form. */
+function NewZoneProbe() {
+  return <p>slot grid {useLocation().search}</p>;
 }
 
 afterEach(() => {
@@ -145,15 +150,22 @@ describe('W17 pricing presentation', () => {
     expect(screen.getByRole('heading', { name: 'Sửa khu vực Hẻm 12' })).toHaveFocus();
   });
 
-  it('offers "Tạo khu vực" from the empty state too, opening the same blank form', async () => {
+  it('sends "Tạo khu vực", from the header or the empty state, to the map to make the zone', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([]);
-    mount(<PricingScheduleScreen />);
+    mount(
+      <Routes>
+        <Route path="/" element={<PricingScheduleScreen />} />
+        <Route path="/ward/slots/editor" element={<NewZoneProbe />} />
+      </Routes>,
+    );
     expect(await screen.findByText('Khu vực (0)')).toBeInTheDocument();
     expect(screen.getByText('Chưa có khu vực nào')).toBeInTheDocument();
     const create = screen.getAllByRole('button', { name: 'Tạo khu vực' });
     expect(create).toHaveLength(2);
     fireEvent.click(create[1]!);
-    expect(screen.getByRole('heading', { name: 'Tạo khu vực mới' })).toBeInTheDocument();
+    // No blank form here: without the map a zone would have no centre line, so no area.
+    expect(await screen.findByText('slot grid ?newZone=1')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tạo khu vực mới' })).not.toBeInTheDocument();
   });
 });
 

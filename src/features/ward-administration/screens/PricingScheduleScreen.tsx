@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
@@ -99,7 +100,11 @@ function PricingContent() {
   const userId = useAuthStore((state) => state.user?.id);
   const queryKey = ['ward', userId, 'zones'];
   const zones = useQuery({ queryKey, queryFn: wardConfigApi.listZones });
-  const [selected, setSelected] = useState<number | 'new' | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const navigate = useNavigate();
+  // A zone is made on the map: its two taps are its centre line, and its area the rectangle along
+  // it. This screen has no map, so "Tạo khu vực" opens the slot grid with the new-zone form.
+  const createOnMap = () => navigate('/ward/slots/editor?newZone=1');
   // Display only: the zone whose save just hit a 409, so its reloaded editor can say why.
   const [conflictZone, setConflictZone] = useState<number | null>(null);
   const headingId = useId();
@@ -162,7 +167,7 @@ function PricingContent() {
 
   const zone =
     typeof selected === 'number' ? zones.data.find((z) => z.zoneId === selected) : undefined;
-  const choose = (next: number | 'new' | null) => {
+  const choose = (next: number | null) => {
     setConflictZone(null);
     setSelected(next);
   };
@@ -170,33 +175,20 @@ function PricingContent() {
   const activeSlots = zones.data.reduce((sum, z) => sum + z.activeSlotCount, 0);
   const count = zones.data.length;
 
-  const editor =
-    selected === 'new' ? (
-      <ZoneEditor
-        key="new"
-        zone={null}
-        headingId={headingId}
-        onClose={() => choose(null)}
-        onSaved={(id) => {
-          setSelected(id);
-          void zones.refetch();
-        }}
-        onConflict={() => undefined}
-      />
-    ) : zone ? (
-      <ZoneEditor
-        key={`${zone.zoneId}-${zone.versionToken}`}
-        zone={zone}
-        headingId={headingId}
-        conflictNotice={conflictZone === zone.zoneId}
-        onClose={() => choose(null)}
-        onSaved={() => {
-          setConflictZone(null);
-          void zones.refetch();
-        }}
-        onConflict={() => setConflictZone(zone.zoneId)}
-      />
-    ) : null;
+  const editor = zone ? (
+    <ZoneEditor
+      key={`${zone.zoneId}-${zone.versionToken}`}
+      zone={zone}
+      headingId={headingId}
+      conflictNotice={conflictZone === zone.zoneId}
+      onClose={() => choose(null)}
+      onSaved={() => {
+        setConflictZone(null);
+        void zones.refetch();
+      }}
+      onConflict={() => setConflictZone(zone.zoneId)}
+    />
+  ) : null;
 
   return (
     <Screen width="wide">
@@ -214,7 +206,7 @@ function PricingContent() {
                 fullWidth={false}
                 variant="civic"
                 icon={<Icon name="plus-circle-outline" size={18} color="currentColor" />}
-                onPress={() => choose('new')}
+                onPress={createOnMap}
               />
             }
           >
@@ -225,7 +217,7 @@ function PricingContent() {
                 <p className="max-w-[40ch] text-body-md text-muted">
                   Tạo khu vực đầu tiên để niêm yết giá thuê và khung giờ kinh doanh.
                 </p>
-                <Button label="Tạo khu vực" fullWidth={false} onPress={() => choose('new')} />
+                <Button label="Tạo khu vực" fullWidth={false} onPress={createOnMap} />
               </div>
             ) : (
               <ul className="grid gap-md sm:grid-cols-2 xl:grid-cols-1">
@@ -405,14 +397,14 @@ export function ZoneEditor({
           endLongitude: ends[1]!.longitude,
         }
       : null;
-  const areaEndsError =
-    !isNew || !ends
-      ? undefined
-      : ends.length < 2
-        ? 'Chạm hai điểm trên bản đồ: đầu và cuối khu. Hai điểm này vẽ hình vuông của khu.'
-        : distanceMeters(ends[0]!, ends[1]!) < MIN_STRETCH_METERS
-          ? `Hai đầu khu phải cách nhau ít nhất ${MIN_STRETCH_METERS} m.`
-          : undefined;
+  // A new zone needs its two ends on the map: without them it would have no area of its own.
+  const areaEndsError = !isNew
+    ? undefined
+    : !ends || ends.length < 2
+      ? 'Chạm hai điểm trên bản đồ: đầu và cuối khu. Hai điểm này là tim khu, vùng khu là hình chữ nhật dọc theo đó.'
+      : distanceMeters(ends[0]!, ends[1]!) < MIN_STRETCH_METERS
+        ? `Hai đầu khu phải cách nhau ít nhất ${MIN_STRETCH_METERS} m.`
+        : undefined;
   const fromNames = useEndNames(endPoints?.[0]);
   const toNames = useEndNames(endPoints?.[1]);
   const fromTip = endPoints?.[0] ? ENDS_TIP : ends ? TAP_FROM_TIP : undefined;

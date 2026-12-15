@@ -95,7 +95,7 @@ describe('W13 slot grid: placement verdict', () => {
 });
 
 describe('W13 slot grid: ward without zones', () => {
-  it('offers the way to Giá & khung giờ', async () => {
+  it('opens the first zone on the map, where its two ends are tapped', async () => {
     useAuthStore.setState({
       user: {
         id: '1',
@@ -135,9 +135,11 @@ describe('W13 slot grid: ward without zones', () => {
     );
 
     expect(
-      await screen.findByText(/Phường chưa có khu vực nào\. Hãy tạo khu vực ở mục Giá & khung giờ/),
+      await screen.findByText(/Phường chưa có khu vực nào\. Tạo khu vực trên bản đồ/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Mở Giá & khung giờ' }));
-    expect(await screen.findByText('pricing screen')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực' }));
+    // The map stays, with the new-zone form: no zone yet, so nothing else to show.
+    expect(await screen.findByRole('heading', { name: 'Tạo khu vực mới' })).toBeInTheDocument();
+    expect(screen.getByText(/Chạm hai điểm trên bản đồ: đầu và cuối khu/)).toBeInTheDocument();
   });
 });

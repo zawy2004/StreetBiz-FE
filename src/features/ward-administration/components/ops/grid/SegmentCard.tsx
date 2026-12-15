@@ -60,6 +60,8 @@ export function SegmentCard({
   adding = false,
   blockedNote = null,
   canPlace = true,
+  onNewZone,
+  newZoneNote = null,
 }: {
   /** Length of each straight piece, in order. */
   pieceMeters: readonly number[];
@@ -79,6 +81,10 @@ export function SegmentCard({
   blockedNote?: string | null;
   /** False hides placing items on the stretch: it is picked only for a zone. */
   canPlace?: boolean;
+  /** Make a new zone of this line: its two ends are the zone's centre line, its pieces its stretches. */
+  onNewZone?: () => void;
+  /** A caution for a new zone made of this line (a curve that leaves the default area). */
+  newZoneNote?: string | null;
 }) {
   const [zoneId, setZoneId] = useState(defaultZoneId ?? zones[0]?.zoneId ?? null);
   const meters = pieceMeters.reduce((sum, m) => sum + m, 0);
@@ -130,9 +136,9 @@ export function SegmentCard({
     >
       <HelpLine label="Đường cong" text={"Đường cong: chạm tiếp các điểm dọc theo đường, mỗi khúc giữa hai điểm thành một đoạn của khu."} className="text-body-sm text-muted" />
       <p className="text-body-sm text-muted">
-        Đoạn chỉ tạo được trong một khu có sẵn (tạo khu trước bằng "Thêm khu vực"). Chạm gần đầu hoặc
-        cuối khu (trong 15 m) thì đoạn nối liền vào khu, chạm chỗ khác thì thành đoạn riêng của khu.
-        Đoạn không được nằm đè lên đoạn cũ.
+        Thêm đoạn vào một khu có sẵn, hoặc tạo khu vực mới từ đoạn này (hai đầu đoạn là tim khu).
+        Chạm gần đầu hoặc cuối khu (trong 5 m) thì đoạn nối liền vào khu, chạm chỗ khác thì thành đoạn
+        riêng của khu. Đoạn không được nằm đè lên đoạn cũ.
       </p>
       <Button
         label="Bỏ điểm cuối"
@@ -204,6 +210,16 @@ export function SegmentCard({
           />
         </div>
       )}
+      {onNewZone && (
+        <Button
+          label="Tạo khu vực mới cho đoạn này"
+          variant="outline"
+          icon={<Icon name="plus" size={18} color="currentColor" />}
+          disabled={tooShort || adding}
+          onPress={onNewZone}
+        />
+      )}
+      {onNewZone && newZoneNote && <p className="text-body-sm text-muted">{newZoneNote}</p>}
       {blockedNote && <p className="text-body-sm text-danger">{blockedNote}</p>}
       {tooShort && (
         <p className="text-body-sm text-muted">
