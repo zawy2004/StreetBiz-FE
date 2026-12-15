@@ -5,7 +5,7 @@ import { Button, formatVnd } from '@/components/common';
 import { ConfirmDialog, EmptyState, ErrorState, showToast } from '@/components/feedback';
 import { SelectField, TextField } from '@/components/forms';
 import { AppHeader, Screen } from '@/components/layout';
-import { StatusChip } from '@/components/status';
+import { DishStatusChip, StatusChip } from '@/components/status';
 import { errorMessage } from '@/core/api';
 import { apiAssetUrl } from '@/core/api/asset-url';
 import { sellerStoreApi, type SellerMenuItem, type MenuInput } from '@/core/api/seller-store-api';
@@ -556,7 +556,7 @@ export function LiveMenuScreen() {
                         >
                           {item.name}
                         </h2>
-                        <StatusChip code={item.availabilityStatus} />
+                        <DishStatusChip code={item.availabilityStatus} />
                       </div>
                       {item.nameEn ? (
                         <p lang="en" className="-mt-xs text-body-md italic text-muted">

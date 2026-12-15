@@ -32,3 +32,12 @@ export function StatusChip(props: Props) {
     </span>
   );
 }
+
+/** A dish's availability. Not the shared AVAILABLE label: that one says "Còn trống", for slots. */
+export function DishStatusChip({ code }: { code: string }) {
+  return code === 'AVAILABLE' ? (
+    <StatusChip label="Còn hàng" tone="ok" />
+  ) : (
+    <StatusChip code={code} />
+  );
+}
