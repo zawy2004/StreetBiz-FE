@@ -6,7 +6,6 @@ import { InspectorCard } from './fields';
 import { PinPlusGlyph, StripGlyph } from './ModePalette';
 import { formatSegment } from './placement';
 import { MIN_STRETCH_METERS } from './street-axis';
-import { outsideAreaHint } from './zone-areas';
 import { HelpLine } from '@/components/forms';
 
 export type SegmentAction = 'batch' | 'single';
@@ -55,12 +54,11 @@ export function SegmentCard({
   onChoose,
   onReset,
   onUndo,
-  onNewZone,
   zones,
   defaultZoneId,
   onAddToZone,
-  canJoin = () => true,
   adding = false,
+  blockedNote = null,
   canPlace = true,
 }: {
   /** Length of each straight piece, in order. */
@@ -70,16 +68,15 @@ export function SegmentCard({
   onReset: () => void;
   /** Drop the last point picked. */
   onUndo: () => void;
-  /** Make this stretch a new zone: the zone form, then the stretch as its street. */
-  onNewZone: () => void;
+  /** The zones the line can be added to: none when it lies along a stretch. */
   zones: readonly WardZone[];
   /** The zone the add button offers first: the one shown, else the nearest. */
   defaultZoneId: number | null;
   /** Add every piece to this zone, as more stretches of it. */
   onAddToZone: (zoneId: number) => void;
-  /** Whether the line lies inside this zone's area (a zone's new stretch must). */
-  canJoin?: (zoneId: number) => boolean;
   adding?: boolean;
+  /** Why the line cannot be added to any zone (it lies along a stretch), when it cannot. */
+  blockedNote?: string | null;
   /** False hides placing items on the stretch: it is picked only for a zone. */
   canPlace?: boolean;
 }) {
@@ -125,7 +122,6 @@ export function SegmentCard({
     );
   }
   const chosen = zones.find((z) => z.zoneId === zoneId) ?? null;
-  const joins = zoneId == null || canJoin(zoneId);
   return (
     <InspectorCard
       eyebrow="Đoạn vỉa hè"
@@ -133,6 +129,11 @@ export function SegmentCard({
       action={<Button label="Chọn lại đoạn" variant="ghost" fullWidth={false} onPress={onReset} />}
     >
       <HelpLine label="Đường cong" text={"Đường cong: chạm tiếp các điểm dọc theo đường, mỗi khúc giữa hai điểm thành một đoạn của khu."} className="text-body-sm text-muted" />
+      <p className="text-body-sm text-muted">
+        Đoạn chỉ tạo được trong một khu có sẵn (tạo khu trước bằng "Thêm khu vực"). Chạm gần đầu hoặc
+        cuối khu (trong 15 m) thì đoạn nối liền vào khu, chạm chỗ khác thì thành đoạn riêng của khu.
+        Đoạn không được nằm đè lên đoạn cũ.
+      </p>
       <Button
         label="Bỏ điểm cuối"
         variant="ghost"
@@ -195,26 +196,15 @@ export function SegmentCard({
             }
             variant="outline"
             icon={<Icon name="ruler-square" size={18} color="currentColor" />}
-            disabled={tooShort || zoneId == null || !joins}
+            disabled={tooShort || zoneId == null}
             loading={adding}
             onPress={() => {
               if (zoneId != null) onAddToZone(zoneId);
             }}
           />
-          {!joins && chosen && (
-            <p className="text-body-sm text-muted">
-              Đoạn này ra ngoài vùng của {chosen.zoneName}: {outsideAreaHint(chosen)}
-            </p>
-          )}
         </div>
       )}
-      <Button
-        label="Tạo khu vực mới cho đoạn này"
-        variant="outline"
-        icon={<Icon name="plus" size={18} color="currentColor" />}
-        disabled={tooShort}
-        onPress={onNewZone}
-      />
+      {blockedNote && <p className="text-body-sm text-danger">{blockedNote}</p>}
       {tooShort && (
         <p className="text-body-sm text-muted">
           Mỗi đoạn đường của khu phải dài ít nhất {MIN_STRETCH_METERS} m.

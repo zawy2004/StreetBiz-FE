@@ -23,6 +23,10 @@ import { hasBlock } from './placement';
 import { SlotPanel } from './SlotPanel';
 import {
   keepOnOwnStretch,
+  joinToZone,
+  nearestEnd,
+  overlapHint,
+  overlapOf,
   OWN_STRETCH_ONLY,
   outsideAreaHint,
   pointInsideZone,
@@ -51,6 +55,7 @@ import {
 } from './StreetDesigner';
 import {
   firstFreeBay,
+  facingExtents,
   freeSpot,
   layoutOnAxis,
   shareOut,
@@ -180,12 +185,29 @@ export function SlotPlanView({
   }, [zone?.versionToken]);
 
   const picking = drawing !== null || (segments.length === 0 && !suggested);
+  // A new stretch of a zone that has some: where it touches the zone's head or tail it is joined
+  // there (turned to run the way the zone's line does); anywhere else it stands on its own.
+  // A zone with a square of its own keeps its stretches inside it instead (checked per tap below).
+  const joinsZone =
+    drawing?.mode === 'new' && !!zone && !zone.areaAxis && segments.length > 0;
+  const drawnPins =
+    axisPins && axisPins.length === 2 ? (joinsZone ? joinToZone(zone!, axisPins) : axisPins) : null;
   // Two taps on (nearly) the same spot are not a street: wait for a real second end.
   const pickedAxis =
-    axisPins &&
-    axisPins.length === 2 &&
-    axisFrame(axisFromPins(axisPins[0]!, axisPins[1]!)).lengthMeters >= 1
-      ? axisFromPins(axisPins[0]!, axisPins[1]!)
+    drawnPins && axisFrame(axisFromPins(drawnPins[0]!, drawnPins[1]!)).lengthMeters >= 1
+      ? axisFromPins(drawnPins[0]!, drawnPins[1]!)
+      : null;
+  // The stretch it would lie along, if any: the line stays unsaved until it does not.
+  const overlap =
+    pickedAxis && drawing
+      ? overlapOf(
+          [
+            { latitude: pickedAxis.startLatitude, longitude: pickedAxis.startLongitude },
+            { latitude: pickedAxis.endLatitude, longitude: pickedAxis.endLongitude },
+          ],
+          zones,
+          drawing.mode === 'redraw' ? (zone?.zoneId ?? null) : null,
+        )
       : null;
   // Drawn, but shorter than the server saves.
   const pickedTooShort =
@@ -531,7 +553,13 @@ export function SlotPlanView({
     const items = (rows?.[side].bays ?? [])
       .flatMap((b) => b.item ?? [])
       .filter((it) => it.kind !== 'slot' || it.placed.item.slotId !== ignoreSlotId);
-    return freeSpot(items, frame?.lengthMeters ?? 0, alongSizeMeters, anchorSlotId);
+    return freeSpot(
+      items,
+      frame?.lengthMeters ?? 0,
+      alongSizeMeters,
+      anchorSlotId,
+      layout ? facingExtents(layout, side) : [],
+    );
   };
   const addSlot = (side: Side, along: number, template: SlotTemplate) => {
     if (!frame || blockedWhileDrawing()) return;
@@ -735,6 +763,12 @@ export function SlotPlanView({
       // refused at once, and so is a second point whose line leaves the area.
       const redrawn = mode === 'redraw' ? (segments[index]?.segmentId ?? null) : null;
       const startOver = pins.length !== 1;
+      if (joinsZone && zone) {
+        // Anywhere on the street; a first tap close to an end of the zone is set on that end.
+        const end = startOver ? nearestEnd(zone, point) : null;
+        setDrawing({ mode, pins: startOver ? [end?.point ?? point] : [pins[0]!, point] });
+        return;
+      }
       if (zone && !pointInsideZone(zone, point, redrawn)) {
         showToast(`Điểm này nằm ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)}`);
         return;
@@ -806,8 +840,10 @@ export function SlotPlanView({
       {picking ? (
         <>
           <p className="text-body-md text-text">
-            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo
-            tim đường. Dãy A là bên trái khi đi từ đầu đến cuối đoạn.
+            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo tim
+            đường.
+            {joinsZone && ' Chạm gần đầu hoặc cuối khu thì đoạn được nối liền vào khu.'} Dãy A là
+            bên trái khi đi từ đầu đến cuối đoạn.
           </p>
           <p className="font-tabular text-body-sm text-muted">
             {axisPins?.length === 2
@@ -818,14 +854,15 @@ export function SlotPlanView({
                 ? 'Đã có điểm đầu, chạm điểm cuối.'
                 : 'Chưa chọn điểm nào.'}
           </p>
+          {overlap && <p className="text-body-sm text-danger">{overlapHint(overlap)}</p>}
           <div className="flex flex-wrap gap-xs">
             <Button
               label="Lưu đoạn"
               variant="approve"
               fullWidth={false}
-              disabled={!pickedAxis || pickedTooShort}
+              disabled={!pickedAxis || pickedTooShort || !!overlap}
               loading={saveAxis.isPending}
-              onPress={() => pickedAxis && saveAxis.mutate(pickedAxis)}
+              onPress={() => pickedAxis && !overlap && saveAxis.mutate(pickedAxis)}
             />
             {(segments.length > 0 || suggested) && (
               <Button

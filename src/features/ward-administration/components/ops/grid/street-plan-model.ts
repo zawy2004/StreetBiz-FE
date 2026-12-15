@@ -253,17 +253,56 @@ function besideSpot(
   return start === undefined ? null : start + alongMeters / 2;
 }
 
+/** The stretch of street the slots on the other side of the street take: what a new slot faces. */
+export function facingExtents(layout: DesignerLayout, side: Side): [number, number][] {
+  return layout.slots
+    .filter((p) => p.side !== side)
+    .map((placed) => extent({ kind: 'slot', placed }));
+}
+
+/**
+ * The first slot of a side is moved off a slot facing it across the street, by half its length, so
+ * the two sides do not stand in mirrored pairs. A spot facing none stays as it is, and so does one
+ * with no room to move.
+ */
+function offsetFromFacing(
+  at: number,
+  alongMeters: number,
+  lengthMeters: number,
+  facing: readonly [number, number][],
+): number {
+  const half = alongMeters / 2;
+  const faces = (centre: number) =>
+    facing.some(
+      ([s, e]) =>
+        centre - half < e - FIT_TOLERANCE_METERS && centre + half > s + FIT_TOLERANCE_METERS,
+    );
+  if (!faces(at)) return at;
+  const lowest = half;
+  const highest = Math.max(lengthMeters - half, lowest);
+  const centres = facing.map(([s, e]) => (s + e) / 2);
+  return (
+    centres
+      .flatMap((c) => [c + half, c - half])
+      .filter((c) => c >= lowest - FIT_TOLERANCE_METERS && c <= highest + FIT_TOLERANCE_METERS)
+      // Not squarely facing another slot of the other side either.
+      .filter((c) => centres.every((o) => Math.abs(c - o) >= half - FIT_TOLERANCE_METERS))
+      .sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] ?? at
+  );
+}
+
 /**
  * Where a new item `alongMeters` long goes on a side: as close as it fits to the anchor slot (the
  * one last added or moved) when that is on this side. Otherwise just after the last one when the
  * street has room for it there, or in the middle of the widest gap between the items (or before
- * the first).
+ * the first). The first item of a side is kept off the slots facing it (`facing`).
  */
 export function freeSpot(
   items: readonly BayItem[],
   lengthMeters: number,
   alongMeters = LONGEST_TEMPLATE_METERS,
   anchorSlotId: number | null = null,
+  facing: readonly [number, number][] = [],
 ): number {
   if (anchorSlotId != null) {
     const beside = besideSpot(items, lengthMeters, alongMeters, anchorSlotId);
@@ -274,7 +313,8 @@ export function freeSpot(
   const gap = rowGapMeters(items);
   if (taken.length === 0 || lengthMeters - lastEnd >= gap + alongMeters) {
     const at = (taken.length ? lastEnd + gap : 0) + alongMeters / 2;
-    return Math.min(at, Math.max(lengthMeters - alongMeters / 2, 0));
+    const spot = Math.min(at, Math.max(lengthMeters - alongMeters / 2, 0));
+    return taken.length === 0 ? offsetFromFacing(spot, alongMeters, lengthMeters, facing) : spot;
   }
   let best: [number, number] = [lastEnd, Math.max(lastEnd, lengthMeters)];
   let from = 0;
@@ -308,7 +348,13 @@ export function planRow(
   ].sort((a, b) => a.placed.alongMeters - b.placed.alongMeters);
   const m = items.length;
   const count = Math.max(planned ?? m + 1, m);
-  const spot = freeSpot(items, Math.max(lengthMeters, 0), undefined, anchorSlotId);
+  const spot = freeSpot(
+    items,
+    Math.max(lengthMeters, 0),
+    undefined,
+    anchorSlotId,
+    facingExtents(layout, side),
+  );
   const bays: Bay[] = Array.from({ length: count }, (_, index) => {
     const item = items[index] ?? null;
     return { index, centerMeters: item ? item.placed.alongMeters : spot, item };
