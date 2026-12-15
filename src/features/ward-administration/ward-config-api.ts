@@ -147,6 +147,11 @@ export type WardZone = {
   /** How far either side of the zone's centre lines its area reaches: slots may only stand inside. */
   areaHalfWidthMeters?: number;
   /**
+   * The zone's own centre line: its area (this line, half width either side) is there from the day
+   * the zone is made, and every stretch lies inside it. Null on a zone made before it existed.
+   */
+  areaAxis?: ZoneStreetAxis | null;
+  /**
    * The stretches of street the slot plan is drawn along, one plan each, in order (a zone on a
    * street that bends, or in two places, has several). Empty = none drawn yet.
    */
@@ -195,6 +200,8 @@ export type UpsertZoneRequest = {
   quarterDiscountPercent: number | null;
   /** Null keeps what is stored (the default on a new zone). */
   areaHalfWidthMeters?: number | null;
+  /** A new zone's own centre line (two points picked on the map). Used on create only. */
+  areaAxis?: ZoneStreetAxis | null;
 };
 
 export type ZoneImpactItem = {

@@ -73,11 +73,15 @@ export type MapPoint = { latitude: number; longitude: number };
  */
 export type MapFocus = { key: number } & ({ point: MapPoint } | { area: readonly MapPoint[] });
 
-/** A zone's area on the map: one rectangle per centre line, and where its name is written. */
+/**
+ * A zone's area on the map: one rectangle per centre line, a line across the street at each end of
+ * every stretch (`limits`, two points each), and where its name is written.
+ */
 export type ZoneAreaShape = {
   zoneId: number;
   zoneName: string;
   rectangles: MapPoint[][];
+  limits?: MapPoint[][];
   labelAt: MapPoint;
 };
 
@@ -697,6 +701,22 @@ export function SlotGridMap({
     }),
     [zoneAreas, activeZoneId],
   );
+  const limitData = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: zoneAreas.flatMap((zone) =>
+        (zone.limits ?? []).map((line) => ({
+          type: 'Feature' as const,
+          properties: { active: zone.zoneId === activeZoneId },
+          geometry: {
+            type: 'LineString' as const,
+            coordinates: line.map((p) => [p.longitude, p.latitude]),
+          },
+        })),
+      ),
+    }),
+    [zoneAreas, activeZoneId],
+  );
   const accuracy = myLocation?.accuracy;
   const axisData = useMemo(
     () =>
@@ -765,6 +785,20 @@ export function SlotGridMap({
                 'line-width': ['case', ['get', 'active'], 2, 1],
                 'line-opacity': ['case', ['get', 'active'], 0.9, 0.45],
                 'line-dasharray': [3, 2],
+              }}
+            />
+          </Source>
+        )}
+
+        {zoneAreas.length > 0 && (
+          <Source id="ward-zone-limits" type="geojson" data={limitData}>
+            <Layer
+              id="ward-zone-limits-line"
+              type="line"
+              paint={{
+                'line-color': palette.light.primary,
+                'line-width': ['case', ['get', 'active'], 2.5, 1.5],
+                'line-opacity': ['case', ['get', 'active'], 0.95, 0.55],
               }}
             />
           </Source>

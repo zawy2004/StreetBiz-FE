@@ -137,7 +137,7 @@ export function IdleInspector() {
           text={
             mapPlacing.enabled
               ? 'Chạm hai đầu một đoạn vỉa hè để đặt ô trên đoạn đó, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
-              : 'Chạm hai điểm dọc đường để tạo khu vực, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
+              : 'Chạm hai điểm dọc đường để thêm đoạn vào một khu, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
           }
           className="text-body-sm text-muted"
         />
