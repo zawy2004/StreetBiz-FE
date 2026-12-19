@@ -200,7 +200,7 @@ describe('Chuyển nhượng ô: tạo yêu cầu', () => {
     expect(api.requestTransfer).not.toHaveBeenCalled();
   });
 
-  it('sends the request for this contract and the typed number', async () => {
+  it('sends the typed number in the stored 0XXXXXXXXX form', async () => {
     const user = userEvent.setup();
     api.requestTransfer.mockResolvedValue({ message: 'Đã gửi yêu cầu.' });
     open();
@@ -208,7 +208,7 @@ describe('Chuyển nhượng ô: tạo yêu cầu', () => {
     await user.type(await screen.findByLabelText('Số điện thoại người nhận'), '905999997');
     await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
 
-    await waitFor(() => expect(api.requestTransfer).toHaveBeenCalledWith({ contractId: 5, toVendorPhone: '905999997' }));
+    await waitFor(() => expect(api.requestTransfer).toHaveBeenCalledWith({ contractId: 5, toVendorPhone: '0905999997' }));
   });
 
   it('shows the reason the server refuses, apart from the phone field', async () => {

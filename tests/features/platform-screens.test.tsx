@@ -602,6 +602,18 @@ describe('PlatformConnection gate', () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(screen.getByText('Gõ đủ 10 số, bắt đầu bằng 0.')).toBeInTheDocument();
   });
+
+  it('signs in with the number as the +84 field shows it, in the stored 0XXXXXXXXX form', async () => {
+    const login = vi.spyOn(platformApi, 'login').mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    mount('/platform/categories', '/platform/categories', <CategoriesScreen />);
+
+    await user.type(screen.getByLabelText('Số điện thoại'), '905 000 005');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    await waitFor(() => expect(login).toHaveBeenCalledWith('0905000005', 'secret'));
+  });
 });
 
 describe('P03 categories', () => {
