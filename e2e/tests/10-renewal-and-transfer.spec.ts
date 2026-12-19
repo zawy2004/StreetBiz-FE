@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { approvedHousehold, payContractFees, rentSlot } from '../support/api';
+import { approvedHousehold, rentSlot } from '../support/api';
 import { ACCOUNTS, WARD_HAI_CHAU } from '../support/env';
 import { personAt } from '../support/ui';
 
@@ -79,7 +79,7 @@ test('a household hands its slot to another, which accepts, and the ward approve
   browser,
   request,
 }) => {
-  test.slow(); // two households, three instalments
+  test.slow(); // two households
   const from = await approvedHousehold(
     request,
     WARD_HAI_CHAU.id,
@@ -124,9 +124,9 @@ test('a household hands its slot to another, which accepts, and the ward approve
     ).toHaveCount(0);
   });
 
-  await test.step('the ward approves the handover once the sender owes nothing', async () => {
-    // The ward approves only a contract with every instalment paid (WardSlots.TransferChecks).
-    await payContractFees(request, from.vendor, contractId);
+  await test.step('the ward approves; instalments not yet due go with the contract', async () => {
+    // BR-27: only an overdue instalment or an unpaid fine blocks, on both sides. The first
+    // instalment is due today, so not overdue: the sender need not pay ahead.
     const ward = await personAt(browser, ACCOUNTS.wardHaiChau);
     await ward.page.goto('/ward/inbox');
     await ward.page.getByRole('button', { name: /^Hồ sơ vị trí/ }).click();
@@ -140,7 +140,7 @@ test('a household hands its slot to another, which accepts, and the ward approve
     await ward.page
       .getByRole('textbox', { name: /^Lý do quyết định/ })
       .fill('Hai bên đủ điều kiện (E2E).');
-    await expect(ward.page.getByText('Không còn phí và phạt chưa thanh toán')).toBeVisible();
+    await expect(ward.page.getByText(/^Không còn phí quá hạn hay phạt chưa nộp\./)).toBeVisible();
     await ward.page.getByRole('button', { name: 'Phê duyệt' }).click();
     await ward.page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click();
     await expect(ward.page.getByRole('button', { name: 'Phê duyệt' })).toHaveCount(0);
@@ -150,6 +150,11 @@ test('a household hands its slot to another, which accepts, and the ward approve
   await test.step('the slot is now the receiver’s', async () => {
     await receiver.page.goto('/vendor/slots/contracts');
     await expect(receiver.page.getByText(slotCode).first()).toBeVisible();
+    // ...and so are its instalments, starting with the one due today.
+    await receiver.page.goto('/vendor/finance');
+    await expect(
+      receiver.page.getByRole('button', { name: new RegExp(`^Ô ${slotCode} Kỳ 1/3`) }),
+    ).toContainText('CHƯA NỘP');
   });
 
   await sender.context.close();

@@ -352,45 +352,6 @@ export async function approvedHousehold(
   return { vendor, registrationId, shopName: name };
 }
 
-/**
- * The household pays every unpaid instalment of a contract through the sandbox gateway (checkout,
- * then the development-only confirm), as journey 09 does on screen.
- */
-export async function payContractFees(
-  request: APIRequestContext,
-  vendor: NewVendor,
-  contractId: number,
-) {
-  const fees = await ok<
-    Array<{ feeItemId: number; contractId: number; itemStatus: string; dueDate: string }>
-  >(await request.get(api('/vendor/finance/fees'), { headers: bearer(vendor.token) }), 'list fees');
-  // In order: an instalment cannot be paid before the one due earlier.
-  const unpaid = fees
-    .filter((f) => Number(f.contractId) === contractId && f.itemStatus !== 'PAID')
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  for (const fee of unpaid) {
-    const checkout = await ok<{ transactionId: number }>(
-      await request.post(api(`/vendor/finance/fees/${fee.feeItemId}/checkout`), {
-        headers: {
-          ...bearer(vendor.token),
-          'Idempotency-Key': `e2e-fee-${fee.feeItemId}-${Date.now()}`,
-        },
-        data: { provider: 'ZALOPAY' },
-      }),
-      `checkout fee ${fee.feeItemId}`,
-    );
-    await ok(
-      await request.post(
-        api(`/vendor/finance/payments/${checkout.transactionId}/sandbox-confirm`),
-        {
-          headers: bearer(vendor.token),
-        },
-      ),
-      `confirm fee ${fee.feeItemId}`,
-    );
-  }
-}
-
 /** Empties the account's cart, so a journey starts from what it adds itself. */
 export async function emptyCart(request: APIRequestContext, phone: string) {
   const token = await signInApi(request, phone);
