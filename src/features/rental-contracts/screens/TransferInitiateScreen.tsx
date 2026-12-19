@@ -8,6 +8,7 @@ import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { ErrorState, Skeleton, showToast } from '@/components/feedback';
 import type { ApiRegistration } from '@/core/api';
 import { sideApi, SideApiError } from '@/core/api/side-api';
+import { isValidPhone, toLocalPhone } from '@/core/utils/phone';
 import { REGISTRATIONS_KEY } from '@/features/business-registrations/useRegistrations';
 import { Callout } from '@/features/sidewalk-slots/components/Callout';
 import { ContractSummary } from '@/features/sidewalk-slots/components/ContractSummary';
@@ -19,9 +20,9 @@ import {
 import { hkdCode } from '@/features/sidewalk-slots/slot-format';
 import { useAuthStore } from '@/store/auth-store';
 
-/** "905999997" -> "+84 905 999 997"; display only, the request carries what was typed. */
+/** "905999997" -> "+84 905 999 997"; display only. */
 function readablePhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '').replace(/^84/, '').replace(/^0/, '');
+  const digits = toLocalPhone(phone).slice(1);
   return `+84 ${digits.replace(/(\d{3})(?=\d)/g, '$1 ')}`;
 }
 
@@ -48,7 +49,8 @@ export function TransferInitiateScreen() {
   });
 
   const submit = useMutation({
-    mutationFn: () => sideApi.requestTransfer({ contractId, toVendorPhone: phone }),
+    // The field shows "+84" and takes the 9 digits after it; accounts are stored as 0XXXXXXXXX.
+    mutationFn: () => sideApi.requestTransfer({ contractId, toVendorPhone: toLocalPhone(phone) }),
     onSuccess: (result) => {
       showToast(result.message);
       void queryClient.invalidateQueries({ queryKey: ['side', userId, 'transfers'] });
@@ -74,7 +76,7 @@ export function TransferInitiateScreen() {
 
   const handleSubmit = () => {
     setError(undefined);
-    if (phone.replace(/\D/g, '').length < 9) return setPhoneError('Số điện thoại chưa hợp lệ.');
+    if (!isValidPhone(phone)) return setPhoneError('Số điện thoại chưa hợp lệ.');
     setPhoneError(undefined);
     submit.mutate();
   };

@@ -11,6 +11,7 @@ import {
   type ApiFoodSafety,
   type ApiRegistration,
 } from '@/core/api';
+import { toLocalPhone } from '@/core/utils/phone';
 import { saveFile } from '@/core/utils/save-file';
 
 const cardClass =
@@ -180,7 +181,7 @@ function FilerSection({ registrationId, editable }: { registrationId: number; ed
     mutationFn: (clear: boolean) =>
       vendorRegistrationApi.setFiler(
         registrationId,
-        clear ? null : phone.trim(),
+        clear ? null : toLocalPhone(phone),
         clear ? null : relationship.trim(),
       ),
     onSuccess: (data) => {

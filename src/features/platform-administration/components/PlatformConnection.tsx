@@ -11,6 +11,7 @@ import {
   useSharedAdminSession,
   usePlatformSession,
 } from '../platform-api';
+import { toLocalPhone } from '@/core/utils/phone';
 import { useAuthStore } from '@/store/auth-store';
 
 export function PlatformConnection({ children }: { children: ReactNode }) {
@@ -39,7 +40,7 @@ export function PlatformConnection({ children }: { children: ReactNode }) {
       setBusy(true);
       setError(undefined);
       try {
-        await platformApi.login(phone, password);
+        await platformApi.login(toLocalPhone(phone), password);
         queryClient.removeQueries({ queryKey: ['platform'] });
       } catch (reason) {
         setError(reason instanceof PlatformApiError ? reason.message : 'Không thể đăng nhập.');
@@ -48,7 +49,7 @@ export function PlatformConnection({ children }: { children: ReactNode }) {
       }
     };
 
-    // No <form>: Enter does not send, exactly as before. The phone is sent as typed.
+    // No <form>: Enter does not send, exactly as before. The phone is sent in the stored 0XXXXXXXXX form.
     return (
       <Screen>
         <AppHeader title="Kết nối quản trị nền tảng" subtitle="Đăng nhập tài khoản quản trị để quản lý nền tảng" />

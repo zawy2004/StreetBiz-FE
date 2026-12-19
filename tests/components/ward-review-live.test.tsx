@@ -130,7 +130,9 @@ describe('ward review screens (live)', () => {
       '/ward/inbox/slot-transfers/:id',
       <WardCaseScreen kind="transfers" />,
     );
-    expect(await screen.findByText('Không còn phí và phạt chưa thanh toán')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^Không còn phí quá hạn hay phạt chưa nộp\./),
+    ).toBeInTheDocument();
     expect(screen.getByText('Chuyển nhượng ô')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Danh sách hồ sơ/ })).toHaveAttribute(

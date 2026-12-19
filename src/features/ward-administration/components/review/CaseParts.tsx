@@ -381,7 +381,7 @@ export function TransferLedgerPlate({
               size={18}
               color="currentColor"
             />
-            Phí và phạt chưa thanh toán
+            Phí quá hạn và phạt chưa nộp
           </dt>
           <dd className="flex items-center gap-sm">
             <span className="font-sign text-[36px] font-extrabold leading-none tracking-[-0.01em] [font-stretch:88%] font-tabular md:text-[44px]">
@@ -401,7 +401,9 @@ export function TransferLedgerPlate({
             ) : null}
           </dd>
           {!owes ? (
-            <dd className="text-[14px] font-medium">Không còn phí và phạt chưa thanh toán</dd>
+            <dd className="text-[14px] font-medium">
+              Không còn phí quá hạn hay phạt chưa nộp. Các kỳ chưa đến hạn chuyển sang bên nhận.
+            </dd>
           ) : null}
         </dl>
       ) : null}
