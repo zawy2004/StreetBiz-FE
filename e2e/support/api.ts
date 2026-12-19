@@ -360,3 +360,75 @@ export async function emptyCart(request: APIRequestContext, phone: string) {
     true,
   );
 }
+
+export type OpenStall = { storefrontId: number; dishes: { menuItemId: number; name: string }[] };
+
+/**
+ * A storefront on the household's contract with dishes that need no food-safety file, so buyers
+ * see them at once (journey 12 covers opening a stall and the ATTP path through the UI).
+ */
+export async function openStall(
+  request: APIRequestContext,
+  vendor: NewVendor,
+  registrationId: number,
+  contractId: number,
+  name: string,
+  dishes: { name: string; unitPrice: number; priceUnit: string }[],
+): Promise<OpenStall> {
+  const headers = bearer(vendor.token);
+  const store = await ok<{ storefrontId: number }>(
+    await request.post(api('/seller/storefronts'), {
+      headers,
+      data: {
+        registrationId,
+        contractId,
+        name,
+        description: 'Quầy dựng cho E2E.',
+        availabilityStatus: 'OPEN',
+      },
+    }),
+    'open storefront',
+  );
+  const categories = await ok<{ categoryId: number; name: string }[]>(
+    await request.get(api('/seller/storefronts/food-categories'), { headers }),
+    'food categories',
+  );
+  const dessert = categories.find((c) => c.name === 'Chè - Tráng miệng');
+  expect(dessert, 'seeded category "Chè - Tráng miệng"').toBeTruthy();
+  const made: OpenStall['dishes'] = [];
+  for (const dish of dishes) {
+    const photo = await ok<{ fileUrl: string }>(
+      await request.post(api('/uploads/menu-images'), {
+        headers,
+        multipart: { file: { ...CCCD_JPEG, name: 'mon.jpg' } },
+      }),
+      'upload dish photo',
+    );
+    const item = await ok<{ menuItemId: number }>(
+      await request.post(api(`/seller/storefronts/${store.storefrontId}/menu-items`), {
+        headers,
+        data: {
+          ...dish,
+          categoryId: dessert!.categoryId,
+          description: null,
+          nameEn: null,
+          availabilityStatus: 'AVAILABLE',
+          imageUrl: photo.fileUrl,
+        },
+      }),
+      `add dish ${dish.name}`,
+    );
+    made.push({ menuItemId: item.menuItemId, name: dish.name });
+  }
+  return { storefrontId: store.storefrontId, dishes: made };
+}
+
+/** The contract's permit: `/q/{qrPayload}` is what its QR code opens (permit and price board). */
+export async function permitOf(request: APIRequestContext, vendor: NewVendor, contractId: number) {
+  return ok<{ permitId: number; qrPayload: string }>(
+    await request.get(api(`/vendor/rental-contracts/${contractId}/permit`), {
+      headers: bearer(vendor.token),
+    }),
+    'permit',
+  );
+}
