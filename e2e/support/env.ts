@@ -24,6 +24,8 @@ export const ACCOUNTS = {
   wardSpecialist: '0983000004',
   /** VENDOR with storefront 1 "Bánh mì & Xôi Cô Lan" on slot BD-01, ward 10. */
   vendorCoLan: '0905000101',
+  /** PLATFORM_ADMIN (no ward): accounts, audit log, moderation. */
+  platformAdmin: '0900000001',
   /** CUSTOMER in ward 10. */
   customer: '0905000201',
 } as const;
