@@ -240,3 +240,162 @@ export async function approveRegistration(
 function uniqueIdNumber(): string {
   return `09${String(Date.now()).slice(-7)}${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
 }
+
+export type RentedSlot = {
+  contractId: number;
+  slotId: number;
+  slotCode: string;
+  applicationId: number;
+};
+
+/**
+ * The household applies for a free monthly slot in its ward and the ward approves (contract,
+ * permit and fee schedule are issued together) -- journey 02 drives this through the UI; specs
+ * that only need a household on a slot use this.
+ */
+export async function rentSlot(
+  request: APIRequestContext,
+  vendor: NewVendor,
+  registrationId: number,
+  wardUnitId: number,
+  termDays = 90,
+): Promise<RentedSlot> {
+  type Slot = {
+    slotId: number;
+    slotCode: string;
+    slotStatus: string;
+    rentalMode: string;
+    holdExpiresAt: string | null;
+  };
+  const slots = await ok<Slot[]>(
+    await request.get(api(`/sidewalk-slots?wardUnitId=${wardUnitId}&take=200`), {
+      headers: bearer(vendor.token),
+    }),
+    'list slots',
+  );
+  // Ordinary street slots (BD-06, TP-05...), not event-zone ones (they only let for the event),
+  // and not held for someone who opened the slot's page a moment ago.
+  const free = slots.filter(
+    (s) =>
+      s.slotStatus === 'AVAILABLE' &&
+      s.rentalMode === 'STANDARD' &&
+      /^[A-Z]{2}-\d+$/.test(s.slotCode) &&
+      !(s.holdExpiresAt && Date.parse(s.holdExpiresAt) > Date.now()),
+  );
+  expect(free.length, 'a free monthly slot in the ward').toBeGreaterThan(0);
+  // In random order: two journeys (or two runs) then rarely reach for the same slot, and a slot
+  // taken in between (409) just moves on to the next.
+  free.sort(() => Math.random() - 0.5);
+
+  let slot: Slot | undefined;
+  let applied: { data: { applicationId: number } } | undefined;
+  for (const candidate of free.slice(0, 5)) {
+    const response = await request.post(api('/vendor/rental-applications/open-slot'), {
+      headers: bearer(vendor.token),
+      data: {
+        registrationId,
+        slotId: candidate.slotId,
+        requestedTermDays: termDays,
+        commitmentsAccepted: true,
+      },
+    });
+    if (response.status() === 409) continue;
+    applied = await ok(response, 'apply for the slot');
+    slot = candidate;
+    break;
+  }
+  expect(slot && applied, 'a slot nobody else took first').toBeTruthy();
+  const applicationId = Number(applied!.data.applicationId);
+  const wardToken = await signInApi(request, ACCOUNTS.wardHaiChau);
+  const detail = await ok<{ status: string }>(
+    await request.get(api(`/ward/rental-applications/${applicationId}`), {
+      headers: bearer(wardToken),
+    }),
+    'read the application',
+  );
+  await ok(
+    await request.post(api(`/ward/rental-applications/${applicationId}/decision`), {
+      headers: bearer(wardToken),
+      data: { decision: 'APPROVE', reason: 'Đủ điều kiện (E2E).', expectedStatus: detail.status },
+    }),
+    'ward approves the application',
+  );
+  const contracts = await ok<Array<{ contractId: number; slotId: number; contractStatus: string }>>(
+    await request.get(api('/vendor/rental-contracts'), { headers: bearer(vendor.token) }),
+    'list contracts',
+  );
+  const contract = contracts.find((c) => Number(c.slotId) === Number(slot!.slotId));
+  expect(contract, 'the contract for the approved application').toBeTruthy();
+  return {
+    contractId: Number(contract!.contractId),
+    slotId: Number(slot!.slotId),
+    slotCode: slot!.slotCode,
+    applicationId,
+  };
+}
+
+/** A new household of the ward with an approved registration (journey 01 covers that UI). */
+export async function approvedHousehold(
+  request: APIRequestContext,
+  wardUnitId: number,
+  fullName: string,
+  shopName: (phone: string) => string,
+) {
+  const vendor = await registerVendor(request, wardUnitId, fullName);
+  const name = shopName(vendor.phone);
+  const registrationId = await fileRegistration(request, vendor, wardUnitId, name);
+  await approveRegistration(
+    request,
+    await signInApi(request, ACCOUNTS.wardHaiChau),
+    registrationId,
+  );
+  return { vendor, registrationId, shopName: name };
+}
+
+/**
+ * The household pays every unpaid instalment of a contract through the sandbox gateway (checkout,
+ * then the development-only confirm), as journey 09 does on screen.
+ */
+export async function payContractFees(
+  request: APIRequestContext,
+  vendor: NewVendor,
+  contractId: number,
+) {
+  const fees = await ok<
+    Array<{ feeItemId: number; contractId: number; itemStatus: string; dueDate: string }>
+  >(await request.get(api('/vendor/finance/fees'), { headers: bearer(vendor.token) }), 'list fees');
+  // In order: an instalment cannot be paid before the one due earlier.
+  const unpaid = fees
+    .filter((f) => Number(f.contractId) === contractId && f.itemStatus !== 'PAID')
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  for (const fee of unpaid) {
+    const checkout = await ok<{ transactionId: number }>(
+      await request.post(api(`/vendor/finance/fees/${fee.feeItemId}/checkout`), {
+        headers: {
+          ...bearer(vendor.token),
+          'Idempotency-Key': `e2e-fee-${fee.feeItemId}-${Date.now()}`,
+        },
+        data: { provider: 'ZALOPAY' },
+      }),
+      `checkout fee ${fee.feeItemId}`,
+    );
+    await ok(
+      await request.post(
+        api(`/vendor/finance/payments/${checkout.transactionId}/sandbox-confirm`),
+        {
+          headers: bearer(vendor.token),
+        },
+      ),
+      `confirm fee ${fee.feeItemId}`,
+    );
+  }
+}
+
+/** Empties the account's cart, so a journey starts from what it adds itself. */
+export async function emptyCart(request: APIRequestContext, phone: string) {
+  const token = await signInApi(request, phone);
+  const response = await request.delete(api('/cart'), { headers: bearer(token) });
+  expect(response.ok() || response.status() === 404, `empty cart: HTTP ${response.status()}`).toBe(
+    true,
+  );
+}
