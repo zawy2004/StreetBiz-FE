@@ -21,11 +21,17 @@ export function MySlotsTabs() {
   const { ref: nav, style: fade, update } = useScrollFade<HTMLElement>();
   const { pathname } = useLocation();
 
-  // On a narrow screen the strip scrolls sideways; keep the current tab in view.
+  // On a narrow screen the strip scrolls sideways; keep the current tab in view. Only the strip
+  // scrolls: scrollIntoView would also slide the app shell (overflow-hidden, still scrollable)
+  // sideways and open the page shifted.
   useEffect(() => {
-    nav.current
-      ?.querySelector('[aria-current="page"]')
-      ?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
+    const strip = nav.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && tab) {
+      const s = strip.getBoundingClientRect();
+      const t = tab.getBoundingClientRect();
+      strip.scrollLeft += t.left + t.width / 2 - (s.left + s.width / 2);
+    }
     update();
   }, [pathname, nav, update]);
 
