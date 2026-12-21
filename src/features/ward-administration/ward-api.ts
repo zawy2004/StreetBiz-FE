@@ -1105,6 +1105,9 @@ export const complianceApi = {
   /** Mẫu biên bản số 01 (NĐ 118/2021/NĐ-CP), filled with this violation's data, as a .docx blob. */
   downloadViolationDocument: (id: number): Promise<Blob> =>
     apiGetBlob(`/ward/violations/${id}/document`),
+  /** Quyết định xử phạt VPHC (Mẫu quyết định số 02, NĐ 118/2021/NĐ-CP) of a decided record, as a .docx blob. */
+  downloadPenaltyDecisionDocument: (id: number): Promise<Blob> =>
+    apiGetBlob(`/ward/violations/${id}/decision-document`),
   // Signer is never sent from here: the server takes it from the authenticated officer's own
   // account (UserAccounts.sanction_authority_title), never from client input.
   sanctionViolation: (

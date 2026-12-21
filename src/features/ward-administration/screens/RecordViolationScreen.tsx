@@ -301,6 +301,7 @@ export function RecordViolationScreen({
   const [deliveryRefusalReason, setDeliveryRefusalReason] = useState('');
   const [submittingDelivery, setSubmittingDelivery] = useState(false);
   const [downloadingDocument, setDownloadingDocument] = useState(false);
+  const [downloadingDecision, setDownloadingDecision] = useState(false);
 
   // Display only: "Áp dụng khung này" briefly rings the frame it filled in (nothing is sent).
   const [flashSanction, setFlashSanction] = useState(false);
@@ -325,6 +326,26 @@ export function RecordViolationScreen({
       showToast(err instanceof Error ? err.message : 'Lỗi tải biên bản');
     } finally {
       setDownloadingDocument(false);
+    }
+  };
+
+  const downloadDecision = async () => {
+    if (!createdViolation) return;
+    setDownloadingDecision(true);
+    try {
+      const blob = await complianceApi.downloadPenaltyDecisionDocument(
+        createdViolation.violationId,
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `QD_XuPhat_${createdViolation.violationId}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi tải quyết định xử phạt');
+    } finally {
+      setDownloadingDecision(false);
     }
   };
 
@@ -408,7 +429,8 @@ export function RecordViolationScreen({
           exhibits: exhibitInputs.length > 0 ? exhibitInputs : undefined,
           occurredAt: occurredAt ? (vnLocalToIso(occurredAt) ?? undefined) : undefined,
           inspectionScanId: scanId ? Number(scanId) : undefined,
-          verificationNote: !scanId && verificationNote.trim() ? verificationNote.trim() : undefined,
+          verificationNote:
+            !scanId && verificationNote.trim() ? verificationNote.trim() : undefined,
         });
         setCreatedViolation(res);
         // The rate that applies is the one in force on the violation date, for this violation's own type.
@@ -1253,16 +1275,28 @@ export function RecordViolationScreen({
                     </p>
                   ) : null}
                 </div>
-                {isLiveApi && (
-                  <Button
-                    label={downloadingDocument ? 'Đang tải...' : 'Tải biên bản (.docx)'}
-                    variant="outline"
-                    fullWidth={false}
-                    icon={<Icon name="file-document-outline" size={18} color="currentColor" />}
-                    disabled={downloadingDocument}
-                    onPress={downloadDocument}
-                  />
-                )}
+                <div className="flex flex-wrap gap-xs">
+                  {isLiveApi && (
+                    <Button
+                      label={downloadingDocument ? 'Đang tải...' : 'Tải biên bản (.docx)'}
+                      variant="outline"
+                      fullWidth={false}
+                      icon={<Icon name="file-document-outline" size={18} color="currentColor" />}
+                      disabled={downloadingDocument}
+                      onPress={downloadDocument}
+                    />
+                  )}
+                  {isLiveApi && decided && (
+                    <Button
+                      label={downloadingDecision ? 'Đang tải...' : 'Tải quyết định xử phạt (.docx)'}
+                      variant="outline"
+                      fullWidth={false}
+                      icon={<Icon name="file-document-outline" size={18} color="currentColor" />}
+                      disabled={downloadingDecision}
+                      onPress={downloadDecision}
+                    />
+                  )}
+                </div>
               </div>
             ) : null
           }
@@ -1419,7 +1453,10 @@ export function RecordViolationScreen({
                     onVerificationNote={setVerificationNote}
                     onScanNow={
                       sourceReportId
-                        ? () => navigate(`/ward/patrol?sourceReportId=${encodeURIComponent(sourceReportId)}`)
+                        ? () =>
+                            navigate(
+                              `/ward/patrol?sourceReportId=${encodeURIComponent(sourceReportId)}`,
+                            )
                         : null
                     }
                   />
@@ -1561,7 +1598,11 @@ export function RecordViolationScreen({
               ) : null}
 
               {createdViolation.evidence ? (
-                <SheetSection icon="shield-check-outline" id={ids.evidence} title="Căn cứ và chứng cứ">
+                <SheetSection
+                  icon="shield-check-outline"
+                  id={ids.evidence}
+                  title="Căn cứ và chứng cứ"
+                >
                   <EvidenceChain
                     evidence={createdViolation.evidence}
                     onOpenFile={(fileUrl) => {

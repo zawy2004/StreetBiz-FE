@@ -386,6 +386,10 @@ export const financeApi = {
   penaltyTreasury: (penaltyId: number) =>
     apiGet<PenaltyTreasuryDto>(`/vendor/finance/penalties/${penaltyId}/treasury`),
 
+  /** The household's copy of the Quyết định xử phạt VPHC behind this fine, as a .docx blob. */
+  penaltyDecisionDocument: (penaltyId: number) =>
+    apiGetBlob(`/vendor/finance/penalties/${penaltyId}/decision-document`),
+
   /** The receipt (a file from `uploadEvidenceFile`) for the ward to check; 409 while one is waiting. */
   submitPenaltyReceipt: (penaltyId: number, body: SubmitPenaltyReceiptBody) =>
     apiPost<PenaltyReceiptDto>(`/vendor/finance/penalties/${penaltyId}/receipts`, body),

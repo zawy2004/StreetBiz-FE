@@ -47,7 +47,7 @@ test('a revoked permit reads as invalid on its public QR page', async ({ browser
       .fill('Bày hàng lấn ra lòng đường nhiều lần sau khi đã bị nhắc nhở.');
     await ward
       .getByRole('textbox', { name: /^Căn cứ/ })
-      .fill('Điều 5 hợp đồng thuê ô; Điều 12 NĐ 100/2019/NĐ-CP.');
+      .fill('khoản 3 Điều 6 hợp đồng thuê ô; Điều 21 Nghị định 165/2024/NĐ-CP');
     await ward.getByRole('button', { name: 'Gửi thông báo dự kiến thu hồi' }).click();
     await expect(ward).toHaveURL(/\/ward\/revocations\/\d+$/);
     await expect(ward.getByRole('heading', { name: `Thu hồi ô ${slotCode}` })).toBeVisible();
