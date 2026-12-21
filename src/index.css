@@ -380,6 +380,14 @@ div:has(> .mapboxgl-canvas-container):focus-visible,
   cursor: crosshair;
 }
 
+/* The app shell's wrappers: overflow is cut off but, unlike overflow: hidden, the box can never be
+   scrolled, so scrollIntoView or focus on something in a screen cannot slide the whole app
+   sideways. Older browsers without clip keep hidden. */
+.shell-clip {
+  overflow: hidden;
+  overflow: clip;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }
