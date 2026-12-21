@@ -15,11 +15,13 @@ import {
   type SidewalkSlot,
 } from '@/core/api/side-api';
 import { Callout } from '@/features/sidewalk-slots/components/Callout';
+import { SlotSurveyPanel } from '@/features/sidewalk-slots/components/SlotSurveyPanel';
 import { contractProgress } from '@/features/sidewalk-slots/my-slots-view';
 import { formatAreaSqm, formatHours, formatSize } from '@/features/sidewalk-slots/slot-format';
 import { BUSINESS_CATEGORY_LABELS } from '@/features/sidewalk-slots/slot-stats';
 import { useAuthStore } from '@/store/auth-store';
 import { TermRing } from '../components/TermRing';
+import { useContractDocument } from '../useContractDocument';
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('vi-VN');
 
@@ -57,6 +59,8 @@ export function ContractDetailScreen() {
   const openRenewal = renewals.data?.find(
     (r) => r.renewalStatus === 'PENDING' || r.renewalStatus === 'UNDER_REVIEW',
   );
+
+  const contractFile = useContractDocument();
 
   const withdrawRenewal = useMutation({
     mutationFn: () => sideApi.withdrawRenewal(contractId, openRenewal!.renewalId),
@@ -207,6 +211,14 @@ export function ContractDetailScreen() {
               <Stat label="Mã hợp đồng">{`#${data.contractId}`}</Stat>
             </dl>
 
+            <Button
+              label="Tải hợp đồng (.docx)"
+              variant="outline"
+              loading={contractFile.downloadingId === data.contractId}
+              onPress={() => void contractFile.download(data.contractId)}
+              icon={<Icon name="download" size={18} color="currentColor" />}
+            />
+
             {expiringSoon && !openRenewal && (
               <Callout tone="pending">
                 Hợp đồng sắp hết hạn. Gia hạn để tiếp tục thuê ô này.
@@ -258,6 +270,7 @@ export function ContractDetailScreen() {
 
         {actions ? <div className="min-w-0 xl:col-start-2 xl:row-start-1">{actions}</div> : null}
         <div className="flex min-w-0 flex-col gap-lg xl:col-start-1 xl:row-start-2">
+          {data.survey ? <SlotSurveyPanel survey={data.survey} /> : null}
           <ContractTimeline contract={data} openRenewal={openRenewal} today={today} />
           {renewals.data && renewals.data.length > 0 ? (
             <RenewalHistory renewals={renewals.data} />

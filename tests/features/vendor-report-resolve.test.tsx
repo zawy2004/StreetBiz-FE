@@ -144,7 +144,7 @@ describe('resolve panel (WARD-19)', () => {
       '  Giá bán đúng bảng giá  ',
     );
     await user.click(screen.getByRole('button', { name: 'Bác phản ánh' }));
-    expect(onResolve).toHaveBeenCalledWith('DISMISSED', 'Giá bán đúng bảng giá', null);
+    expect(onResolve).toHaveBeenCalledWith('DISMISSED', 'Giá bán đúng bảng giá', null, null);
   });
 
   it('needs a note to record a mediation and keeps the refund within the amount charged', async () => {
@@ -168,7 +168,35 @@ describe('resolve panel (WARD-19)', () => {
       target: { value: '20000' },
     });
     await user.click(screen.getByRole('button', { name: 'Xác nhận đã hoà giải' }));
-    expect(onResolve).toHaveBeenCalledWith('MEDIATED', 'Đã hoàn tiền tại quầy', 20000);
+    expect(onResolve).toHaveBeenCalledWith('MEDIATED', 'Đã hoàn tiền tại quầy', 20000, null);
+  });
+
+  it('closes an unconfirmed report with what the officer saw and a surprise-check window', async () => {
+    const user = userEvent.setup();
+    const { onResolve } = panel();
+
+    await user.click(screen.getByRole('radio', { name: /Chưa xác lập được vi phạm/ }));
+    const button = screen.getByRole('button', { name: 'Đóng phản ánh, kiểm tra đột xuất' });
+    await user.click(button);
+    expect(onResolve).not.toHaveBeenCalled();
+    expect(screen.getByText('Ghi lại cán bộ đã thấy gì khi đến kiểm tra.')).toBeInTheDocument();
+
+    await user.type(
+      screen.getByLabelText('Kết quả kiểm tra tại chỗ (người phản ánh sẽ đọc)'),
+      'Quầy đã thu gọn trong ô',
+    );
+    const days = screen.getByLabelText('Kiểm tra đột xuất trong (ngày)');
+    expect(days).toHaveValue('7');
+    await user.clear(days);
+    await user.type(days, '45');
+    expect(screen.getByText('Từ 1 đến 30 ngày.')).toBeInTheDocument();
+    await user.click(button);
+    expect(onResolve).not.toHaveBeenCalled();
+
+    await user.clear(days);
+    await user.type(days, '14');
+    await user.click(button);
+    expect(onResolve).toHaveBeenCalledWith('NOT_CONFIRMED', 'Quầy đã thu gọn trong ô', null, 14);
   });
 
   it('offers no refund field for a report without a charged amount', () => {
@@ -256,6 +284,7 @@ describe('ward report detail (live)', () => {
         outcome: 'MEDIATED',
         note: 'Đã hoàn tiền',
         refundAmount: 20000,
+        followUpDays: null,
       }),
     );
     expect(
@@ -334,7 +363,7 @@ describe('ward report list filters', () => {
 });
 
 describe('record form raised from a report', () => {
-  it('fills the description, the evidence and the suggested type, and sends sourceReportId', async () => {
+  const mockRecordDeps = () => {
     vi.spyOn(wardVendorReportsApi, 'get').mockResolvedValue(
       report({ evidenceUrl: '/api/uploads/evidence/8/0123456789abcdef0123456789abcdef.jpg' }),
     );
@@ -360,17 +389,23 @@ describe('record form raised from a report', () => {
     vi.spyOn(wardApi, 'me').mockResolvedValue({ sanctionAuthorityTitle: null } as never);
     vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue({ slots: [] } as never);
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([]);
-    const record = vi.spyOn(complianceApi, 'recordViolation').mockRejectedValue(new Error('stop'));
-    const user = userEvent.setup();
+    return vi.spyOn(complianceApi, 'recordViolation').mockRejectedValue(new Error('stop'));
+  };
+  const mountRecord = (query: string) =>
     render(
-      <MemoryRouter
-        initialEntries={['/ward/patrol/violations/new?sourceReportId=10&vendorId=8&slotId=5']}
-      >
+      <MemoryRouter initialEntries={[`/ward/patrol/violations/new?${query}`]}>
         <Routes>
           <Route path="/ward/patrol/violations/new" element={<RecordViolationScreen />} />
         </Routes>
       </MemoryRouter>,
     );
+  const VERIFICATION =
+    'Đối chiếu hai phản ánh độc lập #10 và #12 cùng ngày, hộ kinh doanh thừa nhận khi được gọi điện.';
+
+  it('fills the description, the evidence and the suggested type, and will not send a report alone', async () => {
+    const record = mockRecordDeps();
+    const user = userEvent.setup();
+    mountRecord('sourceReportId=10&vendorId=8&slotId=5');
 
     expect(await screen.findByText(/Lập từ phản ánh #10 của người dân/)).toBeInTheDocument();
     const description = screen.getByLabelText('Mô tả chi tiết vi phạm tại hiện trường');
@@ -385,7 +420,23 @@ describe('record form raised from a report', () => {
       ),
     );
 
-    await user.click(screen.getByRole('button', { name: 'Lập biên bản vi phạm (Bước 1)' }));
+    // Điều 59: a citizen's report is a lead, not a basis. Without a scan the officer verifies in
+    // writing, naming each source checked.
+    expect(
+      screen.getByText('Phản ánh của người dân chỉ là nguồn tin, chưa đủ để lập biên bản.'),
+    ).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Lập biên bản vi phạm (Bước 1)' });
+    await user.click(submit);
+    expect(record).not.toHaveBeenCalled();
+
+    const note = screen.getByLabelText(/Biên bản xác minh \(Điều 59 Luật XLVPHC\)/);
+    await user.type(note, 'Quá ngắn');
+    await user.click(submit);
+    expect(record).not.toHaveBeenCalled();
+
+    await user.clear(note);
+    await user.type(note, VERIFICATION);
+    await user.click(submit);
     await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
     expect(record.mock.calls[0]![0]).toMatchObject({
       vendorId: 8,
@@ -393,6 +444,30 @@ describe('record form raised from a report', () => {
       violationType: 'PRICE_ABOVE_POSTED',
       evidenceUrl: '/api/uploads/evidence/8/0123456789abcdef0123456789abcdef.jpg',
       sourceReportId: 10,
+      verificationNote: VERIFICATION,
     });
+    expect(record.mock.calls[0]![0].inspectionScanId).toBeUndefined();
+  });
+
+  it('rests the record on the officer scan carried from patrol, with no verification asked', async () => {
+    const record = mockRecordDeps();
+    const user = userEvent.setup();
+    mountRecord('sourceReportId=10&vendorId=8&slotId=5&scanId=77');
+
+    expect(await screen.findByText(/lượt quét mã QR #77 của bạn tại ô/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Biên bản xác minh/)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /Bán cao hơn giá niêm yết/ })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Lập biên bản vi phạm (Bước 1)' }));
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    expect(record.mock.calls[0]![0]).toMatchObject({
+      sourceReportId: 10,
+      inspectionScanId: 77,
+    });
+    expect(record.mock.calls[0]![0].verificationNote).toBeUndefined();
   });
 });

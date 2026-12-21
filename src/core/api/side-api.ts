@@ -69,12 +69,7 @@ export type FeeComponent = {
 };
 
 export type StreetFeatureType =
-  | 'TRANSFORMER'
-  | 'HYDRANT'
-  | 'TREE'
-  | 'LIGHT_POLE'
-  | 'BUS_STOP'
-  | 'PARKING';
+  'TRANSFORMER' | 'HYDRANT' | 'TREE' | 'LIGHT_POLE' | 'BUS_STOP' | 'PARKING';
 
 export type StreetFeature = {
   featureId: number;
@@ -198,6 +193,28 @@ export type RentalContract = {
   updatedAt: string | null;
   /** Whether a digital permit exists yet. Absent on an older API, where every contract is asked. */
   hasPermit?: boolean;
+  /** The ground the contract lets; given when one contract is read, not in the list. */
+  survey?: SlotSurvey | null;
+};
+
+/** A let slot's size, orientation, neighbours and fixed marks, for checking it with a tape. */
+export type SlotSurvey = {
+  /** CONTRACT: recorded at signing. SLOT: the slot's current figures. */
+  source: 'CONTRACT' | 'SLOT';
+  latitude: number;
+  longitude: number;
+  widthMeters: number | null;
+  lengthMeters: number | null;
+  areaSquareMeters: number | null;
+  bearingDegrees: number | null;
+  neighbors: { slotCode: string; edgeGapMeters: number; directionDegrees: number }[];
+  landmarks: {
+    label: string;
+    featureType: string;
+    alongMeters: number;
+    crossMeters: number;
+    directionDegrees: number;
+  }[];
 };
 
 export type RenewalRequest = {
@@ -293,6 +310,8 @@ export async function sideRequest<T>(
   path: string,
   init: RequestInit = {},
   token = getAccessToken() ?? '',
+  /** 'blob' for a file download; the default reads the JSON body. */
+  responseType: 'json' | 'blob' = 'json',
 ): Promise<T> {
   const base = env.apiBaseUrl.replace(/\/$/, '');
   if (!base) throw new SideApiError(0, 'Ứng dụng chưa được cấu hình địa chỉ máy chủ.');
@@ -308,10 +327,7 @@ export async function sideRequest<T>(
       },
     });
   } catch {
-    throw new SideApiError(
-      0,
-      'Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.',
-    );
+    throw new SideApiError(0, 'Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.');
   }
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))) as {
@@ -344,6 +360,7 @@ export async function sideRequest<T>(
     );
   }
   if (response.status === 204) return undefined as T;
+  if (responseType === 'blob') return response.blob() as Promise<T>;
   return response.json() as Promise<T>;
 }
 
@@ -352,7 +369,9 @@ function query(params: Record<string, string | number | boolean | undefined>): s
     string,
     string | number | boolean,
   ][];
-  return entries.length ? '?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&') : '';
+  return entries.length
+    ? '?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+    : '';
 }
 
 export const sideApi = {
@@ -434,6 +453,9 @@ export const sideApi = {
     }),
   getPermit: (contractId: number) =>
     sideRequest<DigitalPermit>(`/vendor/rental-contracts/${contractId}/permit`),
+  /** The contract as a .docx, filled in by the backend. */
+  contractDocument: (contractId: number) =>
+    sideRequest<Blob>(`/vendor/rental-contracts/${contractId}/document`, {}, undefined, 'blob'),
 
   // SIDE-11
   proposeSlot: (body: {

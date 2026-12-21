@@ -45,6 +45,7 @@ export const RESOLUTION_LABELS: Record<
 > = {
   DISMISSED: { label: 'Không chấp nhận', tone: 'neutral' },
   MEDIATED: { label: 'Đã hoà giải', tone: 'ok' },
+  NOT_CONFIRMED: { label: 'Chưa xác lập được vi phạm', tone: 'pending' },
   VIOLATION_RECORDED: { label: 'Đã lập biên bản', tone: 'ok' },
 };
 

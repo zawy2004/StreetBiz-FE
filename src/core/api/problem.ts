@@ -133,7 +133,11 @@ export function toApiError(status: number | undefined, body: unknown): ApiError 
 
   // For AppExceptions the backend puts the human message in `detail`; for
   // validation failures `detail` is absent, so prefer the first field message.
-  const message = problem.detail ?? Object.values(fieldErrors)[0]?.[0] ?? FALLBACK_MESSAGES[code];
+  // The API's catch-all 500 carries a generic line (English on older APIs): show ours instead.
+  const message =
+    problem.title === 'server_error'
+      ? FALLBACK_MESSAGES.server_error
+      : (problem.detail ?? Object.values(fieldErrors)[0]?.[0] ?? FALLBACK_MESSAGES[code]);
 
   return new ApiError(code, status, message, fieldErrors, problem.retryAfterSeconds);
 }
@@ -174,7 +178,8 @@ export function formatWait(seconds: number): string {
  */
 export function errorMessageWithWait(error: unknown): string {
   const message = errorMessage(error);
-  if (!(error instanceof ApiError) || error.status !== 429 || !error.retryAfterSeconds) return message;
+  if (!(error instanceof ApiError) || error.status !== 429 || !error.retryAfterSeconds)
+    return message;
   const base = message.replace(/\s*(Vui lòng )?thử lại sau\.?\s*$/i, '').trimEnd();
   return `${base}${base && !/[.!?]$/.test(base) ? '.' : ''} Vui lòng thử lại sau ${formatWait(error.retryAfterSeconds)}.`.trim();
 }

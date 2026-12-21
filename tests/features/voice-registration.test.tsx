@@ -414,8 +414,11 @@ describe('confirm card', () => {
     await screen.findByText('Phường Hải Châu');
     const submit = screen.getByRole('button', { name: 'Đúng, nộp' });
     expect(submit).toBeDisabled();
-    expect(screen.getByText('Bật cam kết an toàn thực phẩm để nộp.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByText('Bật đủ các cam kết (an toàn thực phẩm và Mẫu số 1) để nộp.')).toBeInTheDocument();
+    const [foodSafety, form68] = screen.getAllByRole('checkbox');
+    fireEvent.click(foodSafety!);
+    expect(screen.getByRole('button', { name: 'Đúng, nộp' })).toBeDisabled();
+    fireEvent.click(form68!);
     expect(screen.getByRole('button', { name: 'Đúng, nộp' })).toBeEnabled();
   });
 
@@ -433,7 +436,7 @@ describe('confirm card', () => {
     await screen.findByText('Phường Hải Châu');
     // Nothing is in the wizard draft until the tap.
     expect(useNewRegistrationStore.getState().businessLine).toBe('');
-    fireEvent.click(screen.getByRole('checkbox'));
+    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
     fireEvent.click(screen.getByRole('button', { name: 'Đúng, nộp' }));
 
     expect(await screen.findByText('Đã nộp hồ sơ Bún bò Cô Hoa')).toBeInTheDocument();
@@ -451,6 +454,16 @@ describe('confirm card', () => {
       foodSafetyCommitment: true,
       ownerDateOfBirth: '1975-03-02',
       idType: 'CCCD',
+      // Mẫu số 1: the lines table from what was said, no premises for an itinerant seller.
+      businessLines: [
+        { lineCode: '', lineName: 'Bún bò', isMain: true },
+        { lineCode: '', lineName: 'bánh mì', isMain: false },
+      ],
+      noFixedLocation: true,
+      commitDataSharing: true,
+      commitEligibility: true,
+      commitTruthful: true,
+      commitPremises: false,
     });
     expect(voiceApi.confirm).toHaveBeenCalledWith(
       77,

@@ -46,6 +46,8 @@ type Props = {
  * the verdict in large words on a pale wash of its tone, the ward stamp only while the
  * permit is valid, then whose stall it is and how long the permit runs.
  */
+const vi = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+
 export function PermitVerdictCard({ result, checkedAt, headingRef }: Props) {
   if (!result.permitId) {
     const tone = VERDICT_TONES.danger;
@@ -157,6 +159,11 @@ export function PermitVerdictCard({ result, checkedAt, headingRef }: Props) {
             <dd className="text-[17px] font-semibold leading-snug text-text">
               {result.slotCode ?? '—'}
             </dd>
+            {result.slotSize ? (
+              <dd className="text-body-sm text-muted">
+                {`Rộng ${vi(result.slotSize.widthMeters)} m × dài ${vi(result.slotSize.lengthMeters)} m (${vi(result.slotSize.areaSquareMeters)} m²)`}
+              </dd>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1 bg-card p-sm md:p-md">
             <dt className="text-body-xs text-muted">

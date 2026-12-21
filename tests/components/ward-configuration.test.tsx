@@ -19,6 +19,7 @@ import {
 import { PenaltyScheduleScreen } from '@/features/ward-administration/screens/PenaltyScheduleScreen';
 import { PricingScheduleScreen } from '@/features/ward-administration/screens/PricingScheduleScreen';
 import { SlotGridEditorScreen } from '@/features/ward-administration/screens/SlotGridEditorScreen';
+import { mapPlacing } from '@/features/ward-administration/components/ops/grid/map-placing';
 import { useAuthStore } from '@/store/auth-store';
 
 vi.mock('@/core/config/env', () => ({
@@ -222,6 +223,40 @@ describe('WARD-03 penalty schedule', () => {
     );
   });
 
+  it('records what the decree allows besides the fine, off unless ticked', async () => {
+    vi.spyOn(wardConfigApi, 'penaltyOverview').mockResolvedValue(types);
+    const save = vi.spyOn(wardConfigApi, 'setPenaltyRate').mockResolvedValue(types[0]!);
+    mount(<PenaltyScheduleScreen />);
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Đặt mức mới' }))[0]!);
+    fireEvent.change(screen.getByLabelText('Văn bản (số hiệu)'), { target: { value: 'Nghị định 168/2024/NĐ-CP' } });
+    fireEvent.change(screen.getByLabelText('Điều'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Khoản'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Hành vi theo văn bản'), { target: { value: 'kinh doanh trái phép' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Cảnh cáo/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tước quyền sử dụng giấy phép/ }));
+
+    // A frame half filled, or upside down, cannot be saved.
+    fireEvent.change(screen.getByLabelText('Tước giấy phép tối thiểu (tháng)'), { target: { value: '3' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nhập đủ khung');
+    fireEvent.change(screen.getByLabelText('Tước giấy phép tối đa (tháng)'), { target: { value: '2' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('không được nhỏ hơn');
+    expect(screen.getByRole('button', { name: 'Lưu mức phạt' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Tước giấy phép tối đa (tháng)'), { target: { value: '6' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mức phạt' }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowsWarning: true,
+          permitSuspensionMinMonths: 3,
+          permitSuspensionMaxMonths: 6,
+          allowsConfiscation: false,
+        }),
+      ),
+    );
+  });
+
   it('explains a concurrent edit instead of a generic error', async () => {
     vi.spyOn(wardConfigApi, 'penaltyOverview').mockResolvedValue(types);
     vi.spyOn(wardConfigApi, 'setPenaltyRate').mockRejectedValue(new ApiError('conflict', 409, 'stale'));
@@ -401,6 +436,68 @@ describe('WARD-02 pricing & hours', () => {
 
 describe('WARD-01 slot grid', () => {
   const grid: WardSlotGrid = { slots: [], features: [], boundaryConfigured: false, clearanceCheckEnabled: false };
+  // The placing tabs are hidden on the screen for now; these tests still cover what they do.
+  beforeEach(() => {
+    mapPlacing.enabled = true;
+  });
+  afterEach(() => {
+    mapPlacing.enabled = false;
+  });
+
+  it('hides the placing tabs for now, and two taps still pick a stretch for a zone', async () => {
+    mapPlacing.enabled = false;
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
+    mount(<SlotGridEditorScreen />);
+
+    expect(await screen.findByText(/Thêm ô ở tab Sơ đồ/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
+
+    expect(screen.queryByRole('button', { name: /Đặt ô theo đoạn/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chướng ngại vật/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' })).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: new RegExp(`^Thêm đoạn này vào ${zone.zoneName}`) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đặt từng ô/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Rải hàng loạt/ })).not.toBeInTheDocument();
+  });
+
+  it('makes a new zone of a picked stretch: its ends the centre line, the stretch its own', async () => {
+    mapPlacing.enabled = false;
+    useToastStore.setState(useToastStore.getInitialState());
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
+    const made = { ...zone, zoneId: 9, zoneName: 'Phố mới', versionToken: 'v9' };
+    const create = vi.spyOn(wardConfigApi, 'createZone').mockResolvedValue(made);
+    const add = vi.spyOn(wardConfigApi, 'addStreetSegments').mockResolvedValue(made);
+    mount(<SlotGridEditorScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'map-click' }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
+
+    expect(screen.getByRole('heading', { name: 'Tạo khu vực mới' })).toBeInTheDocument();
+    // Both ends are there already: nothing more to tap.
+    expect(screen.queryByText(/Chạm hai điểm trên bản đồ: đầu và cuối khu/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Tên khu vực'), { target: { value: 'Phố mới' } });
+    fireEvent.change(screen.getByLabelText('Mã khu vực'), { target: { value: 'hc-pm' } });
+    fireEvent.change(screen.getByLabelText('Giá thuê mỗi ngày'), { target: { value: '30000' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Đoạn từ' }), { target: { value: 'A' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Đoạn đến' }), { target: { value: 'B' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tạo khu vực' }).at(-1)!);
+
+    const axis = { startLatitude: 16.05, startLongitude: 108.22, endLatitude: 16.0503, endLongitude: 108.22 };
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).toMatchObject({ zoneName: 'Phố mới', areaAxis: axis });
+    // Then the stretch itself, on the zone just made.
+    await waitFor(() => expect(add).toHaveBeenCalledWith(9, [axis], 'v9'));
+    await waitFor(() =>
+      expect(useToastStore.getState().message).toBe('Đã tạo khu vực Phố mới với 1 đoạn, xem ở Sơ đồ.'),
+    );
+  });
 
   it('says when the ward boundary is not configured', async () => {
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
@@ -526,8 +623,8 @@ describe('WARD-01 slot grid', () => {
     expect(axes[1]).toMatchObject({ startLatitude: 16.0503, endLongitude: 108.2203 });
   });
 
-  it("takes a line's points only inside the area of the zone shown", async () => {
-    // ~55 m north along lng 108.22: map-click and map-click-far are inside, map-click-east is not.
+  it('takes a line anywhere, and offers it to a zone unless it lies along a stretch', async () => {
+    // A stretch from map-click (its head) ~55 m north along lng 108.22.
     const stretch = {
       segmentId: 5,
       axis: { startLatitude: 16.05, startLongitude: 108.22, endLatitude: 16.0505, endLongitude: 108.22 },
@@ -536,24 +633,64 @@ describe('WARD-01 slot grid', () => {
     };
     vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([{ ...zone, streetSegments: [stretch] }]);
     vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
+    const add = vi
+      .spyOn(wardConfigApi, 'addStreetSegments')
+      .mockResolvedValue({ ...zone, versionToken: 't2' });
     mount(<SlotGridEditorScreen />);
     await screen.findByRole('button', { name: 'map-click' });
     fireEvent.click(screen.getByRole('button', { name: /^Khu vực: / }));
     fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(zone.zoneName) }));
     await screen.findByRole('button', { name: new RegExp(`^Khu vực: ${zone.zoneName}`) });
 
+    // Two points across the street from the zone's ends: taken, and offered to the zone only.
     fireEvent.click(screen.getByRole('button', { name: 'map-click-east' }));
-    expect(JSON.stringify(useToastStore.getState())).toContain('nằm ngoài vùng của khu');
-    expect(screen.queryByText(/Đã chấm điểm đầu/)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
+    expect(screen.getByText(/Đã chấm điểm đầu/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
-    expect(screen.getByText(/Dài khoảng 33 m, đoạn thẳng/)).toBeInTheDocument();
-    // A third point out to the east is refused: the line stays as it was.
-    useToastStore.setState(useToastStore.getInitialState());
+    // Or a new zone of its own.
+    expect(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' })).toBeEnabled();
+    expect(screen.getByLabelText('Thêm vào khu có sẵn')).toBeInTheDocument();
+
+    // A line from the zone's head: added to the zone, turned so it ends on the head.
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn lại đoạn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
     fireEvent.click(screen.getByRole('button', { name: 'map-click-east' }));
-    expect(JSON.stringify(useToastStore.getState())).toContain('nằm ngoài vùng của khu');
-    expect(screen.getByText(/Dài khoảng 33 m, đoạn thẳng/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Thêm đoạn này vào ${zone.zoneName}` }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect(add.mock.calls[0]![1]![0]).toMatchObject({
+      startLatitude: 16.0503,
+      startLongitude: 108.2203,
+      endLatitude: 16.05,
+      endLongitude: 108.22,
+    });
+  });
+
+  async function showZone(shown: WardZone) {
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([shown]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue(grid);
+    mount(<SlotGridEditorScreen />);
+    await screen.findByRole('button', { name: 'map-click' });
+    fireEvent.click(screen.getByRole('button', { name: /^Khu vực: / }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(shown.zoneName) }));
+    await screen.findByRole('button', { name: new RegExp(`^Khu vực: ${shown.zoneName}`) });
+  }
+
+  it('deletes an empty zone shown after confirming, but says why one with slots stays', async () => {
+    useToastStore.setState(useToastStore.getInitialState());
+    const remove = vi.spyOn(wardConfigApi, 'deleteZone').mockResolvedValue(undefined);
+    await showZone({ ...zone, slotCount: 2, featureCount: 1 });
+    expect(screen.queryByRole('button', { name: 'Xoá khu vực' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá khu vực' }));
+    expect(JSON.stringify(useToastStore.getState())).toContain('còn 2 ô, 1 chướng ngại vật');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+    cleanup();
+
+    await showZone({ ...zone, slotCount: 0, featureCount: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá khu vực' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xoá' }));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    expect(remove).toHaveBeenCalledWith(expect.objectContaining({ zoneId: 1 }));
+    expect(JSON.stringify(useToastStore.getState())).toContain('Đã xoá khu vực');
   });
 
   it('takes a line for a new zone anywhere in the ward, but not outside it', async () => {
@@ -590,7 +727,8 @@ describe('WARD-01 slot grid', () => {
     mount(<SlotGridEditorScreen />);
     await screen.findByRole('button', { name: 'map-click' });
     expect(screen.getByLabelText('map-zone-areas')).toHaveTextContent(`${zone.zoneName}:1`);
-    expect(screen.getByLabelText('map-focus-area')).toHaveTextContent('none');
+    // Opened on "Tất cả": the whole ward is framed straight away.
+    expect(await screen.findByLabelText('map-focus-area')).toHaveTextContent('4');
 
     fireEvent.click(screen.getByRole('button', { name: /^Khu vực: / }));
     fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(zone.zoneName) }));
@@ -619,24 +757,9 @@ describe('WARD-01 slot grid', () => {
     expect(screen.getByText(/Chọn đoạn vỉa hè: chạm/)).toBeInTheDocument();
   });
 
-  it('takes no more points while the new-zone form is open for the line already picked', async () => {
-    await mountGrid();
-    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
-    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
-    expect(screen.getByRole('heading', { name: 'Tạo khu vực mới' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'map-click-east' }));
-
-    expect(JSON.stringify(useToastStore.getState())).toContain('Đang tạo khu vực');
-    // Closing the form: the line is still the two points, not three.
-    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
-    expect(screen.queryByText(/2 khúc thẳng/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Dài khoảng .*đoạn thẳng/)).toBeInTheDocument();
-  });
-
-  it('fills "Đoạn từ" and "Đoạn đến" of a new zone from the ends of the line, with a list to choose from', async () => {
-    // What the geocoder knows near either end: an intersection and a landmark.
+  it('names the ends of a new zone from two taps on the map, without making a stretch', async () => {
+    useToastStore.setState(useToastStore.getInitialState());
+    // What the geocoder knows near either tap: an intersection and a landmark.
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input));
       const [x, y] = url.searchParams.get('location')!.split(',').map(Number);
@@ -650,22 +773,30 @@ describe('WARD-01 slot grid', () => {
       return new Response(JSON.stringify({ address, location: { x, y } }));
     });
     await mountGrid();
-    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
-    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
-
-    const from = (await screen.findByRole('combobox', { name: 'Đoạn từ' })) as HTMLInputElement;
-    await waitFor(() => expect(from.value).toBe('Nút giao Bạch Đằng – Lê Duẩn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm khu vực' }));
+    expect(screen.getByRole('heading', { name: 'Tạo khu vực mới' })).toBeInTheDocument();
+    const from = screen.getByRole('combobox', { name: 'Đoạn từ' }) as HTMLInputElement;
     const to = screen.getByRole('combobox', { name: 'Đoạn đến' }) as HTMLInputElement;
+    expect(from.value).toBe('');
+    // The two taps are the zone's own centre line: it cannot be made before both are there.
+    expect(screen.getByText(/Chạm hai điểm trên bản đồ: đầu và cuối khu/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'map-click' }));
+    await waitFor(() => expect(from.value).toBe('Nút giao Bạch Đằng – Lê Duẩn'));
+    expect(to.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'map-click-far' }));
     await waitFor(() => expect(to.value).toBe('Nút giao Bạch Đằng – Lê Duẩn'));
 
-    // The other names near the end are one pick away, and a name can still be typed.
+    expect(screen.queryByText(/Chạm hai điểm trên bản đồ: đầu và cuối khu/)).not.toBeInTheDocument();
+    // The taps only name the ends: no line is picked, nothing to add to a zone.
+    expect(screen.queryByText(/Dài khoảng/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Đã chấm điểm đầu')).not.toBeInTheDocument();
+
+    // Another name near the end is one pick away.
     fireEvent.focus(to);
     const list = await screen.findByRole('listbox', { name: 'Gợi ý cho Đoạn đến' });
     fireEvent.mouseDown(within(list).getByRole('option', { name: 'Cầu Rồng' }));
     expect(to.value).toBe('Cầu Rồng');
-    fireEvent.change(to, { target: { value: 'Chợ Hàn' } });
-    expect(to.value).toBe('Chợ Hàn');
   });
 
   it("lists a slot's change history with who, what and why", async () => {
@@ -751,6 +882,18 @@ describe('WARD-01 slot grid', () => {
     expect(screen.getByText('Ô trên lưới (9/25 khớp bộ lọc)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /NVL-01\b/ })).toBeInTheDocument();
     expect(screen.queryByText(/Trang \d\/\d/)).not.toBeInTheDocument();
+  });
+
+  it('says why a rented slot cannot be moved or turned', async () => {
+    vi.spyOn(wardConfigApi, 'listZones').mockResolvedValue([zone]);
+    vi.spyOn(wardConfigApi, 'slotGrid').mockResolvedValue({
+      ...grid,
+      slots: [slot({ status: 'ACTIVE', canEditGeometry: false })],
+    });
+    mount(<SlotGridEditorScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /NVL-01/ }));
+    expect(screen.getByText(/Ô đang cho thuê: không dời, xoay hay đổi cỡ được/)).toBeInTheDocument();
   });
 
   it('explains why a slot with an open application cannot be suspended here', async () => {

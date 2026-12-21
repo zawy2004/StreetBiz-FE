@@ -9,17 +9,16 @@ const OTP_LINE = /\[DEV-SMS\] To (\S+): .*?(\d{6})/g;
  * API logs each SMS instead of sending it, so the test reads the code where a person would
  * read their phone. Polls because the log line can land a moment after the HTTP response.
  */
-export async function latestOtp(phone: string, timeoutMs = 10_000): Promise<string> {
+export async function latestOtp(
+  phone: string,
+  timeoutMs = 10_000,
+  /** How many codes the phone had already been sent: waits for a newer one. */
+  after = 0,
+): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    let text = '';
-    try {
-      text = readFileSync(E2E.apiLog, 'utf8');
-    } catch {
-      // Not written yet: keep polling until the deadline.
-    }
-    const codes = [...text.matchAll(OTP_LINE)].filter((m) => m[1] === phone);
-    const code = codes.at(-1)?.[2];
+    const codes = otpsSentTo(phone);
+    const code = codes.length > after ? codes.at(-1) : undefined;
     if (code) return code;
     if (Date.now() > deadline) {
       throw new Error(
@@ -29,6 +28,17 @@ export async function latestOtp(phone: string, timeoutMs = 10_000): Promise<stri
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+}
+
+/** Every code the API has "sent" to a phone so far, oldest first. */
+export function otpsSentTo(phone: string): string[] {
+  let text = '';
+  try {
+    text = readFileSync(E2E.apiLog, 'utf8');
+  } catch {
+    // Not written yet.
+  }
+  return [...text.matchAll(OTP_LINE)].filter((m) => m[1] === phone).map((m) => m[2] ?? '');
 }
 
 /** A phone number no seeded account uses, different on every call. */

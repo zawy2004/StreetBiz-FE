@@ -12,6 +12,8 @@ import type {
 export const SLOT_BLOCK_LAYER = 'scene-slot-blocks';
 /** The round pin over each slot in 3D; tappable like the block under it. */
 export const SLOT_PIN_LAYER = 'scene-slot-pins';
+/** The painted rectangle of each slot in 2D; a tap on it selects the slot (from zoom 17). */
+export const SLOT_PAD_LAYER = 'scene-slot-pads';
 
 // Layers that only belong to 3D (or 2D) stay on the map and are hidden rather than removed: the
 // map swaps its whole style when the view switches, and a layer removed in the same moment
@@ -23,13 +25,11 @@ type Polygons<P> = SceneCollection<{ type: 'Polygon'; coordinates: [number, numb
 type PinPoints = SceneCollection<{ type: 'Point'; coordinates: [number, number] }, SlotPinProps>;
 
 /**
- * 3D only: a round pin in the slot's status colour over every block, the same size at any tilt
- * and zoom, and from zoom 18 the slot code beside it. Drawn by the map (no DOM markers), so
- * panning moves them with the map instead of re-laying a hundred HTML elements.
+ * A text layer added while the map is still swapping in a style without fonts is rejected: wait
+ * until the current style declares its glyphs. Sticky, since every style this map uses declares
+ * them, and dropping a layer mid style-swap would race the swap like any other removal.
  */
-export function SlotPins({ data, visible = true }: { data: PinPoints; visible?: boolean }) {
-  // A text layer added while the map is still swapping in a style without fonts is rejected;
-  // wait until the current style declares its glyphs.
+function useGlyphs(): boolean {
   const { map } = useContext(MapContext) as {
     map?: {
       getStyle?: () => { glyphs?: string } | undefined;
@@ -40,8 +40,6 @@ export function SlotPins({ data, visible = true }: { data: PinPoints; visible?: 
   const [hasGlyphs, setHasGlyphs] = useState(false);
   useEffect(() => {
     if (!map) return;
-    // Sticky: every style this map uses declares glyphs, so once seen the label layer stays
-    // mounted (dropping it mid style-swap would race the swap, like any other removal).
     const check = () => {
       try {
         if (map.getStyle?.()?.glyphs) setHasGlyphs(true);
@@ -53,6 +51,28 @@ export function SlotPins({ data, visible = true }: { data: PinPoints; visible?: 
     map.on('styledata', check);
     return () => map.off('styledata', check);
   }, [map]);
+  return hasGlyphs;
+}
+
+/**
+ * A round pin in the slot's status colour over every block, the same size at any tilt and zoom,
+ * and from zoom 18 the slot's label beside it (its code, or its code and size when the data has
+ * one). Drawn by the map (no DOM markers), so panning moves them with the map instead of re-laying
+ * a hundred HTML elements.
+ *
+ * `visible` is the round pin, `labelsVisible` the label: a 2D map that draws slots as their own
+ * rectangles shows the labels without the pins.
+ */
+export function SlotPins({
+  data,
+  visible = true,
+  labelsVisible = visible,
+}: {
+  data: PinPoints;
+  visible?: boolean;
+  labelsVisible?: boolean;
+}) {
+  const hasGlyphs = useGlyphs();
 
   return (
     <Source id="scene-slot-pin-points" type="geojson" data={data}>
@@ -75,14 +95,17 @@ export function SlotPins({ data, visible = true }: { data: PinPoints; visible?: 
           type="symbol"
           minzoom={18}
           layout={{
-            visibility: visible ? 'visible' : 'none',
-            'text-field': ['get', 'slotCode'],
+            visibility: labelsVisible ? 'visible' : 'none',
+            'text-field': ['coalesce', ['get', 'label'], ['get', 'slotCode']],
             'text-font': ['Noto Sans Regular'],
             'text-size': 12,
             'text-anchor': 'left',
-            'text-offset': [1.1, 0],
+            // Beside the pin; with no pin the label sits close to the rectangle's centre.
+            'text-offset': visible ? [1.1, 0] : [0.4, 0],
             'text-allow-overlap': false,
             'text-optional': true,
+            // The slot being worked on keeps its label when neighbours' labels collide with it.
+            'symbol-sort-key': ['case', ['get', 'selected'], 0, 1],
           }}
           paint={{
             'text-color': '#111C2B',
@@ -91,6 +114,39 @@ export function SlotPins({ data, visible = true }: { data: PinPoints; visible?: 
           }}
         />
       )}
+    </Source>
+  );
+}
+
+/**
+ * The measurements of the selected slot, written at the middle of the sides they measure ("3 m"
+ * along the street, "2 m" across it). Always drawn in full: they are what the officer reads off.
+ */
+export function SlotEdgeLabels({
+  data,
+}: {
+  data: SceneCollection<{ type: 'Point'; coordinates: [number, number] }, { text: string }>;
+}) {
+  const hasGlyphs = useGlyphs();
+  if (!hasGlyphs) return null;
+  return (
+    <Source id="scene-slot-edge-labels" type="geojson" data={data}>
+      <Layer
+        id="scene-slot-edge-text"
+        type="symbol"
+        layout={{
+          'text-field': ['get', 'text'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        }}
+        paint={{
+          'text-color': '#B34000',
+          'text-halo-color': 'rgba(255,255,255,0.95)',
+          'text-halo-width': 1.6,
+        }}
+      />
     </Source>
   );
 }
@@ -125,7 +181,7 @@ export function SlotBlocks({ data, raised }: { data: Polygons<SlotBlockProps>; r
       {[
         <Layer
           key="pads"
-          id="scene-slot-pads"
+          id={SLOT_PAD_LAYER}
           type="fill"
           minzoom={17}
           layout={in2d}

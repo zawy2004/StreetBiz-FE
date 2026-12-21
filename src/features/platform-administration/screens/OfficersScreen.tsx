@@ -11,9 +11,11 @@ import { PanelButton } from '../components/AdminParts';
 import { formatDateTime } from '../components/admin-format';
 import { PlatformConnection } from '../components/PlatformConnection';
 import {
+  OFFICER_FUNCTIONS,
   platformApi,
   PlatformApiError,
   type OfficerCredential,
+  type OfficerFunction,
   type OfficerListParams,
   type PlatformOfficer,
 } from '../platform-api';
@@ -23,6 +25,7 @@ type Dialog =
   | { kind: 'create' }
   | { kind: 'status'; officer: PlatformOfficer }
   | { kind: 'title'; officer: PlatformOfficer }
+  | { kind: 'functions'; officer: PlatformOfficer }
   | { kind: 'reset'; officer: PlatformOfficer }
   | { kind: 'credential'; credential: OfficerCredential; created: boolean };
 
@@ -201,6 +204,13 @@ function OfficersContent() {
       {dialog?.kind === 'title' ? (
         <TitleDialog officer={dialog.officer} onClose={() => setDialog(undefined)} onDone={done} />
       ) : null}
+      {dialog?.kind === 'functions' ? (
+        <FunctionsDialog
+          officer={dialog.officer}
+          onClose={() => setDialog(undefined)}
+          onDone={done}
+        />
+      ) : null}
       {dialog?.kind === 'reset' ? (
         <ResetDialog
           officer={dialog.officer}
@@ -254,12 +264,20 @@ function OfficerRow({
             <span className="text-muted">Không có thẩm quyền ký quyết định xử phạt</span>
           )}
         </p>
+        <p className="mt-0.5 text-body-sm text-muted">
+          Hồ sơ đăng ký: {functionsText(officer.functions)}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-xs lg:justify-end">
         <PanelButton
           size="sm"
           label="Thẩm quyền ký"
           onPress={() => onAction({ kind: 'title', officer })}
+        />
+        <PanelButton
+          size="sm"
+          label="Chức năng"
+          onPress={() => onAction({ kind: 'functions', officer })}
         />
         <PanelButton
           size="sm"
@@ -303,6 +321,45 @@ function StatusBadge({ active }: { active: boolean }) {
 
 const PHONE = /^(0\d{9}|\+84\d{9})$/;
 
+const functionsText = (functions: OfficerFunction[] | undefined) =>
+  functions && functions.length > 0
+    ? OFFICER_FUNCTIONS.filter((f) => functions.includes(f.code))
+        .map((f) => f.label)
+        .join(', ')
+    : 'đủ ba bước (chưa phân chức năng)';
+
+/** Bước 5: one checkbox per step of a registration file; at least one stays ticked. */
+function FunctionPicker({
+  value,
+  onChange,
+}: {
+  value: OfficerFunction[];
+  onChange: (next: OfficerFunction[]) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-xs">
+      <legend className="mb-xs text-body-md font-semibold text-text">
+        Chức năng xử lý hồ sơ đăng ký
+      </legend>
+      {OFFICER_FUNCTIONS.map((f) => (
+        <label key={f.code} className="flex items-center gap-sm text-body-md text-text">
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-[rgb(var(--c-primary))]"
+            checked={value.includes(f.code)}
+            onChange={(e) =>
+              onChange(
+                e.target.checked ? [...value, f.code] : value.filter((code) => code !== f.code),
+              )
+            }
+          />
+          {f.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function CreateOfficerDialog({
   onClose,
   onCreated,
@@ -314,9 +371,11 @@ function CreateOfficerDialog({
   const [name, setName] = useState('');
   const [wardUnitId, setWardUnitId] = useState<number>();
   const [title, setTitle] = useState('');
+  const [functions, setFunctions] = useState<OfficerFunction[]>(['SPECIALIST']);
   const mutation = useMutation({
     mutationFn: () =>
       platformApi.createOfficer({
+        functions,
         phoneNumber: phone.trim(),
         fullName: name.trim(),
         wardUnitId: wardUnitId!,
@@ -325,7 +384,8 @@ function CreateOfficerDialog({
     onSuccess: onCreated,
   });
   const phoneInvalid = phone.trim() !== '' && !PHONE.test(phone.trim());
-  const invalid = !PHONE.test(phone.trim()) || name.trim().length < 2 || !wardUnitId;
+  const invalid =
+    !PHONE.test(phone.trim()) || name.trim().length < 2 || !wardUnitId || functions.length === 0;
 
   return (
     <ConfirmDialog
@@ -357,6 +417,7 @@ function CreateOfficerDialog({
           maxLength={100}
           helperText="Ví dụ: Chủ tịch UBND Phường Hải Châu. Để trống nếu cán bộ không ký quyết định xử phạt."
         />
+        <FunctionPicker value={functions} onChange={setFunctions} />
       </div>
     </ConfirmDialog>
   );
@@ -460,6 +521,43 @@ function TitleDialog({
         maxLength={100}
         placeholder="Chủ tịch UBND Phường …"
       />
+    </ConfirmDialog>
+  );
+}
+
+function FunctionsDialog({
+  officer,
+  onClose,
+  onDone,
+}: {
+  officer: PlatformOfficer;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const held = officer.functions ?? [];
+  const initial = held.length > 0 ? held : OFFICER_FUNCTIONS.map((f) => f.code);
+  const [functions, setFunctions] = useState<OfficerFunction[]>(initial);
+  const name = officerName(officer);
+  const mutation = useMutation({
+    mutationFn: () => platformApi.setOfficerFunctions(officer.userId, functions),
+    onSuccess: () => onDone(`Đã cập nhật chức năng của ${name}`),
+  });
+  const unchanged =
+    held.length > 0 && functions.length === held.length && functions.every((f) => held.includes(f));
+
+  return (
+    <ConfirmDialog
+      visible
+      title={`Chức năng xử lý hồ sơ: ${name}`}
+      description="Tiếp nhận, thẩm định và phê duyệt là ba bước của một hồ sơ. Một người không tự phê duyệt hồ sơ mình đã thẩm định khi phường có từ hai cán bộ."
+      confirmLabel="Lưu chức năng"
+      confirmDisabled={unchanged || functions.length === 0}
+      busy={mutation.isPending}
+      error={mutation.error ? errorText(mutation.error, 'Không lưu được.') : undefined}
+      onConfirm={() => mutation.mutate()}
+      onCancel={onClose}
+    >
+      <FunctionPicker value={functions} onChange={setFunctions} />
     </ConfirmDialog>
   );
 }

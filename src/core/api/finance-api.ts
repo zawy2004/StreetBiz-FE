@@ -68,6 +68,8 @@ export type PenaltyListDto = {
   slotCode: string | null;
   amount: number;
   penaltyStatus: string;
+  /** WARNING decisions carry no money (status WARNED); older servers leave this out. */
+  sanctionForm?: 'WARNING' | 'FINE';
   issuedAt: string;
   paidAt: string | null;
   /** The date the sanction decision gives for paying (Điều 73 Luật XLVPHC); null on old fines. */
@@ -384,6 +386,10 @@ export const financeApi = {
   penaltyTreasury: (penaltyId: number) =>
     apiGet<PenaltyTreasuryDto>(`/vendor/finance/penalties/${penaltyId}/treasury`),
 
+  /** The household's copy of the Quyết định xử phạt VPHC behind this fine, as a .docx blob. */
+  penaltyDecisionDocument: (penaltyId: number) =>
+    apiGetBlob(`/vendor/finance/penalties/${penaltyId}/decision-document`),
+
   /** The receipt (a file from `uploadEvidenceFile`) for the ward to check; 409 while one is waiting. */
   submitPenaltyReceipt: (penaltyId: number, body: SubmitPenaltyReceiptBody) =>
     apiPost<PenaltyReceiptDto>(`/vendor/finance/penalties/${penaltyId}/receipts`, body),
@@ -439,7 +445,9 @@ export const financeApi = {
 
   /** A year's receipts and instalments as an .xlsx statement. */
   statementXlsx: (year?: number) =>
-    apiGetBlob(`/vendor/finance/statement${queryString({ year: year ? String(year) : undefined })}`),
+    apiGetBlob(
+      `/vendor/finance/statement${queryString({ year: year ? String(year) : undefined })}`,
+    ),
 };
 
 /** WARD-14 collections. */
@@ -579,7 +587,9 @@ export const wardReportApi = {
 
   /** In-app reminder to one household; the server allows one per contract per day (409 after). */
   remindDebtor: (contractId: number) =>
-    apiPost<{ contractId: number; remindedAt: string }>(`/ward/reports/debtors/${contractId}/remind`),
+    apiPost<{ contractId: number; remindedAt: string }>(
+      `/ward/reports/debtors/${contractId}/remind`,
+    ),
 
   /** On-time rate for fees falling due in the period, and figures by zone. */
   performance: (from?: string, to?: string) =>
@@ -600,7 +610,9 @@ export const wardReportApi = {
 
   /** The ward records that it paid a REFUND_REQUIRED payment back. */
   markRefunded: (transactionId: number, note?: string) =>
-    apiPost<WardRefundDto>(`/ward/reports/refunds/${transactionId}/mark-refunded`, { note: note ?? null }),
+    apiPost<WardRefundDto>(`/ward/reports/refunds/${transactionId}/mark-refunded`, {
+      note: note ?? null,
+    }),
 
   /** Collections month by month. */
   trend: (months = 6) =>

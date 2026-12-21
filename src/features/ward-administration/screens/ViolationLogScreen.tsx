@@ -19,7 +19,7 @@ type Stage = 'OPEN' | 'DECIDED' | 'ALL';
 /** The `status` filter of GET /ward/violations for each tab, as the app uses it. */
 const STAGE_STATUSES: Record<Stage, string | undefined> = {
   OPEN: 'PENDING_SANCTION',
-  DECIDED: 'UNPAID,PAID,WAIVED,CANCELLED',
+  DECIDED: 'UNPAID,PAID,WARNED,WAIVED,CANCELLED',
   ALL: undefined,
 };
 
@@ -36,6 +36,7 @@ const STATUS: Record<string, { label: string; tone: StatusTone; edge: string }> 
   PENDING_SANCTION: { label: 'Chờ xử phạt', tone: 'danger', edge: 'bg-danger' },
   UNPAID: { label: 'Chưa nộp phạt', tone: 'pending', edge: 'bg-[#E0A100]' },
   PAID: { label: 'Đã nộp phạt', tone: 'ok', edge: 'bg-ok' },
+  WARNED: { label: 'Đã cảnh cáo', tone: 'neutral', edge: 'bg-border' },
   WAIVED: { label: 'Đã miễn phạt', tone: 'neutral', edge: 'bg-border' },
   CANCELLED: { label: 'Quyết định đã huỷ', tone: 'neutral', edge: 'bg-border' },
 };
@@ -45,7 +46,7 @@ const statusOf = (status: string) =>
 
 /**
  * "Nhật ký vi phạm" (WARD-12/13): every violation record of the ward, newest first, by stage:
- * waiting for a sanction, decided (owed, paid, waived, cancelled) or all. Each row opens the
+ * waiting for a sanction, decided (owed, paid, warned, waived, cancelled) or all. Each row opens the
  * record, where the explanation, handover and sanction are done.
  */
 export function ViolationLogScreen() {
@@ -174,7 +175,7 @@ function ViolationRow({ row }: { row: WardViolationItem }) {
           <p className="text-body-md font-semibold text-danger">{row.violationTypeName}</p>
           <div className="flex flex-wrap items-center gap-xs">
             <StatusChip label={status.label} tone={status.tone} />
-            {row.penaltyAmount != null ? (
+            {row.penaltyAmount != null && row.status !== 'WARNED' ? (
               <span className="font-sign text-[15px] font-bold tabular-nums text-text">
                 {formatVnd(row.penaltyAmount)}
               </span>

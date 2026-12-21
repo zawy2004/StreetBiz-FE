@@ -16,9 +16,16 @@ export const E2E = {
 /** Demo accounts from db/StreetBiz_Demo_Seed.sql (StreetBiz-BE docs/database.md). */
 export const ACCOUNTS = {
   /** WARD_AUTHORITY of ward 10 Hải Châu. */
+  /** Hải Châu ward leader: RECEPTION, SPECIALIST and APPROVER. */
   wardHaiChau: '0983000001',
+  /** Hải Châu one-stop desk: RECEPTION only (Bước 5). */
+  wardReception: '0983000005',
+  /** Hải Châu specialist: SPECIALIST only (Bước 5). */
+  wardSpecialist: '0983000004',
   /** VENDOR with storefront 1 "Bánh mì & Xôi Cô Lan" on slot BD-01, ward 10. */
   vendorCoLan: '0905000101',
+  /** PLATFORM_ADMIN (no ward): accounts, audit log, moderation. */
+  platformAdmin: '0900000001',
   /** CUSTOMER in ward 10. */
   customer: '0905000201',
 } as const;

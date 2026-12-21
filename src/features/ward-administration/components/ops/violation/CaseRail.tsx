@@ -159,8 +159,11 @@ type PlacardProps = {
   title: string;
   amount: number | null;
   legalBasis: string | null;
-  /** `missing`: no legal basis or rate in force; `unknown`: the ward schedule is not loaded. */
-  state: 'amount' | 'missing' | 'unknown';
+  /**
+   * `missing`: no legal basis or rate in force; `unknown`: the ward schedule is not loaded;
+   * `warning`: the decision gives a warning (Điều 22 Luật XLVPHC), so there is no amount.
+   */
+  state: 'amount' | 'missing' | 'unknown' | 'warning';
   caption?: string;
   /** Changes when the amount does, so the figure cross-fades in. */
   fadeKey?: string | number;
@@ -190,6 +193,10 @@ export function PenaltyPlacard({
           {state === 'amount' && amount !== null ? (
             <p className="font-tabular font-sign text-[36px] font-extrabold leading-[1.05] tracking-[-0.01em] [font-stretch:86%]">
               {amount.toLocaleString('vi-VN')} đ
+            </p>
+          ) : state === 'warning' ? (
+            <p className="font-sign text-[36px] font-extrabold leading-[1.05] [font-stretch:86%]">
+              Cảnh cáo
             </p>
           ) : state === 'missing' ? (
             <p className="flex items-start gap-1.5 text-[16px] font-semibold leading-snug">

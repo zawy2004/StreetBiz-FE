@@ -20,14 +20,16 @@ export function GridWorkbench({
 }) {
   return (
     <div className="grid gap-md xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[auto_1fr] xl:gap-x-lg">
-      <div className="min-w-0 xl:col-start-2 xl:row-start-1">{palette}</div>
+      {palette && <div className="min-w-0 xl:col-start-2 xl:row-start-1">{palette}</div>}
       <div className="min-w-0 xl:sticky xl:top-md xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:self-start">
         {map}
       </div>
       <div
         id="grid-inspector"
         tabIndex={-1}
-        className="flex min-w-0 scroll-mt-md flex-col gap-md outline-none xl:col-start-2 xl:row-start-2 xl:self-start"
+        className={`flex min-w-0 scroll-mt-md flex-col gap-md outline-none xl:col-start-2 xl:self-start ${
+          palette ? 'xl:row-start-2' : 'xl:row-span-2 xl:row-start-1'
+        }`}
       >
         {inspector}
       </div>

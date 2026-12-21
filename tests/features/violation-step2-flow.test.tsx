@@ -297,6 +297,7 @@ describe('RecordViolationScreen step 2 (live)', { timeout: 20_000 }, () => {
       false,
       { amount: 3_000_000, reason: 'Tái phạm' },
       10,
+      { sanctionForm: 'FINE' },
     );
   });
 

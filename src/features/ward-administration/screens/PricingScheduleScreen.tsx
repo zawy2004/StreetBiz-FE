@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
@@ -18,6 +19,7 @@ import {
   TimeInput,
 } from '../components/ConfigFields';
 import type { MapPoint } from '../components/SlotGridMap';
+import { MIN_STRETCH_METERS } from '../components/ops/grid/street-axis';
 import { namesNear } from '../components/ops/schedule/segment-ends';
 import { WardGate } from '../components/WardGate';
 import {
@@ -43,6 +45,7 @@ import {
   ZoneTariffSign,
 } from '../components/ops/schedule/TariffSign';
 import {
+  distanceMeters,
   errorMessage,
   hhmm,
   isConflict,
@@ -75,6 +78,10 @@ const INTRO =
 const ENDS_TIP =
   'Gợi ý lấy từ nút giao, số nhà hoặc địa danh gần hai đầu đoạn trên bản đồ. Bấm mũi tên để chọn tên khác, hoặc tự nhập.';
 
+// A new zone with no end tapped yet: where to tap.
+const TAP_FROM_TIP = 'Chạm điểm đầu của đường trên bản đồ để gợi ý tên, hoặc tự nhập.';
+const TAP_TO_TIP = 'Chạm điểm cuối của đường trên bản đồ để gợi ý tên, hoặc tự nhập.';
+
 /** WARD-02: price per day, trading hours and reference fees of each zone. */
 export function PricingScheduleScreen() {
   return (
@@ -93,7 +100,11 @@ function PricingContent() {
   const userId = useAuthStore((state) => state.user?.id);
   const queryKey = ['ward', userId, 'zones'];
   const zones = useQuery({ queryKey, queryFn: wardConfigApi.listZones });
-  const [selected, setSelected] = useState<number | 'new' | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const navigate = useNavigate();
+  // A zone is made on the map: its two taps are its centre line, and its area the rectangle along
+  // it. This screen has no map, so "Tạo khu vực" opens the slot grid with the new-zone form.
+  const createOnMap = () => navigate('/ward/slots/editor?newZone=1');
   // Display only: the zone whose save just hit a 409, so its reloaded editor can say why.
   const [conflictZone, setConflictZone] = useState<number | null>(null);
   const headingId = useId();
@@ -156,7 +167,7 @@ function PricingContent() {
 
   const zone =
     typeof selected === 'number' ? zones.data.find((z) => z.zoneId === selected) : undefined;
-  const choose = (next: number | 'new' | null) => {
+  const choose = (next: number | null) => {
     setConflictZone(null);
     setSelected(next);
   };
@@ -164,33 +175,20 @@ function PricingContent() {
   const activeSlots = zones.data.reduce((sum, z) => sum + z.activeSlotCount, 0);
   const count = zones.data.length;
 
-  const editor =
-    selected === 'new' ? (
-      <ZoneEditor
-        key="new"
-        zone={null}
-        headingId={headingId}
-        onClose={() => choose(null)}
-        onSaved={(id) => {
-          setSelected(id);
-          void zones.refetch();
-        }}
-        onConflict={() => undefined}
-      />
-    ) : zone ? (
-      <ZoneEditor
-        key={`${zone.zoneId}-${zone.versionToken}`}
-        zone={zone}
-        headingId={headingId}
-        conflictNotice={conflictZone === zone.zoneId}
-        onClose={() => choose(null)}
-        onSaved={() => {
-          setConflictZone(null);
-          void zones.refetch();
-        }}
-        onConflict={() => setConflictZone(zone.zoneId)}
-      />
-    ) : null;
+  const editor = zone ? (
+    <ZoneEditor
+      key={`${zone.zoneId}-${zone.versionToken}`}
+      zone={zone}
+      headingId={headingId}
+      conflictNotice={conflictZone === zone.zoneId}
+      onClose={() => choose(null)}
+      onSaved={() => {
+        setConflictZone(null);
+        void zones.refetch();
+      }}
+      onConflict={() => setConflictZone(zone.zoneId)}
+    />
+  ) : null;
 
   return (
     <Screen width="wide">
@@ -206,9 +204,9 @@ function PricingContent() {
               <Button
                 label="Tạo khu vực"
                 fullWidth={false}
-                variant="civic"
-                icon={<Icon name="plus-circle-outline" size={18} color="currentColor" />}
-                onPress={() => choose('new')}
+                variant="outline"
+                icon={<Icon name="plus" size={18} color="currentColor" />}
+                onPress={createOnMap}
               />
             }
           >
@@ -219,7 +217,7 @@ function PricingContent() {
                 <p className="max-w-[40ch] text-body-md text-muted">
                   Tạo khu vực đầu tiên để niêm yết giá thuê và khung giờ kinh doanh.
                 </p>
-                <Button label="Tạo khu vực" fullWidth={false} onPress={() => choose('new')} />
+                <Button label="Tạo khu vực" fullWidth={false} onPress={createOnMap} />
               </div>
             ) : (
               <ul className="grid gap-md sm:grid-cols-2 xl:grid-cols-1">
@@ -335,7 +333,7 @@ function draftOf(zone: WardZone | null): Draft {
   };
 }
 
-/** The two ends of a zone's street: those of the line it is made from, else of its stretches. */
+/** The two ends of a zone's street: those of its stretches. */
 function streetEnds(zone: WardZone | null): readonly [MapPoint, MapPoint] | null {
   const stretches = zone?.streetSegments ?? [];
   const first = stretches[0]?.axis;
@@ -369,8 +367,8 @@ export function ZoneEditor({
   onConflict,
 }: {
   zone: WardZone | null;
-  /** A new zone made from a line picked on the map: its first and last point. */
-  ends?: readonly [MapPoint, MapPoint] | null;
+  /** A new zone: the points tapped on the map for where its street starts and ends. */
+  ends?: readonly MapPoint[] | null;
   headingId: string;
   conflictNotice?: boolean;
   onClose: () => void;
@@ -387,9 +385,30 @@ export function ZoneEditor({
   const userId = useAuthStore((state) => state.user?.id);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
-  const endPoints = ends ?? streetEnds(zone);
+  const endPoints: readonly MapPoint[] | null = ends ?? streetEnds(zone);
+  // A new zone made on the map is its two taps: they are its centre line, so its square is drawn
+  // from the first moment.
+  const areaAxis =
+    isNew && ends?.length === 2
+      ? {
+          startLatitude: ends[0]!.latitude,
+          startLongitude: ends[0]!.longitude,
+          endLatitude: ends[1]!.latitude,
+          endLongitude: ends[1]!.longitude,
+        }
+      : null;
+  // A new zone needs its two ends on the map: without them it would have no area of its own.
+  const areaEndsError = !isNew
+    ? undefined
+    : !ends || ends.length < 2
+      ? 'Chạm hai điểm trên bản đồ: đầu và cuối khu. Hai điểm này là tim khu, vùng khu là hình chữ nhật dọc theo đó.'
+      : distanceMeters(ends[0]!, ends[1]!) < MIN_STRETCH_METERS
+        ? `Hai đầu khu phải cách nhau ít nhất ${MIN_STRETCH_METERS} m.`
+        : undefined;
   const fromNames = useEndNames(endPoints?.[0]);
   const toNames = useEndNames(endPoints?.[1]);
+  const fromTip = endPoints?.[0] ? ENDS_TIP : ends ? TAP_FROM_TIP : undefined;
+  const toTip = endPoints?.[1] ? ENDS_TIP : ends ? TAP_TO_TIP : undefined;
   // A new zone from a line on the map: each end is named after what is found there, unless typed.
   const firstFrom = fromNames.data?.[0];
   const firstTo = toNames.data?.[0];
@@ -441,6 +460,7 @@ export function ZoneEditor({
     !eventError &&
     !deadlineProblem &&
     feesWithinLimits &&
+    !areaEndsError &&
     draft.feeComponents.every((c) => c.componentName.trim());
   const feeComponentsKey = JSON.stringify(
     draft.feeComponents.map((c) => ({
@@ -502,6 +522,7 @@ export function ZoneEditor({
     })),
     feeLegalBasis: draft.feeLegalBasis.trim(),
     areaHalfWidthMeters: draft.areaHalfWidthMeters,
+    areaAxis,
     changeReason: reason.trim() || null,
     versionToken: zone?.versionToken ?? null,
   });
@@ -738,7 +759,7 @@ export function ZoneEditor({
                 suggestions={fromNames.data ?? []}
                 loading={fromNames.isFetching}
                 maxLength={150}
-                helperText={endPoints ? ENDS_TIP : undefined}
+                helperText={fromTip}
                 placeholder="Ví dụ: Nút giao Nguyễn Văn Linh"
               />
               <SuggestInput
@@ -748,10 +769,11 @@ export function ZoneEditor({
                 suggestions={toNames.data ?? []}
                 loading={toNames.isFetching}
                 maxLength={150}
-                helperText={endPoints ? ENDS_TIP : undefined}
+                helperText={toTip}
                 placeholder="Ví dụ: Chợ Hàn"
               />
             </div>
+            {areaEndsError && <p className="text-body-sm text-danger">{areaEndsError}</p>}
             <MetersInput
               label="Bề rộng vùng khu, mỗi bên tim đường"
               value={draft.areaHalfWidthMeters}

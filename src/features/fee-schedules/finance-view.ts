@@ -284,6 +284,11 @@ export function weekBuckets(
   });
 }
 
+/** A decision with a warning (Điều 22 Luật XLVPHC) has no money in it: say so, not "0 đ". */
+export function isWarning(penaltyStatus: string | null | undefined): boolean {
+  return penaltyStatus === 'WARNED';
+}
+
 /** Penalty money on the violation list by where it stands. */
 export function penaltyTotals(
   violations: Pick<VendorViolationDto, 'penaltyAmount' | 'penaltyStatus'>[],

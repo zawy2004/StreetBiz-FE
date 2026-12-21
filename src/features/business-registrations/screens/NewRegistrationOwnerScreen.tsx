@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, formatVnd, Icon } from '@/components/common';
 import { SelectField, TextField } from '@/components/forms';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
-import { OWNER_GENDER, OWNER_ID_TYPE } from '@/core/api';
+import { OWNER_GENDER, REGISTRATION_FORM } from '@/core/api';
 import { IdCardScanner, type AiFilledKey } from '../components/IdCardScanner';
 import { focusFirstError, prefersReducedMotion } from '../components/ui-motion';
 import { ownerRequirements, type OwnerSection } from '../components/wizard/owner-progress';
@@ -23,8 +23,7 @@ import { VoiceReturnBanner } from '../voice/VoiceReturnBanner';
 const SECTIONS: { id: string; section: OwnerSection; label: string }[] = [
   { id: 'reg-owner-scan', section: 'scan', label: 'Quét CCCD [AI]' },
   { id: 'reg-owner-person', section: 'owner', label: 'Chủ hộ' },
-  { id: 'reg-owner-business', section: 'business', label: 'Ngành nghề' },
-  { id: 'reg-owner-members', section: 'members', label: 'Thành viên hộ' },
+  { id: 'reg-owner-members', section: 'members', label: 'Chủ thể & thành viên' },
   { id: 'reg-owner-commitment', section: 'commitment', label: 'Cam kết ATTP' },
 ];
 
@@ -53,22 +52,30 @@ export function NewRegistrationOwnerScreen() {
       next.ownerDateOfBirth = 'Vui lòng nhập ngày sinh của chủ hộ kinh doanh.';
     if (!draft.ownerGender) next.ownerGender = 'Vui lòng chọn giới tính.';
     if (!draft.ownerNationality.trim()) next.ownerNationality = 'Vui lòng nhập quốc tịch.';
-    if (!draft.idType) next.idType = 'Vui lòng chọn loại giấy tờ pháp lý.';
-    if (!draft.idIssuedDate) next.idIssuedDate = 'Vui lòng nhập ngày cấp.';
-    if (!draft.idIssuedPlace.trim()) next.idIssuedPlace = 'Vui lòng nhập nơi cấp.';
+    if (!draft.idExpiryDate) next.idExpiryDate = 'Vui lòng nhập ngày hết hạn của thẻ căn cước.';
     if (!draft.permanentAddress.trim())
-      next.permanentAddress = 'Vui lòng nhập địa chỉ thường trú theo CCCD.';
-    if (!draft.businessLine.trim()) next.businessLine = 'Vui lòng nhập ngành, nghề kinh doanh.';
-    if (!draft.capitalAmount.trim()) next.capitalAmount = 'Vui lòng nhập vốn kinh doanh.';
-    if (!draft.laborCount.trim()) next.laborCount = 'Vui lòng nhập số lao động.';
-    if (!draft.plannedStartDate)
-      next.plannedStartDate = 'Vui lòng nhập ngày dự kiến bắt đầu hoạt động.';
+      next.permanentAddress = 'Vui lòng nhập nơi thường trú theo căn cước.';
+    if (aiFilled.size > 0 && !draft.ocrConfirmed)
+      next.ocrConfirmed =
+        'HKD-01: Vui lòng soát lại và xác nhận các thông tin đã điền sẵn từ ảnh căn cước.';
+    if (draft.ownerEthnicity.trim() && !draft.ethnicityConsent)
+      next.ethnicityConsent =
+        'Dân tộc là dữ liệu cá nhân nhạy cảm: vui lòng đồng ý hoặc để trống ô dân tộc.';
+    if (
+      draft.registrationForm === REGISTRATION_FORM.household &&
+      draft.householdMembers.filter((m) => m.fullName.trim()).length < 2
+    )
+      next.registrationForm =
+        'HKD-09: Hộ gia đình cùng đăng ký cần ít nhất 2 người trong bảng thành viên (dòng đầu là chủ hộ).';
     if (!draft.foodSafetyCommitment)
       next.foodSafetyCommitment = 'Vui lòng xác nhận cam kết an toàn thực phẩm.';
 
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
-    navigate('/vendor/registrations/new/evidence');
+    // The legacy contact address mirrors "Nơi ở hiện tại".
+    draft.setField('contactAddress', draft.currentAddress);
+    draft.setField('idType', 'CCCD');
+    navigate('/vendor/registrations/new/details');
   };
 
   // After a submit that flagged something, bring the first flagged field into view
@@ -145,7 +152,7 @@ export function NewRegistrationOwnerScreen() {
       }
     >
       <AppHeader title="Đăng ký kinh doanh" back />
-      <WizardProgress step={3} />
+      <WizardProgress step={2} />
       {draft.registrationId ? <EditingBanner displayName={draft.displayName} /> : null}
       <VoiceReturnBanner />
       <SectionRail
@@ -198,10 +205,10 @@ export function NewRegistrationOwnerScreen() {
                       draft.setField('ownerGender', v);
                       clearAi('ownerGender');
                     }}
+                    // Mẫu số 1 prints the gender on the card: Nam or Nữ.
                     options={[
                       { value: OWNER_GENDER.male, label: 'Nam' },
                       { value: OWNER_GENDER.female, label: 'Nữ' },
-                      { value: OWNER_GENDER.other, label: 'Khác' },
                     ]}
                   />
                   {errors.ownerGender ? <FieldError>{errors.ownerGender}</FieldError> : null}
@@ -217,6 +224,22 @@ export function NewRegistrationOwnerScreen() {
                   }}
                   placeholder="VD: Kinh"
                 />
+                <label className="mt-1 flex items-start gap-xs text-body-sm text-text">
+                  <input
+                    type="checkbox"
+                    checked={draft.ethnicityConsent}
+                    onChange={(e) => draft.setField('ethnicityConsent', e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[rgb(var(--c-primary))]"
+                  />
+                  <span>
+                    Tôi đồng ý cho ghi dân tộc (dữ liệu nhạy cảm), chỉ dùng để in đúng Mẫu số 1.
+                    {errors.ethnicityConsent ? (
+                      <span className="block font-medium text-error">
+                        {errors.ethnicityConsent}
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
               </AiField>
               <AiField
                 filled={aiFilled.has('ownerNationality')}
@@ -232,53 +255,20 @@ export function NewRegistrationOwnerScreen() {
                   error={errors.ownerNationality}
                 />
               </AiField>
-              <div
-                data-field-error={errors.idType ? 'true' : undefined}
-                className="flex min-w-0 flex-col gap-1.5 md:col-span-2"
-              >
-                <SelectField
-                  label="Loại giấy tờ pháp lý"
-                  layout="inline"
-                  value={draft.idType || undefined}
-                  onChange={(v) => draft.setField('idType', v)}
-                  options={[
-                    { value: OWNER_ID_TYPE.citizenId, label: 'CCCD gắn chip' },
-                    { value: OWNER_ID_TYPE.passport, label: 'Hộ chiếu' },
-                  ]}
-                />
-                {errors.idType ? <FieldError>{errors.idType}</FieldError> : null}
-              </div>
-              <AiField filled={aiFilled.has('idIssuedDate')} order={aiOrder('idIssuedDate')}>
-                <TextField
-                  label="Ngày cấp"
-                  value={draft.idIssuedDate}
-                  onChangeText={(v) => {
-                    draft.setField('idIssuedDate', v);
-                    clearAi('idIssuedDate');
-                  }}
-                  placeholder="YYYY-MM-DD"
-                  error={errors.idIssuedDate}
-                />
-              </AiField>
-              <AiField filled={aiFilled.has('idIssuedPlace')} order={aiOrder('idIssuedPlace')}>
-                <TextField
-                  label="Nơi cấp"
-                  value={draft.idIssuedPlace}
-                  onChangeText={(v) => {
-                    draft.setField('idIssuedPlace', v);
-                    clearAi('idIssuedPlace');
-                  }}
-                  placeholder="VD: Cục Cảnh sát QLHC về TTXH"
-                  error={errors.idIssuedPlace}
-                />
-              </AiField>
+              <TextField
+                label="Có giá trị đến (ngày hết hạn căn cước)"
+                value={draft.idExpiryDate}
+                onChangeText={(v) => draft.setField('idExpiryDate', v)}
+                placeholder="YYYY-MM-DD"
+                error={errors.idExpiryDate}
+              />
               <div className="min-w-0 md:col-span-2">
                 <AiField
                   filled={aiFilled.has('permanentAddress')}
                   order={aiOrder('permanentAddress')}
                 >
                   <TextField
-                    label="Địa chỉ thường trú (theo CCCD)"
+                    label="Nơi thường trú (theo căn cước)"
                     value={draft.permanentAddress}
                     onChangeText={(v) => {
                       draft.setField('permanentAddress', v);
@@ -290,67 +280,43 @@ export function NewRegistrationOwnerScreen() {
               </div>
               <div className="min-w-0 md:col-span-2">
                 <TextField
-                  label="Địa chỉ liên lạc (nếu khác thường trú)"
-                  value={draft.contactAddress}
-                  onChangeText={(v) => draft.setField('contactAddress', v)}
+                  label="Nơi ở hiện tại (nếu khác nơi thường trú)"
+                  value={draft.currentAddress}
+                  onChangeText={(v) => draft.setField('currentAddress', v)}
                 />
               </div>
             </div>
-          </FormSheet>
-
-          <FormSheet id="reg-owner-business" number={2} title="Ngành nghề, quy mô hộ kinh doanh">
-            <div className="form-grid grid grid-cols-1 gap-x-md gap-y-md md:grid-cols-2">
-              <div className="min-w-0 md:col-span-2">
-                <TextField
-                  label="Ngành, nghề kinh doanh"
-                  value={draft.businessLine}
-                  onChangeText={(v) => draft.setField('businessLine', v)}
-                  placeholder="VD: Bán đồ ăn, thức uống lưu động"
-                  error={errors.businessLine}
+            {aiFilled.size > 0 || draft.ocrConfirmed ? (
+              <div
+                data-field-error={errors.ocrConfirmed ? 'true' : undefined}
+                className="mt-md flex flex-col gap-xs rounded-[14px] bg-[#FFF3D1] p-sm text-[#6B4100] dark:bg-[#3A2A08] dark:text-[#FFD27A]"
+              >
+                <p className="text-body-md">
+                  Các ô có nhãn <strong>AI đọc – cần kiểm tra</strong> được điền từ ảnh căn cước.
+                  Hãy soát từng ô với thẻ của bạn.
+                </p>
+                <Button
+                  label={draft.ocrConfirmed ? 'Đã xác nhận thông tin đúng' : 'Tôi đã kiểm tra đúng'}
+                  variant={draft.ocrConfirmed ? 'outline' : 'primary'}
+                  fullWidth={false}
+                  icon={<Icon name="check" size={18} color="currentColor" />}
+                  onPress={() => draft.setField('ocrConfirmed', true)}
                 />
+                {errors.ocrConfirmed ? <FieldError>{errors.ocrConfirmed}</FieldError> : null}
               </div>
-              <div className="flex min-w-0 flex-col gap-xs">
-                <TextField
-                  label="Vốn kinh doanh (VNĐ)"
-                  value={draft.capitalAmount}
-                  onChangeText={(v) => draft.setField('capitalAmount', v)}
-                  keyboardType="numeric"
-                  placeholder="VD: 20000000"
-                  error={errors.capitalAmount}
-                />
-                <MoneyEcho text={draft.capitalAmount} />
-              </div>
-              <div className="min-w-0">
-                <TextField
-                  label="Số lao động"
-                  value={draft.laborCount}
-                  onChangeText={(v) => draft.setField('laborCount', v)}
-                  keyboardType="number-pad"
-                  placeholder="VD: 1"
-                  error={errors.laborCount}
-                />
-              </div>
-              <div className="min-w-0">
-                <TextField
-                  label="Ngày dự kiến bắt đầu hoạt động"
-                  value={draft.plannedStartDate}
-                  onChangeText={(v) => draft.setField('plannedStartDate', v)}
-                  placeholder="YYYY-MM-DD"
-                  error={errors.plannedStartDate}
-                />
-              </div>
-            </div>
+            ) : null}
           </FormSheet>
 
           <FormSheet
             id="reg-owner-members"
-            number={3}
-            title="Thành viên hộ gia đình cùng góp vốn (nếu có)"
+            number={2}
+            title="6–7. Chủ thể thành lập và thành viên hộ gia đình"
           >
-            <HouseholdMembers />
+            <RegistrationFormChoice error={errors.registrationForm} />
+            {draft.registrationForm === REGISTRATION_FORM.household ? <HouseholdMembers /> : null}
           </FormSheet>
 
-          <FormSheet id="reg-owner-commitment" number={4} title="Cam kết an toàn thực phẩm">
+          <FormSheet id="reg-owner-commitment" number={3} title="Cam kết an toàn thực phẩm">
             <ConsentRow
               checked={draft.foodSafetyCommitment}
               onChange={(checked) => draft.setField('foodSafetyCommitment', checked)}
@@ -400,6 +366,54 @@ function FieldError({ children }: { children: string }) {
       />
       {children}
     </p>
+  );
+}
+
+/** Mẫu số 1 mục 6: one person, or the members of a household (who then fill mục 7). */
+function RegistrationFormChoice({ error }: { error?: string }) {
+  const value = useNewRegistrationStore((s) => s.registrationForm);
+  const setField = useNewRegistrationStore((s) => s.setField);
+  const members = useNewRegistrationStore((s) => s.householdMembers);
+  const addHouseholdMember = useNewRegistrationStore((s) => s.addHouseholdMember);
+  const updateHouseholdMember = useNewRegistrationStore((s) => s.updateHouseholdMember);
+  const choose = (form: typeof value) => {
+    setField('registrationForm', form);
+    if (form === REGISTRATION_FORM.household && members.length === 0) {
+      // Ghi chú 5 of the form: the owner is the first row of the members table.
+      const s = useNewRegistrationStore.getState();
+      addHouseholdMember();
+      updateHouseholdMember(0, {
+        dateOfBirth: s.ownerDateOfBirth,
+        gender: s.ownerGender,
+        nationality: s.ownerNationality,
+        ethnicity: s.ownerEthnicity,
+        permanentAddress: s.permanentAddress,
+        currentAddress: s.currentAddress,
+        relationshipToOwner: 'Chủ hộ',
+      });
+    }
+  };
+  return (
+    <div data-field-error={error ? 'true' : undefined} className="mb-md flex flex-col gap-xs">
+      <div className="flex flex-wrap gap-md text-body-md text-text">
+        {[
+          { v: REGISTRATION_FORM.individual, label: 'Cá nhân' },
+          { v: REGISTRATION_FORM.household, label: 'Các thành viên hộ gia đình' },
+        ].map((o) => (
+          <label key={o.v} className="inline-flex min-h-11 cursor-pointer items-center gap-xs">
+            <input
+              type="radio"
+              name="registration-form"
+              checked={value === o.v}
+              onChange={() => choose(o.v)}
+              className="h-5 w-5 accent-[rgb(var(--c-primary))]"
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      {error ? <FieldError>{error}</FieldError> : null}
+    </div>
   );
 }
 
@@ -514,10 +528,50 @@ function HouseholdMembers() {
                   </div>
                   <div className="min-w-0">
                     <TextField
-                      label="Số CCCD"
+                      label="Số định danh cá nhân"
                       value={m.idNumber}
                       onChangeText={(v) => updateHouseholdMember(idx, { idNumber: v })}
                       keyboardType="numeric"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <SelectField
+                      label="Giới tính"
+                      layout="inline"
+                      value={m.gender || undefined}
+                      onChange={(v) => updateHouseholdMember(idx, { gender: v })}
+                      options={[
+                        { value: OWNER_GENDER.male, label: 'Nam' },
+                        { value: OWNER_GENDER.female, label: 'Nữ' },
+                      ]}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <TextField
+                      label="Quốc tịch"
+                      value={m.nationality}
+                      onChangeText={(v) => updateHouseholdMember(idx, { nationality: v })}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <TextField
+                      label="Dân tộc"
+                      value={m.ethnicity}
+                      onChangeText={(v) => updateHouseholdMember(idx, { ethnicity: v })}
+                    />
+                  </div>
+                  <div className="min-w-0 md:col-span-2">
+                    <TextField
+                      label="Nơi thường trú"
+                      value={m.permanentAddress}
+                      onChangeText={(v) => updateHouseholdMember(idx, { permanentAddress: v })}
+                    />
+                  </div>
+                  <div className="min-w-0 md:col-span-2">
+                    <TextField
+                      label="Nơi ở hiện tại"
+                      value={m.currentAddress}
+                      onChangeText={(v) => updateHouseholdMember(idx, { currentAddress: v })}
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-xs">

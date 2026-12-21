@@ -149,8 +149,10 @@
   bottom: calc(var(--sb-bottom-chrome, 72px) + var(--sb-screen-footer, 0px) + 16px);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 18px 6px 6px;
+  /* At rest only the orb shows, so the bubble covers as little of the page as it can; the
+     label slides out on hover or keyboard focus (the button's aria-label names it anyway). */
+  gap: 0;
+  padding: 6px;
   border: 1px solid var(--ai-line);
   border-radius: 999px;
   color: var(--ai-ink);
@@ -239,16 +241,32 @@
     bottom: calc(var(--sb-screen-footer, 0px) + 24px);
   }
 }
-@media (max-width: 640px) {
-  .sb-launcher {
-    padding: 6px;
+.sb-launcher-label {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    max-width 220ms var(--ai-ease),
+    opacity 160ms ease;
+}
+@media (hover: hover) and (min-width: 641px) {
+  .sb-launcher:hover,
+  .sb-launcher:focus-visible,
+  .sb-launcher.is-loading {
+    gap: 10px;
+    padding-right: 18px;
   }
+  .sb-launcher:hover .sb-launcher-label,
+  .sb-launcher:focus-visible .sb-launcher-label,
+  .sb-launcher.is-loading .sb-launcher-label {
+    max-width: 160px;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
   .sb-launcher-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
+    transition: none;
   }
 }
 

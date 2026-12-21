@@ -25,6 +25,8 @@ import { DecisionClosedNote, DecisionDeskCard } from '../components/review/Permi
 import { LiveReviewFailure } from '../components/review/LiveReviewFailure';
 import { useLiveReviewDetail } from '../components/review/useLiveReviewDetail';
 import { RegistrationIntegrityPanel } from '../components/review/RegistrationIntegrityPanel';
+import { EnrollmentProcedurePanel } from '../components/review/EnrollmentProcedurePanel';
+import { RegistrationWorkflowPanel } from '../components/review/RegistrationWorkflowPanel';
 import {
   AiMatchGauge,
   EvidenceLightTable,
@@ -33,6 +35,7 @@ import {
   SectionIndex,
   type IndexEntry,
 } from '../components/review/RegistrationParts';
+import { RevealIdNumber } from '../components/RevealIdNumber';
 
 export function RegistrationReviewScreen() {
   const { id } = useParams<{ id: string }>();
@@ -55,6 +58,9 @@ export function RegistrationReviewScreen() {
   const [ocrRunning, setOcrRunning] = useState(false);
   // BR-41 KYC gate: officer's manual identity-verification confirmation.
   const [identityNote, setIdentityNote] = useState('');
+  // A household that declined the AI scan arrives with no ID number; the officer types it off the
+  // original CCCD, because the tax gateway (Bước 6) needs it.
+  const [officerIdNumber, setOfficerIdNumber] = useState('');
   const [confirmingIdentity, setConfirmingIdentity] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState<'docx' | 'pdf' | null>(null);
 
@@ -130,7 +136,27 @@ export function RegistrationReviewScreen() {
   const status = liveDetail?.status ?? mockRegistration?.registration_status ?? 'SUBMITTED';
   // The ward decides only a file still waiting for it (RegistrationStatuses.Transitions on the
   // server); every other status shows the recorded outcome instead of the buttons.
-  const decidable = status === 'SUBMITTED' || status === 'UNDER_REVIEW';
+  // Bước 5: against the backend the four steps (tiếp nhận, phân công, thẩm định, quyết định) are taken
+  // in RegistrationWorkflowPanel, each by the officer holding that function; the one-officer buttons
+  // below remain for the demo data only.
+  const stillOpen = [
+    'SUBMITTED',
+    'RECEIVED',
+    'UNDER_REVIEW',
+    'PENDING_APPROVAL',
+    'AWAITING_TAX_CODE',
+  ].includes(status);
+  const decidable =
+    !isLiveApi && (status === 'SUBMITTED' || status === 'RECEIVED' || status === 'UNDER_REVIEW');
+  // A file still with the ward is worked in the workflow panel (live) or the buttons (demo); only a
+  // decided one says it is closed.
+  const closedNote = stillOpen ? (
+    <p role="note" className="rounded-[12px] bg-sunken p-sm text-body-sm text-muted">
+      Hồ sơ đang được xử lý theo quy trình 4 bước ở mục “Quy trình xử lý hồ sơ”.
+    </p>
+  ) : (
+    <DecisionClosedNote status={status} />
+  );
   const address = liveDetail?.address ?? mockRegistration?.address ?? '';
   const fastTrack = liveDetail?.fastTrack ?? mockRegistration?.fast_track ?? false;
 
@@ -211,10 +237,17 @@ export function RegistrationReviewScreen() {
       showToast('Vui lòng ghi chú ngắn gọn cách đối chiếu CCCD trước khi xác nhận.');
       return;
     }
+    const typedIdNumber = idNumber ? '' : officerIdNumber.trim();
+    if (!idNumber && !/^\d{12}$/.test(typedIdNumber)) {
+      showToast('Hồ sơ chưa có số định danh: nhập đủ 12 chữ số trên CCCD gốc.');
+      return;
+    }
     setConfirmingIdentity(true);
     try {
       if (isLiveApi) {
-        const updated = await complianceApi.confirmIdentity(id, identityNote.trim());
+        const updated = typedIdNumber
+          ? await complianceApi.confirmIdentity(id, identityNote.trim(), typedIdNumber)
+          : await complianceApi.confirmIdentity(id, identityNote.trim());
         setLiveDetail(updated);
         showToast('Đã ghi nhận xác nhận đối chiếu CCCD thủ công.');
       } else {
@@ -236,6 +269,17 @@ export function RegistrationReviewScreen() {
       showToast('Cán bộ phải xác nhận đã đối chiếu CCCD thủ công trước khi duyệt hồ sơ.');
       return;
     }
+    // Step 2 of the procedure: name, business line and fee must pass before a certificate is issued.
+    const unmet = liveDetail?.procedure?.checks.filter(
+      (c) => !c.passed && ['NAME', 'BUSINESS_LINE', 'FEE'].includes(c.key),
+    );
+    if (action === 'APPROVE' && unmet && unmet.length > 0) {
+      showToast(`Chưa đủ điều kiện cấp giấy chứng nhận: ${unmet.map((c) => c.detail).join(' ')}`);
+      document
+        .getElementById('procedure')
+        ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      return;
+    }
 
     if (isLiveApi && id) {
       try {
@@ -243,12 +287,12 @@ export function RegistrationReviewScreen() {
         await complianceApi.decideEnrollment(
           id,
           action,
-          note.trim() || 'Hồ sơ đủ điều kiện về trật tự đô thị',
+          note.trim() || 'Hồ sơ hợp lệ, đủ điều kiện cấp Giấy chứng nhận đăng ký hộ kinh doanh',
           status,
         );
         showToast(
           action === 'APPROVE'
-            ? 'Đã xác nhận đủ điều kiện điểm bán vỉa hè'
+            ? 'Đã cấp Giấy chứng nhận đăng ký hộ kinh doanh'
             : action === 'MORE_INFO'
               ? 'Đã yêu cầu bổ sung giấy tờ'
               : 'Đã từ chối hồ sơ',
@@ -285,7 +329,9 @@ export function RegistrationReviewScreen() {
   const goToIdentity = () =>
     document.getElementById('reg-identity')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  const approveLabel = identityVerified ? 'Duyệt điểm bán' : 'Duyệt (cần xác nhận CCCD trước)';
+  const approveLabel = identityVerified
+    ? 'Duyệt & cấp giấy chứng nhận'
+    : 'Duyệt (cần xác nhận CCCD trước)';
   const approveIcon = (
     <Icon
       key={identityVerified ? 'open' : 'locked'}
@@ -334,11 +380,7 @@ export function RegistrationReviewScreen() {
         )
       }
     >
-      <AppHeader
-        title={displayName}
-        subtitle="Thẩm định điểm kinh doanh vỉa hè"
-        back
-      />
+      <AppHeader title={displayName} subtitle="Thẩm định hồ sơ đăng ký hộ kinh doanh" back />
       <div className="flex flex-col gap-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-xs">
           <StatusChip code={status} />
@@ -405,6 +447,24 @@ export function RegistrationReviewScreen() {
           />
 
           <SectionIndex entries={INDEX} />
+
+          {isLiveApi && liveDetail && id ? (
+            <RegistrationWorkflowPanel
+              id={id}
+              entryRoute={liveDetail.entryRoute}
+              declaredCode={liveDetail.householdBusinessCode}
+              onChanged={live.retry}
+            />
+          ) : null}
+
+          {liveDetail?.procedure && id ? (
+            <EnrollmentProcedurePanel
+              id={id}
+              status={status}
+              procedure={liveDetail.procedure}
+              onUpdated={setLiveDetail}
+            />
+          ) : null}
 
           {liveDetail?.reviewReason || liveDetail?.reviewedBy ? (
             <RecordedDecision
@@ -481,8 +541,8 @@ export function RegistrationReviewScreen() {
                 Đây là kết quả do máy chủ ghi nhận khi hộ kinh doanh nộp hồ sơ. Kiểm tra người thật
                 chỉ cho biết ảnh chân dung được chụp từ người thật — <strong>không</strong> so ảnh
                 đó với ảnh trên CCCD, cũng không chứng minh CCCD là thật hay có trong Cơ sở dữ liệu
-                quốc gia về dân cư. Cán bộ so khuôn mặt ở ảnh chân dung với ảnh CCCD mặt trước
-                trong phần giấy tờ bên dưới.
+                quốc gia về dân cư. Cán bộ so khuôn mặt ở ảnh chân dung với ảnh CCCD mặt trước trong
+                phần giấy tờ bên dưới.
               </p>
             </DossierBlock>
           ) : null}
@@ -527,6 +587,15 @@ export function RegistrationReviewScreen() {
                     xác minh giấy tờ là thật. Cán bộ phải trực tiếp đối chiếu ảnh/CCCD gốc với người
                     nộp hồ sơ rồi xác nhận bên dưới trước khi được phép Duyệt.
                   </p>
+                  {!idNumber ? (
+                    <TextField
+                      label="Số định danh trên CCCD gốc (12 chữ số)"
+                      value={officerIdNumber}
+                      onChangeText={(v) => setOfficerIdNumber(v.replace(/\D/g, '').slice(0, 12))}
+                      placeholder="Hồ sơ chưa có số định danh — nhập từ CCCD gốc"
+                      keyboardType="number-pad"
+                    />
+                  ) : null}
                   <TextField
                     label="Ghi chú đối chiếu CCCD"
                     value={identityNote}
@@ -562,6 +631,7 @@ export function RegistrationReviewScreen() {
                         {idNumber}
                       </span>{' '}
                       (CCCD 12 số)
+                      {isLiveApi && id ? <RevealIdNumber registrationId={Number(id)} /> : null}
                     </span>
                   ) : (
                     'Chưa có thông tin CCCD'
@@ -579,11 +649,7 @@ export function RegistrationReviewScreen() {
             />
           </DossierBlock>
 
-          <DossierBlock
-            id="reg-owner"
-            title="Chủ hộ kinh doanh"
-            icon="clipboard-text-outline"
-          >
+          <DossierBlock id="reg-owner" title="Chủ hộ kinh doanh" icon="clipboard-text-outline">
             <FactGrid
               facts={[
                 {
@@ -670,7 +736,7 @@ export function RegistrationReviewScreen() {
           </div>
 
           {wide || !decidable ? null : noteField}
-          {!wide && !decidable ? <DecisionClosedNote status={status} /> : null}
+          {!wide && !decidable ? closedNote : null}
         </div>
 
         {wide ? (
@@ -690,7 +756,9 @@ export function RegistrationReviewScreen() {
                       size={16}
                       color="currentColor"
                     />
-                    {identityVerified ? 'Đã xác minh danh tính, có thể duyệt' : 'Chờ đối chiếu CCCD gốc (bước 2)'}
+                    {identityVerified
+                      ? 'Đã xác minh danh tính, có thể duyệt'
+                      : 'Chờ đối chiếu CCCD gốc (bước 2)'}
                   </p>
                   {noteField}
                   <div className="flex flex-col gap-sm">
@@ -713,7 +781,7 @@ export function RegistrationReviewScreen() {
                   </div>
                 </>
               ) : (
-                <DecisionClosedNote status={status} />
+                closedNote
               )}
             </DecisionDeskCard>
           </div>
@@ -724,6 +792,7 @@ export function RegistrationReviewScreen() {
 }
 
 const INDEX: IndexEntry[] = [
+  { id: 'procedure', label: 'Thủ tục' },
   { id: 'reg-evidence', label: 'Giấy tờ' },
   { id: 'reg-identity', label: 'Danh tính' },
   { id: 'reg-business', label: 'Điểm bán' },

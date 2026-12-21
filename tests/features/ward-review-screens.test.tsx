@@ -88,7 +88,7 @@ describe('ward review screens (mock mode)', () => {
       <RegistrationReviewScreen />,
     );
     expect(screen.queryByRole('button', { name: 'Tải .docx' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Duyệt điểm bán' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Duyệt & cấp giấy chứng nhận' })).toHaveLength(1);
     expect(screen.getByRole('list', { name: 'Các bước thẩm định' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
     expect(useToastStore.getState().message).toBe('Vui lòng nhập lý do quyết định');

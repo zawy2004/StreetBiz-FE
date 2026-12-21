@@ -31,6 +31,7 @@ import {
   sceneStyle,
   SIDEWALK_METRES,
   slotBlocks,
+  slotEdgeLabels,
   slotPins,
   type SceneSlot,
 } from '@/features/sidewalk-slots/slot-scene';
@@ -251,6 +252,53 @@ describe('scene data', () => {
       color: SCENE_SLOT_COLORS.ACTIVE,
       selected: false,
     });
+  });
+
+  it('labels a pin with the slot size when asked, and with the code alone when it has none', () => {
+    const slots = [
+      sceneSlot({ slotId: 1, slotCode: 'BD-11', lengthMeters: 3, widthMeters: 2 }),
+      sceneSlot({ slotId: 2, slotCode: 'BD-12', lengthMeters: 2.5, widthMeters: 1.5 }),
+      sceneSlot({ slotId: 3, slotCode: 'BD-13', lengthMeters: null, widthMeters: null }),
+    ];
+    // Without the option the pins carry no label, so the map falls back to the code (3D, pickers).
+    expect(slotPins(slots).features.map((f) => f.properties.label)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(slotPins(slots, { withSize: true }).features.map((f) => f.properties.label)).toEqual([
+      'BD-11 · 3 × 2 m',
+      'BD-12 · 2,5 × 1,5 m',
+      'BD-13',
+    ]);
+    // A slot whose code is written another way stays unlabelled.
+    const quiet = slotPins(slots, { withSize: true, unlabelledId: 1 }).features[0]!.properties;
+    expect(quiet.slotCode).toBe('');
+    expect(quiet.label).toBeUndefined();
+  });
+
+  it('writes the length and width of a slot at the middle of the sides they measure', () => {
+    const slot = sceneSlot({ lengthMeters: 3, widthMeters: 2 });
+    // Bearing 90: the length side runs east-west, the width side north-south.
+    const [length, width] = slotEdgeLabels(slot, 90).features;
+    expect(length!.properties.text).toBe('3 m');
+    expect(width!.properties.text).toBe('2 m');
+    const centre: [number, number] = [slot.longitude, slot.latitude];
+    // The length label sits 1 m (half the width) north or south of the centre; the width label
+    // 1.5 m (half the length) east or west of it.
+    expect(dist(length!.geometry.coordinates, centre)).toBeCloseTo(1, 1);
+    expect(dist(width!.geometry.coordinates, centre)).toBeCloseTo(1.5, 1);
+    expect(length!.geometry.coordinates[0]).toBeCloseTo(slot.longitude, 6);
+    expect(width!.geometry.coordinates[1]).toBeCloseTo(slot.latitude, 6);
+  });
+
+  it('writes the labels around the draft position, and none for a slot that has no size', () => {
+    const moved = { latitude: ORIGIN.latitude + 0.0001, longitude: ORIGIN.longitude };
+    const [length] = slotEdgeLabels(sceneSlot({}), 90, moved).features;
+    expect(length!.geometry.coordinates[1]).toBeGreaterThan(moved.latitude - 0.00002);
+    expect(
+      slotEdgeLabels(sceneSlot({ lengthMeters: null, widthMeters: null }), 90).features,
+    ).toEqual([]);
   });
 
   it('draws the slot being moved and turned where the draft puts it', () => {

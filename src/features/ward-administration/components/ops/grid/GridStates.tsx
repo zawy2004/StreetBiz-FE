@@ -74,7 +74,7 @@ export function GridError({ message, onRetry }: { message: string; onRetry: () =
  * The ward has no zones: a blank pavement plan with no slots painted on it,
  * the sentence, and the way to the zone settings (an existing route).
  */
-export function NoZones() {
+export function NoZones({ onCreate }: { onCreate?: () => void } = {}) {
   const navigate = useNavigate();
   return (
     <Screen width="wide">
@@ -126,10 +126,14 @@ export function NoZones() {
             Chưa có khu vực
           </p>
           <p className="max-w-[52ch] text-body-lg text-text">
-            Phường chưa có khu vực nào. Hãy tạo khu vực ở mục Giá & khung giờ trước khi vẽ ô.
+            Phường chưa có khu vực nào. Tạo khu vực trên bản đồ: chạm hai điểm là đầu và cuối khu,
+            rồi điền giá và khung giờ.
           </p>
           <div className="sm:w-fit">
-            <Button label="Mở Giá & khung giờ" onPress={() => navigate('/ward/settings/pricing')} />
+            <Button
+              label="Tạo khu vực"
+              onPress={onCreate ?? (() => navigate('/ward/slots/editor?newZone=1'))}
+            />
           </div>
         </div>
       </div>

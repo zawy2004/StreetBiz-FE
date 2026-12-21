@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { formatVnd, Icon } from '@/components/common';
 import { ErrorState, Skeleton, showToast } from '@/components/feedback';
 import { Screen, StickyActions } from '@/components/layout';
-import { StatusChip } from '@/components/status';
+import { DishStatusChip } from '@/components/status';
 import { commerceApi, errorMessage } from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
 import { useCartStore } from '@/features/cart/cart-store';
@@ -84,9 +84,7 @@ function LiveItemDetailScreen() {
       total={user ? item.data.unitPrice * quantity : null}
       disabled={soldOut || add.isPending || (user?.role_code === 'CUSTOMER' && cart.isPending)}
       loading={add.isPending}
-      onPress={() =>
-        user?.role_code === 'CUSTOMER' ? add.mutate() : navigate('/auth/sign-in')
-      }
+      onPress={() => (user?.role_code === 'CUSTOMER' ? add.mutate() : navigate('/auth/sign-in'))}
       stepper={
         soldOut ? null : (
           <QuantityStepper
@@ -119,7 +117,7 @@ function LiveItemDetailScreen() {
             photos={menuItemPhotos(item.data)}
             icon={glyph}
             steam={!soldOut && isHotDish(glyph)}
-            badge={soldOut ? <StatusChip code={item.data.availabilityStatus} /> : undefined}
+            badge={soldOut ? <DishStatusChip code={item.data.availabilityStatus} /> : undefined}
           />
         }
         orderBar={isDesktop ? orderBar : null}
@@ -128,7 +126,7 @@ function LiveItemDetailScreen() {
           category={item.data.categoryName}
           name={item.data.itemName}
           price={item.data.unitPrice}
-          status={soldOut ? null : <StatusChip code={item.data.availabilityStatus} />}
+          status={soldOut ? null : <DishStatusChip code={item.data.availabilityStatus} />}
         />
         {item.data.foodSafetyCertified ? (
           <div className="flex flex-col items-start gap-1">
@@ -205,7 +203,7 @@ function MockItemDetailScreen() {
             photos={menuItemPhotos({ itemName: item.name })}
             icon={glyph}
             steam={!soldOut && isHotDish(glyph)}
-            badge={soldOut ? <StatusChip code={item.availability_status} /> : undefined}
+            badge={soldOut ? <DishStatusChip code={item.availability_status} /> : undefined}
           />
         }
         orderBar={isDesktop ? orderBar : null}
@@ -213,7 +211,7 @@ function MockItemDetailScreen() {
         <ItemHeading
           name={item.name}
           price={item.price}
-          status={soldOut ? null : <StatusChip code={item.availability_status} />}
+          status={soldOut ? null : <DishStatusChip code={item.availability_status} />}
         />
         {item.description ? (
           <p className="max-w-[60ch] text-body-lg text-text/80">{item.description}</p>

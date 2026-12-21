@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 
 import { EmptySlotArt } from '@/components/illustrations';
@@ -39,12 +39,18 @@ const ResetPasswordScreen = lazyScreen(
 );
 const TermsScreen = lazyScreen(() => import('@/features/legal/screens'), 'TermsScreen');
 const PrivacyScreen = lazyScreen(() => import('@/features/legal/screens'), 'PrivacyScreen');
+const DataPolicyScreen = lazyScreen(() => import('@/features/legal/screens'), 'DataPolicyScreen');
 const SlotRulesScreen = lazyScreen(() => import('@/features/legal/screens'), 'SlotRulesScreen');
 const LegalBasisScreen = lazyScreen(() => import('@/features/legal/screens'), 'LegalBasisScreen');
 // BUY-06: what a phone camera opens from a printed price board, signed in or not.
 const PublicPermitScreen = lazyScreen(
   () => import('@/features/price-board/screens/PublicPermitScreen'),
   'PublicPermitScreen',
+);
+// Bước 6: what the QR on a household business certificate opens, signed in or not.
+const PublicHouseholdScreen = lazyScreen(
+  () => import('@/features/price-board/screens/PublicHouseholdScreen'),
+  'PublicHouseholdScreen',
 );
 const PrintPriceBoardScreen = lazyScreen(
   () => import('@/features/price-board/screens/PrintPriceBoardScreen'),
@@ -116,6 +122,11 @@ const VoiceRegistrationScreen = lazyScreen(
   () => import('@/features/business-registrations/voice/VoiceRegistrationScreen'),
   'VoiceRegistrationScreen',
 );
+// BR-06 / HKD-03: the new-registration wizard is closed to an account that already holds a live file.
+const NewRegistrationGuard = lazy(async () => ({
+  default: (await import('@/features/business-registrations/components/NewRegistrationGuard'))
+    .NewRegistrationGuard,
+}));
 const RegistrationDetailScreen = lazyScreen(
   () => import('@/features/business-registrations/screens/RegistrationDetailScreen'),
   'RegistrationDetailScreen',
@@ -315,6 +326,47 @@ const VendorRefundsScreen = lazyScreen(
   () => import('@/features/orders/screens'),
   'VendorRefundsScreen',
 );
+// Complaints against sanction and revocation decisions, Treasury refunds of fines, two-step revocation.
+const VendorComplaintDetailScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorComplaintDetailScreen',
+);
+const VendorComplaintFormScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorComplaintFormScreen',
+);
+const VendorComplaintsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorComplaintsScreen',
+);
+const VendorRevocationsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'VendorRevocationsScreen',
+);
+const WardComplaintDetailScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardComplaintDetailScreen',
+);
+const WardComplaintsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardComplaintsScreen',
+);
+const WardPenaltyRefundsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardPenaltyRefundsScreen',
+);
+const WardRevocationDetailScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardRevocationDetailScreen',
+);
+const WardRevocationNoticeScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardRevocationNoticeScreen',
+);
+const WardRevocationsScreen = lazyScreen(
+  () => import('@/features/sanction-complaints/screens'),
+  'WardRevocationsScreen',
+);
 const AddressConflictReviewScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/AddressConflictReviewScreen'),
   'AddressConflictReviewScreen',
@@ -418,6 +470,18 @@ const VendorReportReviewScreen = lazyScreen(
 const WardVendorReportsScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardVendorReportsScreen'),
   'WardVendorReportsScreen',
+);
+const VendorLevelsScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/VendorLevelsScreen'),
+  'VendorLevelsScreen',
+);
+const ChangeRequestsScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/ChangeRequestsScreen'),
+  'ChangeRequestsScreen',
+);
+const QualityScreen = lazyScreen(
+  () => import('@/features/ward-administration/screens/QualityScreen'),
+  'QualityScreen',
 );
 const WardDashboardScreen = lazyScreen(
   () => import('@/features/ward-administration/screens/WardDashboardScreen'),
@@ -530,11 +594,13 @@ export function AppRouter() {
 
         <Route path="/legal/terms" element={<TermsScreen />} />
         <Route path="/legal/privacy" element={<PrivacyScreen />} />
+        <Route path="/legal/data-policy" element={<DataPolicyScreen />} />
         <Route path="/legal/slot-rules" element={<SlotRulesScreen />} />
         <Route path="/legal/basis" element={<LegalBasisScreen />} />
 
         <Route path="/q/:token" element={<PublicPermitScreen />} />
         <Route path="/q/:token/print" element={<PrintPriceBoardScreen />} />
+        <Route path="/tra-cuu-ho-kinh-doanh/:code" element={<PublicHouseholdScreen />} />
 
         <Route
           path="/account"
@@ -639,14 +705,50 @@ export function AppRouter() {
           <Route path="account" element={<AccountScreen />} />
           <Route path="assistant" element={<VendorAssistantScreen />} />
           <Route path="registrations" element={<RegistrationsListScreen />} />
-          <Route path="registrations/new/type" element={<NewRegistrationTypeScreen />} />
+          <Route
+            path="registrations/new/type"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationTypeScreen />
+              </NewRegistrationGuard>
+            }
+          />
           <Route
             path="registrations/new/voice"
-            element={env.enableVoiceRegistration ? <VoiceRegistrationScreen /> : <Navigate to="/vendor/registrations/new/type" replace />}
+            element={
+              env.enableVoiceRegistration ? (
+                <NewRegistrationGuard>
+                  <VoiceRegistrationScreen />
+                </NewRegistrationGuard>
+              ) : (
+                <Navigate to="/vendor/registrations/new/type" replace />
+              )
+            }
           />
-          <Route path="registrations/new/details" element={<NewRegistrationDetailsScreen />} />
-          <Route path="registrations/new/owner" element={<NewRegistrationOwnerScreen />} />
-          <Route path="registrations/new/evidence" element={<NewRegistrationEvidenceScreen />} />
+          <Route
+            path="registrations/new/details"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationDetailsScreen />
+              </NewRegistrationGuard>
+            }
+          />
+          <Route
+            path="registrations/new/owner"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationOwnerScreen />
+              </NewRegistrationGuard>
+            }
+          />
+          <Route
+            path="registrations/new/evidence"
+            element={
+              <NewRegistrationGuard>
+                <NewRegistrationEvidenceScreen />
+              </NewRegistrationGuard>
+            }
+          />
           <Route path="registrations/:id" element={<RegistrationDetailScreen />} />
           <Route path="registrations/:id/address" element={<AddressUpdateScreen />} />
           <Route path="registrations/:id/adjacent-slot" element={<AdjacentSlotScreen />} />
@@ -664,6 +766,7 @@ export function AppRouter() {
           <Route path="slots/contracts/:id/transfer" element={<TransferInitiateScreen />} />
           <Route path="slots/transfers" element={<TransfersListScreen />} />
           <Route path="slots/transfers/:id/accept" element={<AcceptTransferScreen />} />
+          <Route path="slots/revocations" element={<VendorRevocationsScreen />} />
           <Route path="finance" element={<FinanceHomeScreen />} />
           <Route path="finance/fees/:id/payment" element={<FeePaymentScreen />} />
           <Route path="finance/penalties/:id/payment" element={<PenaltyPaymentScreen />} />
@@ -671,6 +774,9 @@ export function AppRouter() {
           <Route path="finance/invoices/:id" element={<InvoiceDetailScreen />} />
           <Route path="finance/payments" element={<PaymentHistoryScreen />} />
           <Route path="finance/violations" element={<VendorViolationsScreen />} />
+          <Route path="finance/complaints" element={<VendorComplaintsScreen />} />
+          <Route path="finance/complaints/new" element={<VendorComplaintFormScreen />} />
+          <Route path="finance/complaints/:complaintId" element={<VendorComplaintDetailScreen />} />
           <Route path="finance/contracts/:id" element={<ContractScheduleScreen />} />
           <Route path="finance/payout-account" element={<VendorPayoutAccountScreen />} />
           <Route path="tax" element={<TaxHomeScreen />} />
@@ -706,6 +812,12 @@ export function AppRouter() {
           <Route path="finance/payout-account" element={<WardPayoutAccountScreen />} />
           <Route path="finance/receipts" element={<WardReceiptsScreen />} />
           <Route path="penalties" element={<WardPenaltiesScreen />} />
+          <Route path="penalty-refunds" element={<WardPenaltyRefundsScreen />} />
+          <Route path="complaints" element={<WardComplaintsScreen />} />
+          <Route path="complaints/:complaintId" element={<WardComplaintDetailScreen />} />
+          <Route path="revocations" element={<WardRevocationsScreen />} />
+          <Route path="revocations/new" element={<WardRevocationNoticeScreen />} />
+          <Route path="revocations/:revocationId" element={<WardRevocationDetailScreen />} />
           <Route path="finance/:contractId" element={<WardFinanceScreen />} />
           <Route path="tax" element={<WardTaxScreen />} />
           <Route path="reports/debtors" element={<WardDebtorsScreen />} />
@@ -714,6 +826,9 @@ export function AppRouter() {
           <Route path="inbox/reviews/:kind/:id" element={<WardCaseScreen />} />
           <Route path="inbox/registrations/:id" element={<RegistrationReviewScreen />} />
           <Route path="inbox/food-safety" element={<WardFoodSafetyListScreen />} />
+          <Route path="inbox/vendor-levels" element={<VendorLevelsScreen />} />
+          <Route path="inbox/change-requests" element={<ChangeRequestsScreen />} />
+          <Route path="inbox/quality" element={<QualityScreen />} />
           <Route path="inbox/food-safety/:id" element={<WardFoodSafetyReviewScreen />} />
           <Route path="inbox/rental-applications/:id" element={<RentalApplicationReviewScreen />} />
           <Route path="inbox/renewals/:id" element={<RenewalReviewScreen />} />

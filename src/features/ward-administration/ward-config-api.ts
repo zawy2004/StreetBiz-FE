@@ -71,6 +71,8 @@ export type SlotPlacementInput = {
   longitude: number;
   widthMeters: number;
   lengthMeters: number;
+  /** Omit to use the standing slot's bearing, else the street's. */
+  bearingDegrees?: number | null;
 };
 
 export type SlotFacilities = {
@@ -145,6 +147,11 @@ export type WardZone = {
   /** How far either side of the zone's centre lines its area reaches: slots may only stand inside. */
   areaHalfWidthMeters?: number;
   /**
+   * The zone's own centre line: its area (this line, half width either side) is there from the day
+   * the zone is made, and every stretch lies inside it. Null on a zone made before it existed.
+   */
+  areaAxis?: ZoneStreetAxis | null;
+  /**
    * The stretches of street the slot plan is drawn along, one plan each, in order (a zone on a
    * street that bends, or in two places, has several). Empty = none drawn yet.
    */
@@ -193,6 +200,8 @@ export type UpsertZoneRequest = {
   quarterDiscountPercent: number | null;
   /** Null keeps what is stored (the default on a new zone). */
   areaHalfWidthMeters?: number | null;
+  /** A new zone's own centre line (two points picked on the map). Used on create only. */
+  areaAxis?: ZoneStreetAxis | null;
 };
 
 export type ZoneImpactItem = {
@@ -294,6 +303,11 @@ export type PenaltyRate = {
   createdAt: string;
   isInUse: boolean;
   actorName: string;
+  /** What the cited provision allows besides the fine (older servers: none). */
+  allowsWarning?: boolean;
+  permitSuspensionMinMonths?: number | null;
+  permitSuspensionMaxMonths?: number | null;
+  allowsConfiscation?: boolean;
 };
 export type WardPenaltyType = {
   violationType: string;
@@ -314,6 +328,13 @@ export type SetPenaltyRateRequest = {
   bracketMax: number;
   effectiveFrom: string;
   expectedCurrentScheduleId: number | null;
+  /** The provision provides a warning (Điều 22 Luật XLVPHC). */
+  allowsWarning: boolean;
+  /** The provision's tước-giấy-phép frame in months (Điều 25): both or neither, 1-24. */
+  permitSuspensionMinMonths: number | null;
+  permitSuspensionMaxMonths: number | null;
+  /** The provision provides confiscation of exhibits (Điều 26). */
+  allowsConfiscation: boolean;
 };
 
 /** Null fields mean the feature is off for this ward -- no "consider revoking" banner, no
@@ -390,6 +411,17 @@ export const wardConfigApi = {
       axis: segment.axis,
       plannedSlotsA: segment.plannedSlotsA,
       plannedSlotsB: segment.plannedSlotsB,
+      versionToken,
+    }),
+  /** Cuts a stretch into pieces along its own line: the first keeps the stretch's id. */
+  splitStreetSegment: (
+    zoneId: number,
+    segmentId: number,
+    pieces: readonly Pick<ZoneStreetSegment, 'axis' | 'plannedSlotsA' | 'plannedSlotsB'>[],
+    versionToken: string,
+  ) =>
+    apiPost<WardZone>(`/ward/pricing-zones/${zoneId}/street-segments/${segmentId}/split`, {
+      pieces,
       versionToken,
     }),
   deleteStreetSegment: (zoneId: number, segmentId: number, versionToken: string) =>

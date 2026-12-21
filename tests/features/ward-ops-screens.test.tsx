@@ -203,26 +203,25 @@ describe('W16 PermitActionScreen (live)', () => {
     await user.click(screen.getByRole('button', { name: 'Đã khắc phục vi phạm' }));
     await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
 
-    expect(action).toHaveBeenCalledWith(128, 'REINSTATE', 'Đã khắc phục vi phạm', false);
+    expect(action).toHaveBeenCalledWith(128, 'REINSTATE', 'Đã khắc phục vi phạm', undefined);
     expect(await screen.findByText('patrol')).toBeInTheDocument();
   });
 
-  it('revokes with the threshold flag, stamps the choice, and goes back', async () => {
+  it('suspends with a trimmed reason, stamps the choice, and goes back', async () => {
     const action = vi.spyOn(complianceApi, 'permitAction').mockResolvedValue(undefined as never);
     const user = userEvent.setup();
     renderScreen();
 
     expect(screen.getByText('TẠM ĐÌNH CHỈ')).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: /Thu hồi vĩnh viễn giấy phép/ }));
-    expect(screen.getByText('THU HỒI VĨNH VIỄN')).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox'));
+    // Revocation is not a choice here: it takes a notice, an explanation and a decision.
+    expect(screen.queryByText('THU HỒI VĨNH VIỄN')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Thu hồi/ })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/Lý do xử lý/), '  Tái phạm lần 3  ');
     await user.click(screen.getByRole('button', { name: 'Xác nhận xử lý' }));
 
-    expect(action).toHaveBeenCalledWith(128, 'REVOKE', 'Tái phạm lần 3', true);
+    expect(action).toHaveBeenCalledWith(128, 'SUSPEND', 'Tái phạm lần 3', undefined);
     expect(await screen.findByText('patrol')).toBeInTheDocument();
-    expect(useToastStore.getState().message).toBe('Đã thu hồi giấy phép sử dụng hè phố');
+    expect(useToastStore.getState().message).toBe('Đã tạm đình chỉ giấy phép sử dụng hè phố');
   });
 
   it('drops a sentence starter at the end of the reason', async () => {

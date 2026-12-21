@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
 
 export function BottomSheet({ visible, onClose, children }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const headingId = useId();
   // Callers pass a fresh onClose on every render: kept in a ref, so the effect below (which moves
   // focus into the sheet) runs when the sheet opens, not again after every keystroke in a field.
   const onCloseRef = useRef(onClose);
@@ -19,6 +20,12 @@ export function BottomSheet({ visible, onClose, children }: Props) {
     if (!visible) return;
     const previous = document.activeElement as HTMLElement | null;
     const sheet = sheetRef.current;
+    // The dialog takes its name from its own heading, so a screen reader says what it is for.
+    const heading = sheet?.querySelector<HTMLElement>('h1, h2, h3');
+    if (sheet && heading) {
+      heading.id ||= headingId;
+      sheet.setAttribute('aria-labelledby', heading.id);
+    }
     const controls = () =>
       Array.from(
         sheet?.querySelectorAll<HTMLElement>(
@@ -50,7 +57,7 @@ export function BottomSheet({ visible, onClose, children }: Props) {
       document.removeEventListener('keydown', onKeyDown);
       previous?.focus();
     };
-  }, [visible]);
+  }, [visible, headingId]);
 
   if (!visible) return null;
 

@@ -51,6 +51,8 @@ const ACTIONS: Record<string, string> = {
   VIOLATION_DELIVERED: 'Giao biên bản vi phạm',
   VIOLATION_DELIVERY_REFUSED: 'Hộ kinh doanh từ chối nhận biên bản',
   VIOLATION_EXPLANATION_RECEIVED: 'Nhận giải trình vi phạm',
+  VIOLATION_EXHIBIT_HELD: 'Tạm giữ tang vật vi phạm',
+  VIOLATION_EXHIBIT_RETURNED: 'Trả lại tang vật tạm giữ',
   SANCTION_DECISION_ISSUED: 'Ban hành quyết định xử phạt',
   PENALTY_WAIVED: 'Miễn tiền phạt',
   PENALTY_REDUCED: 'Giảm tiền phạt',

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, vi } from 'vitest';
 
 import {
+  distanceMeters,
   wardConfigApi,
   type WardSlot,
   type WardStreetFeature,
@@ -18,10 +19,15 @@ import {
 } from '@/features/ward-administration/components/ops/grid/street-axis';
 import {
   firstFreeBay,
+  freeSpot,
   layoutOnAxis,
   nearestBay,
   planRow,
+  rowGapMeters,
+  rowKerbMeters,
   shareOut,
+  splitPieces,
+  stretchCuts,
 } from '@/features/ward-administration/components/ops/grid/street-plan-model';
 import {
   DesignerDnd,
@@ -38,6 +44,11 @@ import { areaView } from '@/features/sidewalk-slots/useSceneCamera';
 import { SegmentCard } from '@/features/ward-administration/components/ops/grid/SegmentCard';
 import {
   insideAreas,
+  insideOwnSquare,
+  joinToZone,
+  keepOnOwnStretch,
+  nearestEnd,
+  overlapOf,
   pointInsideZone,
   stretchInsideZone,
   zoneAreaShapes,
@@ -56,13 +67,16 @@ vi.mock('@/features/ward-administration/components/SlotGridMap', () => ({
   SlotGridMap: ({
     zoneAreas,
     onMapClick,
+    draft,
   }: {
     zoneAreas?: unknown[];
+    draft?: { bearing?: number | null } | null;
     onMapClick?: (p: { latitude: number; longitude: number }) => void;
   }) => (
     <div>
       map
       <span aria-label="map-zone-areas">{zoneAreas?.length ?? 0}</span>
+      <span aria-label="map-draft-bearing">{draft?.bearing ?? ''}</span>
       <button onClick={() => onMapClick?.({ latitude: 16.0701, longitude: 108.2205 })}>
         tap-near
       </button>
@@ -72,6 +86,20 @@ vi.mock('@/features/ward-administration/components/SlotGridMap', () => ({
       </button>
       <button onClick={() => onMapClick?.({ latitude: 16.081, longitude: 108.231 })}>
         tap-far-2
+      </button>
+      {/* ~3 m west of the zone's head (EAST's start), then 107 m further west */}
+      <button onClick={() => onMapClick?.({ latitude: 16.07, longitude: 108.21997 })}>
+        tap-head
+      </button>
+      <button onClick={() => onMapClick?.({ latitude: 16.07, longitude: 108.219 })}>
+        tap-west
+      </button>
+      {/* ~3 m east of the zone's tail (NORTH's end), then 114 m east of it */}
+      <button onClick={() => onMapClick?.({ latitude: 16.0718, longitude: 108.22096 })}>
+        tap-tail
+      </button>
+      <button onClick={() => onMapClick?.({ latitude: 16.0718, longitude: 108.222 })}>
+        tap-beyond
       </button>
     </div>
   ),
@@ -146,6 +174,76 @@ describe('slot plan: sharing items out between stretches', () => {
   });
 });
 
+describe('zone stretches: running on from a zone, never over one', () => {
+  const NORTH_AXIS = { ...EAST, startLatitude: 16.0718, endLatitude: 16.0718 };
+  const stretched = {
+    zoneId: 1,
+    zoneName: 'Bạch Đằng',
+    streetSegments: [
+      { segmentId: 1, axis: EAST, plannedSlotsA: null, plannedSlotsB: null },
+      { segmentId: 2, axis: NORTH_AXIS, plannedSlotsA: null, plannedSlotsB: null },
+    ],
+  } as WardZone;
+  const head = { latitude: 16.07, longitude: 108.22 };
+  const tail = { latitude: 16.0718, longitude: 108.220935 };
+  const at = (latitude: number, longitude: number) => ({ latitude, longitude });
+
+  it("sets a line's end on the zone's tail or head and turns it to run on from there", () => {
+    // Starts about 3 m from the tail and goes away: kept, first point on the tail.
+    expect(joinToZone(stretched, [at(16.0718, 108.22096), at(16.0718, 108.222)])).toEqual([
+      tail,
+      at(16.0718, 108.222),
+    ]);
+    // Starts about 3 m from the head and goes away: turned, so it ends on the head.
+    expect(joinToZone(stretched, [at(16.07, 108.21997), at(16.07, 108.219)])).toEqual([
+      at(16.07, 108.219),
+      head,
+    ]);
+    // Drawn towards the head: kept, last point on the head.
+    expect(joinToZone(stretched, [at(16.07, 108.219), at(16.07, 108.21997)])).toEqual([
+      at(16.07, 108.219),
+      head,
+    ]);
+    // Drawn towards the tail: turned, so it starts on the tail.
+    expect(joinToZone(stretched, [at(16.0718, 108.222), at(16.0718, 108.22096)])).toEqual([
+      tail,
+      at(16.0718, 108.222),
+    ]);
+  });
+
+  it('does not pull an end more than a few metres onto the zone', () => {
+    // About 11 m from the head: inside the 15 m half width, but too far to be a slip of the finger.
+    const near = [at(16.07, 108.2199), at(16.07, 108.219)];
+    expect(joinToZone(stretched, near)).toEqual(near);
+    expect(nearestEnd(stretched, at(16.07, 108.2199))).toBeNull();
+    expect(nearestEnd(stretched, at(16.07, 108.21997))).toEqual({ side: 'head', point: head });
+  });
+
+  it('leaves a line that is near neither end as it is', () => {
+    const middle = [at(16.0701, 108.2205), at(16.0701, 108.2208)];
+    expect(joinToZone(stretched, middle)).toEqual(middle);
+    expect(joinToZone({ ...stretched, streetSegments: [] }, middle)).toEqual(middle);
+  });
+
+  it('finds the stretch a line lies along, not one it crosses or runs on from', () => {
+    expect(overlapOf([at(16.07, 108.2201), at(16.07, 108.2205)], [stretched])).toEqual({
+      zoneName: 'Bạch Đằng',
+      segmentNumber: 1,
+    });
+    // On the same line but running on past the tail.
+    expect(overlapOf([tail, at(16.0718, 108.222)], [stretched])).toBeNull();
+    // A cross street through the middle of the first stretch.
+    expect(overlapOf([at(16.0698, 108.22046), at(16.0702, 108.22046)], [stretched])).toBeNull();
+    // The stretch being redrawn is left out...
+    expect(overlapOf([at(16.07, 108.2201), at(16.07, 108.2205)], [stretched], 1)).toBeNull();
+    // ...but not the zone's other stretches: redrawing stretch 2 over stretch 1 is an overlap.
+    expect(overlapOf([at(16.07, 108.2201), at(16.07, 108.2205)], [stretched], 2)).toEqual({
+      zoneName: 'Bạch Đằng',
+      segmentNumber: 1,
+    });
+  });
+});
+
 describe('slot plan: street axis math', () => {
   it('turns along/across metres into a coordinate and back', () => {
     const frame = axisFrame(EAST);
@@ -167,6 +265,29 @@ describe('slot plan: street axis math', () => {
     expect(axisFrame(EAST).toPoint(10, slotCross('B', 2)).latitude).toBeLessThan(16.07);
     const north = axisFrame({ ...EAST, endLatitude: 16.071, endLongitude: 108.22 });
     expect(north.toPoint(10, featureCross('A')).longitude).toBeLessThan(108.22);
+  });
+
+  it('measures across from the row given, and from the two-lane kerb without one', () => {
+    expect(slotCross('A', 2)).toBe(5);
+    expect(slotCross('B', 3, 7.5)).toBe(-9);
+    expect(featureCross('B')).toBe(-5);
+    expect(featureCross('A', 7.5)).toBe(8.5);
+  });
+
+  it('reads where a side starts from its slots: the median edge, furniture left out', () => {
+    const frame = axisFrame(EAST);
+    const layout = layoutOnAxis(
+      frame,
+      [
+        // Edges at 7.5 m and 7.5 m, and one stray slot at 4 m that must not move the row.
+        slot(1, ...pt(frame.toPoint(10, -8.5))),
+        slot(2, ...pt(frame.toPoint(20, -9)), { widthMeters: 3 }),
+        slot(3, ...pt(frame.toPoint(30, -5))),
+      ],
+      [feature(9, ...pt(frame.toPoint(40, 6)))],
+    );
+    expect(rowKerbMeters(layout, 'B')).toBeCloseTo(7.5, 0);
+    expect(rowKerbMeters(layout, 'A')).toBeNull();
   });
 
   it('suggests the street from dots on both of its sides', () => {
@@ -247,6 +368,55 @@ describe('slot plan: layout read from coordinates', () => {
     expect(empty.bays.map((b) => b.centerMeters)).toEqual([1.5, 1.5]);
   });
 
+  it('keeps a new item as close as the slots on the row keep to each other, 1 m at most', () => {
+    const rowOf = (...alongs: number[]) =>
+      planRow(
+        layoutOnAxis(
+          frame,
+          alongs.map((along, i) =>
+            slot(30 + i, ...pt(frame.toPoint(along, 5)), { lengthMeters: 3 }),
+          ),
+          [],
+        ),
+        'A',
+        100,
+        null,
+      ).bays.flatMap((b) => b.item ?? []);
+    // Touching slots (8.5–11.5, 11.5–14.5): a 2 m one starts at 14.5, a 3 m one too.
+    expect(freeSpot(rowOf(10, 13), 100, 2)).toBeCloseTo(15.5, 0);
+    expect(freeSpot(rowOf(10, 13), 100, 3)).toBeCloseTo(16, 0);
+    // Half a metre apart, and far apart (capped), and one slot alone.
+    expect(rowGapMeters(rowOf(10, 13.5))).toBeCloseTo(0.5, 0);
+    expect(rowGapMeters(rowOf(10, 40))).toBe(1);
+    expect(rowGapMeters(rowOf(10))).toBe(1);
+  });
+
+  it('puts a new item beside the slot just added or moved, before it when the next is taken', () => {
+    const rowOf = (...alongs: number[]) =>
+      planRow(
+        layoutOnAxis(
+          frame,
+          alongs.map((along, i) => slot(30 + i, ...pt(frame.toPoint(along, 5)))),
+          [],
+        ),
+        'A',
+        100,
+        null,
+      ).bays.flatMap((b) => b.item ?? []);
+    // After the anchor (9–11 m, then 1 m), not after the last slot of the row.
+    expect(freeSpot(rowOf(10, 40), 100, 2, 30)).toBeCloseTo(13, 0);
+    // The next slot starts right after the anchor: before it instead.
+    expect(freeSpot(rowOf(10, 12), 100, 2, 30)).toBeCloseTo(8, 0);
+    // At the far end with a neighbour right before it: next to that neighbour, not in the wide
+    // gap in the middle of the street.
+    const crowded = freeSpot(rowOf(10, 88, 90), 91, 2, 32);
+    expect(crowded).toBeGreaterThan(83);
+    expect(crowded).toBeLessThan(87);
+    // No anchor, or one on the other side: after the last one, as before.
+    expect(freeSpot(rowOf(10, 40), 100, 2)).toBeCloseTo(43, 0);
+    expect(freeSpot(rowOf(10, 40), 100, 2, 99)).toBeCloseTo(43, 0);
+  });
+
   it('gives street furniture its own position, like a slot', () => {
     // Row B: S-3 at 20 m (0–25 m: the 1st position), a tree at 25 m (the 2nd). Four positions.
     const row = planRow(layoutOnAxis(frame, slots, features), 'B', 100, 4);
@@ -264,6 +434,21 @@ describe('slot plan: layout read from coordinates', () => {
     const layout = layoutOnAxis(flat, [slot(1, point.latitude, point.longitude)], []);
     const row = planRow(layout, 'A', flat.lengthMeters, 3);
     expect(row.bays.map((b) => b.item?.kind ?? null)).toEqual(['slot', null, null]);
+  });
+
+  it('keeps the first slot of a side off the slot facing it across the street', () => {
+    const onA = (along: number) => slot(1, ...pt(frame.toPoint(along, 5)), { lengthMeters: 3 });
+    // A slot at the start of side A (0.5-3.5 m): side B's first position is no longer squarely across.
+    const facing = planRow(layoutOnAxis(frame, [onA(2)], []), 'B', 100, 1).bays[0]!.centerMeters;
+    expect(Math.abs(facing - 2)).toBeGreaterThanOrEqual(1.4);
+    // Half a slot over: the two still overlap by half, so they read as one bay, not a mirrored pair.
+    expect(Math.abs(facing - 2)).toBeLessThanOrEqual(3);
+    // Far from it, nothing moves: the same spot as a street with nothing on side A.
+    const clear = planRow(layoutOnAxis(frame, [onA(60)], []), 'B', 100, 1).bays[0]!.centerMeters;
+    expect(clear).toBeCloseTo(
+      planRow(layoutOnAxis(frame, [], []), 'B', 100, 1).bays[0]!.centerMeters,
+      5,
+    );
   });
 
   it('gives every slot a position even when more stand there than planned', () => {
@@ -378,6 +563,77 @@ describe('slot plan: layout read from coordinates', () => {
   });
 });
 
+describe('slot plan: cutting a stretch where its clusters are apart', () => {
+  const frame = axisFrame(EAST);
+  const layoutOf = (...along: [number, number][]) =>
+    layoutOnAxis(
+      frame,
+      along.map(([a, cross], i) => slot(i + 1, ...pt(frame.toPoint(a, cross)))),
+      [],
+    );
+
+  it('cuts in the middle of a gap wider than 10 m that neither side of the street crosses', () => {
+    // 2 m slots: 9-11 and 19-21 on side A, 69-71 and 79-81 on side B; nothing from 21 to 69.
+    const layout = layoutOf([10, 5], [20, 5], [70, -5], [80, -5]);
+    const cuts = stretchCuts(layout, frame.lengthMeters);
+    expect(cuts).toHaveLength(1);
+    // Coordinates are rounded to 6 decimals (~0.1 m), so the slots sit a little off their metres.
+    expect(cuts[0]).toBeCloseTo(45, 0);
+    // Side B filling the gap, 8 m apart, keeps the stretch whole.
+    const bridged = layoutOf(
+      [10, 5],
+      [20, 5],
+      ...[30, 40, 50, 60, 70, 80].map((a): [number, number] => [a, -5]),
+    );
+    expect(stretchCuts(bridged, frame.lengthMeters)).toEqual([]);
+  });
+
+  it('measures gaps between slots only: furniture neither closes a gap nor makes a piece', () => {
+    const slots = [10, 20, 70, 80].map((a, i) => slot(i + 1, ...pt(frame.toPoint(a, 5))));
+    // A hydrant and a lamp stand in the gap, 8 m apart: the gap is still 48 m between the slots.
+    const furniture = [30, 38, 46, 54, 62].map((a, i) =>
+      feature(i + 1, ...pt(frame.toPoint(a, 5))),
+    );
+    const cuts = stretchCuts(layoutOnAxis(frame, slots, furniture), frame.lengthMeters);
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]).toBeCloseTo(45, 0);
+  });
+
+  it('leaves gaps of 10 m or less, and cuts that would leave a piece under 10 m', () => {
+    // 8 m between neighbours.
+    expect(stretchCuts(layoutOf([10, 5], [20, 5], [30, 5]), frame.lengthMeters)).toEqual([]);
+    // A 13 m gap, but its middle is 8.5 m from the start.
+    expect(stretchCuts(layoutOf([1, 5], [16, 5]), frame.lengthMeters)).toEqual([]);
+  });
+
+  it('cuts the stretch into pieces that share their cut and keep its own ends', () => {
+    const layout = layoutOf([10, 5], [20, 5], [70, -5], [80, -5]);
+    const [first, second] = splitPieces(frame, layout, [45], { a: 5, b: null });
+
+    expect(first!.axis.startLatitude).toBe(EAST.startLatitude);
+    expect(first!.axis.startLongitude).toBe(EAST.startLongitude);
+    expect(second!.axis.endLatitude).toBe(EAST.endLatitude);
+    expect(second!.axis.endLongitude).toBe(EAST.endLongitude);
+    expect(first!.axis.endLatitude).toBe(second!.axis.startLatitude);
+    expect(first!.axis.endLongitude).toBe(second!.axis.startLongitude);
+    expect(axisFrame(first!.axis).lengthMeters).toBeCloseTo(45, 0);
+  });
+
+  it('keeps a side unplanned, and shares a planned side out without changing its total', () => {
+    const layout = layoutOf([10, 5], [20, 5], [70, -5], [80, -5]);
+    const pieces = splitPieces(frame, layout, [45], { a: 5, b: null });
+    // Side A holds two slots, in the first piece; the other three positions go by length.
+    expect(pieces.map((p) => p.plannedSlotsA)).toEqual([3, 2]);
+    expect(pieces.map((p) => p.plannedSlotsB)).toEqual([null, null]);
+
+    const planned = splitPieces(frame, layout, [45], { a: 2, b: 2 });
+    expect(planned.map((p) => [p.plannedSlotsA, p.plannedSlotsB])).toEqual([
+      [2, 0],
+      [0, 2],
+    ]);
+  });
+});
+
 describe('slot plan view', () => {
   const zone = {
     zoneId: 1,
@@ -431,6 +687,36 @@ describe('slot plan view', () => {
     expect(save.mock.calls[0]![2]).toBe('z1');
   });
 
+  it('offers to split a saved stretch at a gap between its clusters, and saves the pieces', async () => {
+    const split = vi.spyOn(wardConfigApi, 'splitStreetSegment').mockResolvedValue(zone);
+    renderView(onStretch(6, 4), [
+      slot(1, ...pt(frame.toPoint(10, 5))),
+      slot(2, ...pt(frame.toPoint(80, 5))),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tách thành 2 đoạn' }));
+
+    await waitFor(() => expect(split).toHaveBeenCalledTimes(1));
+    const [zoneId, segmentId, pieces, token] = split.mock.calls[0]!;
+    expect([zoneId, segmentId, token]).toEqual([1, 1, 'z1']);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]!.axis.startLatitude).toBe(EAST.startLatitude);
+    expect(pieces[1]!.axis.endLongitude).toBe(EAST.endLongitude);
+    // 6 positions on side A and 4 on side B, kept in total.
+    expect(pieces.map((p) => p.plannedSlotsA)).toEqual([2, 4]);
+    expect(pieces.reduce((sum, p) => sum + (p.plannedSlotsB ?? 0), 0)).toBe(4);
+  });
+
+  it('does not offer a split when the slots stand close together, or the stretch is not saved', () => {
+    const close = [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(20, 5)))];
+    const { unmount } = renderView(onStretch(), close);
+    expect(screen.queryByRole('button', { name: /^Tách thành/ })).not.toBeInTheDocument();
+    unmount();
+    // Far apart, but the axis is only read from the slots, not saved yet.
+    renderView(zone, [slot(1, ...pt(frame.toPoint(10, 5))), slot(2, ...pt(frame.toPoint(80, 5)))]);
+    expect(screen.queryByRole('button', { name: /^Tách thành/ })).not.toBeInTheDocument();
+  });
+
   it('asks for the two ends of the street when there is nothing to read it from', () => {
     renderView(zone, []);
     expect(screen.getByText(/Khu này chưa có đoạn đường nào/)).toBeInTheDocument();
@@ -456,6 +742,60 @@ describe('slot plan view', () => {
     expect(input.latitude).toBeLessThan(16.07);
     expect(input.widthMeters).toBe(2);
     expect(input.acknowledgeWarnings).toBe(false);
+  });
+
+  it('lines a new slot up with the slots already on that side of a wide street', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    renderView(onStretch(), [
+      slot(1, ...pt(frame.toPoint(10, -8.5))),
+      slot(2, ...pt(frame.toPoint(20, -8.5))),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const { crossMeters } = frame.locate(create.mock.calls[0]![0]);
+    expect(Math.abs(crossMeters + 8.5)).toBeLessThan(0.2);
+  });
+
+  it('adds a slot flush with a row whose slots touch, at the size picked', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    renderView(onStretch(), [
+      slot(1, ...pt(frame.toPoint(10, -8.5)), { lengthMeters: 3 }),
+      slot(2, ...pt(frame.toPoint(13, -8.5)), { lengthMeters: 3 }),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const { alongMeters } = frame.locate(create.mock.calls[0]![0]);
+    expect(Math.abs(alongMeters - 15.5)).toBeLessThan(0.2);
+  });
+
+  it('turns the selected slot on the map as soon as it is turned in the panel', async () => {
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    renderView(onStretch(), [slot(1, ...pt(frame.toPoint(10, -8.5)))]);
+    fireEvent.click(screen.getByRole('button', { name: /^Ô S-1,/ }));
+    fireEvent.click(screen.getByRole('button', { name: '+15°' }));
+
+    expect(await screen.findByLabelText('map-draft-bearing')).toHaveTextContent('15');
   });
 
   it('opens the form instead when the spot has a warning', async () => {
@@ -623,6 +963,53 @@ describe('slot plan view', () => {
     expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ inline: 'center' }));
   });
 
+  it('adds the next slot beside the one just added or moved, not at the end of the row', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(wardConfigApi, 'checkPlacement').mockResolvedValue({
+      boundaryVerified: true,
+      issues: [],
+    });
+    const create = vi.spyOn(wardConfigApi, 'createSlot').mockResolvedValue({
+      slot: slot(50, 16.07, 108.2201),
+      check: { boundaryVerified: true, issues: [] },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[onStretch()]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, -5))), slot(2, ...pt(frame.toPoint(60, -5)))]}
+          features={[]}
+          initialSlotId={1}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Thêm vào dãy B/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 × 2 m' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(frame.locate(create.mock.calls[0]![0]).alongMeters).toBeCloseTo(13, 0);
+  });
+
+  it('keeps a move of the selected slot on its own stretch, and says so', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[onStretch()]}
+          zoneId={1}
+          slots={[slot(1, ...pt(frame.toPoint(10, -5)))]}
+          features={[]}
+          initialSlotId={1}
+          onRefresh={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'tap-far-1' }));
+    expect(JSON.stringify(useToastStore.getState())).toContain('Ô chỉ dời trong đoạn của nó.');
+  });
+
   // A second stretch about 200 m north of EAST.
   const NORTH = { ...EAST, startLatitude: 16.0718, endLatitude: 16.0718 };
   const twoStretches = {
@@ -687,20 +1074,71 @@ describe('slot plan view', () => {
     expect(screen.getByLabelText('map-zone-areas')).toHaveTextContent('1');
   });
 
-  it("takes a new stretch's points only inside the zone's area", () => {
+  it("runs a new stretch on from the zone's head, drawn so it still ends there", async () => {
+    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(twoStretches);
+    useToastStore.setState(useToastStore.getInitialState());
     renderView(twoStretches, []);
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
 
-    // A first point outside the area: refused at once.
-    fireEvent.click(screen.getByRole('button', { name: 'tap-far-1' }));
-    expect(JSON.stringify(useToastStore.getState())).toContain('nằm ngoài vùng của khu');
-    // Inside, then outside again: the second point is refused, the first stays.
+    // A first tap near the head is set on the head.
+    fireEvent.click(screen.getByRole('button', { name: 'tap-head' }));
+    fireEvent.click(screen.getByRole('button', { name: 'tap-west' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![1]).toMatchObject({
+      startLatitude: 16.07,
+      startLongitude: 108.219,
+      endLatitude: 16.07,
+      endLongitude: 108.22,
+    });
+  });
+
+  it("runs a new stretch on from the zone's tail, starting exactly on it", async () => {
+    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(twoStretches);
+    renderView(twoStretches, []);
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'tap-tail' }));
+    fireEvent.click(screen.getByRole('button', { name: 'tap-beyond' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![1]).toMatchObject({
+      startLatitude: 16.0718,
+      startLongitude: 108.220935,
+      endLongitude: 108.222,
+    });
+  });
+
+  it('takes a new stretch away from both ends of the zone as it is, a stretch of its own', async () => {
+    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(twoStretches);
+    useToastStore.setState(useToastStore.getInitialState());
+    renderView(twoStretches, []);
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
+    // ~55 m from the head, then far to the north-east: crosses the first stretch, lies along nothing.
     fireEvent.click(screen.getByRole('button', { name: 'tap-near' }));
-    fireEvent.click(screen.getByRole('button', { name: 'tap-far-2' }));
-    expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeDisabled();
-    // A second point inside completes the stretch.
+    fireEvent.click(screen.getByRole('button', { name: 'tap-far-1' }));
+
+    expect(JSON.stringify(useToastStore.getState())).not.toContain('Chạm gần đầu hoặc cuối khu');
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![1]).toMatchObject({
+      startLatitude: 16.0701,
+      startLongitude: 108.2205,
+      endLatitude: 16.08,
+      endLongitude: 108.23,
+    });
+  });
+
+  it('will not save a new stretch that lies along a stretch of the zone', () => {
+    renderView(twoStretches, []);
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'tap-head' }));
+    // 21 m east of the head: back along the stretch it starts from.
     fireEvent.click(screen.getByRole('button', { name: 'tap-in' }));
-    expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeEnabled();
+
+    expect(screen.getByText(/Đoạn này đè lên đoạn 1 của khu Bạch Đằng/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeDisabled();
   });
 
   it('deletes the stretch shown after confirming, keeping its items', async () => {
@@ -874,6 +1312,95 @@ describe('a spot on a picked stretch of sidewalk', () => {
   });
 });
 
+describe('the square of a zone made with a centre line of its own', () => {
+  const own = {
+    startLatitude: 16.07,
+    startLongitude: 108.21995,
+    endLatitude: 16.072,
+    endLongitude: 108.21995,
+  };
+  const square = {
+    zoneId: 7,
+    zoneName: 'Lê Duẩn',
+    areaAxis: own,
+    areaHalfWidthMeters: 15,
+    streetSegments: [],
+  } as unknown as WardZone;
+
+  it('is drawn at once, before the zone has a stretch', () => {
+    const [shape] = zoneAreaShapes([square]);
+    expect(shape).toMatchObject({ zoneId: 7, zoneName: 'Lê Duẩn' });
+    expect(shape!.rectangles).toHaveLength(1);
+  });
+
+  it('marks where each stretch stops with a line across the street at both ends', () => {
+    const stretched = {
+      ...square,
+      streetSegments: [
+        { segmentId: 1, axis: own, plannedSlotsA: null, plannedSlotsB: null },
+        {
+          segmentId: 2,
+          axis: { ...own, startLatitude: 16.072, endLatitude: 16.074 },
+          plannedSlotsA: null,
+          plannedSlotsB: null,
+        },
+      ],
+    } as unknown as WardZone;
+    const limits = zoneAreaShapes([stretched])[0]!.limits!;
+    expect(limits).toHaveLength(4);
+    // Each runs across the street, 15 m either side of the centre line (about 30 m in all).
+    for (const [left, right] of limits) expect(distanceMeters(left!, right!)).toBeCloseTo(30, 0);
+  });
+
+  it("keeps every stretch's end lines inside the zone's area, even for a stretch off its centre", () => {
+    // About 10 m east of the centre line and slanting: a line 15 m either side of the stretch
+    // itself would reach past the area's edge.
+    const slanted = {
+      ...square,
+      streetSegments: [
+        {
+          segmentId: 1,
+          axis: {
+            startLatitude: 16.0705,
+            startLongitude: 108.22004,
+            endLatitude: 16.0712,
+            endLongitude: 108.22008,
+          },
+          plannedSlotsA: null,
+          plannedSlotsB: null,
+        },
+      ],
+    } as unknown as WardZone;
+    const frame = axisFrame(own);
+    const limits = zoneAreaShapes([slanted])[0]!.limits!;
+    expect(limits).toHaveLength(2);
+    for (const line of limits)
+      for (const point of line) {
+        const { alongMeters, crossMeters } = frame.locate(point);
+        expect(Math.abs(crossMeters)).toBeLessThanOrEqual(15.01);
+        expect(alongMeters).toBeGreaterThanOrEqual(-0.01);
+        expect(alongMeters).toBeLessThanOrEqual(frame.lengthMeters + 0.01);
+      }
+  });
+
+  it('holds a line inside it, and refuses one that leaves it', () => {
+    const at = (latitude: number, longitude = 108.21995) => ({ latitude, longitude });
+    expect(insideOwnSquare(square, [at(16.0705), at(16.0715)])).toBe(true);
+    expect(insideOwnSquare(square, [at(16.0715), at(16.0745)])).toBe(false);
+    expect(insideOwnSquare(square, [at(16.0705, 108.2204), at(16.0715, 108.2204)])).toBe(false);
+  });
+
+  it('is no limit on an older zone, which has no square of its own', () => {
+    const older = { ...square, areaAxis: null } as unknown as WardZone;
+    expect(
+      insideOwnSquare(older, [
+        { latitude: 16.5, longitude: 108.5 },
+        { latitude: 16.6, longitude: 108.5 },
+      ]),
+    ).toBe(true);
+  });
+});
+
 describe('what to do on a picked stretch', () => {
   const zones = [
     { zoneId: 1, zoneName: 'Bạch Đằng' },
@@ -886,7 +1413,6 @@ describe('what to do on a picked stretch', () => {
       onChoose: vi.fn(),
       onReset: vi.fn(),
       onUndo: vi.fn(),
-      onNewZone: vi.fn(),
       zones,
       defaultZoneId: 1,
       onAddToZone: vi.fn(),
@@ -896,31 +1422,30 @@ describe('what to do on a picked stretch', () => {
     return props;
   };
 
-  it('offers spreading slots, placing them one by one, or a new zone for it', () => {
+  it('offers spreading slots or placing them one by one, and never a new zone for the line', () => {
     const props = renderCard();
     expect(screen.getByText('Dài khoảng 52 m, đoạn thẳng')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Rải hàng loạt/ }));
     expect(props.onChoose).toHaveBeenCalledWith('batch');
     fireEvent.click(screen.getByRole('button', { name: /^Đặt từng ô/ }));
     expect(props.onChoose).toHaveBeenCalledWith('single');
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }));
-    expect(props.onNewZone).toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('says why a line cannot be added to a zone whose area it leaves', () => {
-    const props = renderCard({ canJoin: (zoneId) => zoneId !== 1 });
-    expect(screen.getByRole('button', { name: 'Thêm đoạn này vào Bạch Đằng' })).toBeDisabled();
-    expect(screen.getByText(/Đoạn này ra ngoài vùng của Bạch Đằng/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Thêm vào khu có sẵn'), { target: { value: '2' } });
-    expect(screen.getByRole('button', { name: 'Thêm đoạn này vào Hoàng Diệu' })).toBeEnabled();
-    expect(props.onAddToZone).not.toHaveBeenCalled();
+  it('says why a line lying along a stretch cannot be added', () => {
+    renderCard({ zones: [], blockedNote: 'Đoạn này đè lên đoạn 1 của khu Bạch Đằng.' });
+    expect(screen.getByText('Đoạn này đè lên đoạn 1 của khu Bạch Đằng.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Thêm vào khu có sẵn')).not.toBeInTheDocument();
   });
 
   it('adds the line to the zone offered first, or to another one picked', () => {
     const props = renderCard();
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn này vào Bạch Đằng' }));
     expect(props.onAddToZone).toHaveBeenLastCalledWith(1);
-    fireEvent.change(screen.getByLabelText('Thêm vào khu có sẵn'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Thêm vào khu có sẵn' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Hoàng Diệu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn này vào Hoàng Diệu' }));
     expect(props.onAddToZone).toHaveBeenLastCalledWith(2);
   });
@@ -939,9 +1464,8 @@ describe('what to do on a picked stretch', () => {
     expect(props.onUndo).toHaveBeenCalled();
   });
 
-  it('keeps a stretch under 10 m from becoming a zone or part of one', () => {
+  it('keeps a stretch under 10 m from becoming part of a zone', () => {
     renderCard({ pieceMeters: [6] });
-    expect(screen.getByRole('button', { name: 'Tạo khu vực mới cho đoạn này' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Thêm đoạn này vào Bạch Đằng' })).toBeDisabled();
     expect(screen.getByText(/phải dài ít nhất 10 m/)).toBeInTheDocument();
   });
@@ -1028,6 +1552,35 @@ describe("a zone's area on the map", () => {
     const top = axisFrame(north).toPoint(axisFrame(north).lengthMeters - 5, 0);
     expect(pointInsideZone(ell, foot) && pointInsideZone(ell, top)).toBe(true);
     expect(stretchInsideZone(ell, foot, top)).toBe(false);
+  });
+
+  it('keeps a moved slot on the stretch it stands on, the whole of it inside', () => {
+    const frame = axisFrame(EAST);
+    const zone = {
+      zoneId: 1,
+      streetSegments: [{ segmentId: 1, axis: EAST, plannedSlotsA: null, plannedSlotsB: null }],
+    } as unknown as WardZone;
+    const moved = slot(1, ...pt(frame.toPoint(10, -5)), { lengthMeters: 3 });
+
+    const inside = frame.toPoint(50, -6);
+    expect(keepOnOwnStretch(zone, moved, inside)).toEqual({ point: inside, clamped: false });
+
+    // Past the far end and far to the side: half its length short of the end, half its depth
+    // short of the area's edge.
+    const out = keepOnOwnStretch(zone, moved, frame.toPoint(frame.lengthMeters + 40, -60));
+    const local = frame.locate(out.point);
+    expect(out.clamped).toBe(true);
+    expect(local.alongMeters).toBeCloseTo(frame.lengthMeters - 1.5, 0);
+    expect(local.crossMeters).toBeCloseTo(-14, 0);
+
+    // Before the start.
+    const back = keepOnOwnStretch(zone, moved, frame.toPoint(-30, -5));
+    expect(frame.locate(back.point).alongMeters).toBeCloseTo(1.5, 0);
+
+    // A zone with no stretch keeps to nothing.
+    const bare = { zoneId: 1, streetSegments: [] } as unknown as WardZone;
+    const far = { latitude: 16.08, longitude: 108.23 };
+    expect(keepOnOwnStretch(bare, moved, far)).toEqual({ point: far, clamped: false });
   });
 
   it('splits a line of points into its straight pieces', () => {

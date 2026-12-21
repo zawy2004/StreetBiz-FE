@@ -4,7 +4,7 @@ import { Button, Icon } from '@/components/common';
 import { Skeleton } from '@/components/feedback';
 import { VERDICT_TONES } from '@/components/illustrations';
 import { StatusChip } from '@/components/status';
-import { VENDOR_TYPE, type ApiRegistration } from '@/core/api';
+import { ENTRY_ROUTE, VENDOR_TYPE, type ApiRegistration } from '@/core/api';
 import { statusLabel } from '@/core/constants/status-labels';
 import { hkdCode } from '@/features/sidewalk-slots/slot-format';
 import { vendorTypeLabel } from '../../labels';
@@ -89,6 +89,7 @@ export function RegistrationFolderCard({
               status={r.registrationStatus}
               createdAt={r.createdAt}
               reviewedAt={r.reviewedAt}
+              exempt={r.entryRoute === ENTRY_ROUTE.exemptItinerant}
             />
           </span>
           {showReason ? (

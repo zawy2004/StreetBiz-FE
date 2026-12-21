@@ -6,6 +6,12 @@ import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { useCachedRegistrations } from '../components/cached-data';
 import { LegalBasisNote, PrepareChecklist, VendorTypeChoice } from '../components/wizard/TypeParts';
 import {
+  EntryRouteChoice,
+  ExemptDeclaration,
+  ExistingCertificateFields,
+} from '../components/wizard/EntryRouteParts';
+import { ENTRY_ROUTE, VENDOR_TYPE, WITH_WARD_STATUSES } from '@/core/api';
+import {
   DraftNotice,
   EditingBanner,
   WizardProgress,
@@ -25,6 +31,11 @@ export function NewRegistrationTypeScreen() {
   const registrationId = useNewRegistrationStore((s) => s.registrationId);
   const displayName = useNewRegistrationStore((s) => s.displayName);
   const setField = useNewRegistrationStore((s) => s.setField);
+  const entryRoute = useNewRegistrationStore((s) => s.entryRoute);
+  const certificateCode = useNewRegistrationStore((s) => s.householdBusinessCode);
+  const certificateIssuedOn = useNewRegistrationStore((s) => s.existingCertificateIssuedOn);
+  const certificateIssuer = useNewRegistrationStore((s) => s.existingCertificateIssuer);
+  const lowIncomeDeclared = useNewRegistrationStore((s) => s.lowIncomeDeclared);
   // While the wizard is editing a voice draft, the banner (not the entry card) is the way back.
   const voiceActive = useVoiceSessionStore((s) => s.active && s.handedOff);
 
@@ -32,15 +43,13 @@ export function NewRegistrationTypeScreen() {
   const cached = useCachedRegistrations();
   const pending = registrationId
     ? undefined
-    : cached.find(
-        (r) => r.registrationStatus === 'SUBMITTED' || r.registrationStatus === 'UNDER_REVIEW',
-      );
+    : cached.find((r) => WITH_WARD_STATUSES.includes(r.registrationStatus));
 
   return (
     <Screen
       footer={
         <StickyActions>
-          <Button label="Tiếp tục" onPress={() => navigate('/vendor/registrations/new/details')} />
+          <Button label="Tiếp tục" onPress={() => navigate('/vendor/registrations/new/owner')} />
         </StickyActions>
       }
     >
@@ -48,7 +57,9 @@ export function NewRegistrationTypeScreen() {
       <WizardProgress step={1} />
       {registrationId ? <EditingBanner displayName={displayName} /> : null}
       <VoiceReturnBanner />
-      {!registrationId && !voiceActive && isLiveApi && env.enableVoiceRegistration ? <VoiceEntryCard /> : null}
+      {!registrationId && !voiceActive && isLiveApi && env.enableVoiceRegistration ? (
+        <VoiceEntryCard />
+      ) : null}
 
       <div className="grid items-start gap-lg xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-xl">
         <div className="flex min-w-0 flex-col gap-md">
@@ -60,9 +71,35 @@ export function NewRegistrationTypeScreen() {
           </WizardQuestion>
           <VendorTypeChoice
             value={vendorType}
-            onChange={(v) => setField('vendorType', v)}
+            onChange={(v) => {
+              setField('vendorType', v);
+              // "Không kinh doanh tại trụ sở" goes with an itinerant seller; the exempt route is theirs only.
+              setField('noFixedLocation', v === VENDOR_TYPE.itinerant);
+              if (v !== VENDOR_TYPE.itinerant && entryRoute === ENTRY_ROUTE.exemptItinerant)
+                setField('entryRoute', ENTRY_ROUTE.newRegistration);
+            }}
             labelledBy={questionId}
           />
+
+          <EntryRouteChoice
+            value={entryRoute}
+            vendorType={vendorType}
+            onChange={(r) => setField('entryRoute', r)}
+          />
+          {entryRoute === ENTRY_ROUTE.existingCertificate ? (
+            <ExistingCertificateFields
+              code={certificateCode}
+              issuedOn={certificateIssuedOn}
+              issuer={certificateIssuer}
+              onChange={(field, value) => setField(field, value)}
+            />
+          ) : null}
+          {entryRoute === ENTRY_ROUTE.exemptItinerant ? (
+            <ExemptDeclaration
+              checked={lowIncomeDeclared}
+              onChange={(v) => setField('lowIncomeDeclared', v)}
+            />
+          ) : null}
 
           <LegalBasisNote vendorType={vendorType} />
 

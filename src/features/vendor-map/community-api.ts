@@ -84,6 +84,8 @@ export type PermitVerification = {
    * Older servers leave it out.
    */
   foodSafety?: PublicFoodSafety | null;
+  /** How much pavement the permit covers. Older servers leave it out. */
+  slotSize?: { widthMeters: number; lengthMeters: number; areaSquareMeters: number } | null;
 };
 
 /** The stall's food safety commitment and the certificates still in force. */

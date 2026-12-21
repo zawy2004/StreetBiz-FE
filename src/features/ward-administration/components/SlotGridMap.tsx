@@ -15,8 +15,10 @@ import {
   ObstacleBlocks,
   OccupancyHeat,
   SLOT_BLOCK_LAYER,
+  SLOT_PAD_LAYER,
   SLOT_PIN_LAYER,
   SlotBlocks,
+  SlotEdgeLabels,
   SlotPins,
 } from '@/features/sidewalk-slots/components/SceneLayers';
 import { MapRail } from '@/features/sidewalk-slots/components/MapRail';
@@ -32,6 +34,7 @@ import {
   occupancyHeat,
   sceneStyle,
   slotBlocks,
+  slotEdgeLabels,
   slotPins,
   type SlotDraft,
 } from '@/features/sidewalk-slots/slot-scene';
@@ -70,12 +73,18 @@ export type MapPoint = { latitude: number; longitude: number };
  */
 export type MapFocus = { key: number } & ({ point: MapPoint } | { area: readonly MapPoint[] });
 
-/** A zone's area on the map: one rectangle per centre line, and where its name is written. */
+/**
+ * A zone's area on the map: one rectangle per centre line, a line across the street at each end of
+ * every stretch (`limits`, two points each), and where its name is written.
+ */
 export type ZoneAreaShape = {
   zoneId: number;
   zoneName: string;
   rectangles: MapPoint[][];
+  limits?: MapPoint[][];
   labelAt: MapPoint;
+  /** Which way the name hangs off labelAt, clear of the zone's area. Centred when absent. */
+  labelSide?: 'above' | 'right';
 };
 
 export type { SlotDraft };
@@ -129,6 +138,19 @@ const NO_AREAS: readonly ZoneAreaShape[] = [];
 
 /** What a tap in 3D can hit: a block or its pin (one constant, not a new list each render). */
 const SLOT_TAP_LAYERS = [SLOT_BLOCK_LAYER, SLOT_PIN_LAYER];
+/** What a tap on the flat map can hit once slots are drawn as their rectangles. */
+const SLOT_PAD_TAP_LAYERS = [SLOT_PAD_LAYER];
+
+/**
+ * From this zoom the flat map draws each slot as its own rectangle, to scale, with its code and
+ * size, and drops the round dots: a dot is wider than a 3 x 2 m stall from here on, so it only
+ * hid the very thing it stood for. Below it a rectangle would be a speck, so the dots stay.
+ */
+const FOOTPRINT_ZOOM = 18;
+const NO_EDGE_LABELS = slotEdgeLabels(
+  { latitude: 0, longitude: 0, widthMeters: null, lengthMeters: null },
+  0,
+);
 
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
 
@@ -137,6 +159,8 @@ const LINE_RUN_MS = 400;
 
 /** The turn handle sits this far beyond the end of the slot's length side. */
 const HANDLE_GAP_METERS = 1.5;
+// The handle keeps this far from the slot's dot on screen, so it never covers the dot being dragged.
+const HANDLE_MIN_PIXELS = 44;
 
 /**
  * Equirectangular approximation of a metre-radius ring around `center` -- good
@@ -281,15 +305,19 @@ function TurnHandle({
   bearing,
   lengthMeters,
   streetBearing,
+  zoom,
   onTurn,
 }: {
   center: MapPoint;
   bearing: number;
   lengthMeters: number;
   streetBearing: number | null;
+  zoom: number;
   onTurn: (bearing: number) => void;
 }) {
-  const reach = lengthMeters / 2 + HANDLE_GAP_METERS;
+  // Web Mercator with 512 px tiles.
+  const metersPerPixel = (78271.5 * Math.cos((center.latitude * Math.PI) / 180)) / 2 ** zoom;
+  const reach = Math.max(lengthMeters / 2 + HANDLE_GAP_METERS, HANDLE_MIN_PIXELS * metersPerPixel);
   const t = (bearing * Math.PI) / 180;
   const [longitude, latitude] = offsetMeters(center, Math.sin(t) * reach, Math.cos(t) * reach);
   const turnTo = (event: DragEvent) => {
@@ -415,17 +443,20 @@ export function SlotGridMap({
   }, [unprojectRef]);
 
   const focusKey = focus?.key;
-  useEffect(() => {
+  const applyFocus = () => {
     if (!focus) return;
     if ('area' in focus) {
       const box = mapRef.current?.getMap()?.getContainer?.();
-      camera.showArea(focus.area, box?.clientWidth ?? 800, box?.clientHeight ?? 500);
+      // The box measures 0 until the map has laid out. The extra margin top and bottom keeps the
+      // area clear of the address search above and of a laptop screen's fold below.
+      camera.showArea(focus.area, box?.clientWidth || 800, (box?.clientHeight || 500) - 140);
       return;
     }
     camera.centreOn(focus.point, 18);
-    // Only a new key re-centres; the point object itself is recreated on every parent render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey]);
+  };
+  // Only a new key re-centres; the point object itself is recreated on every parent render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(applyFocus, [focusKey]);
 
   // The line between two batch pins runs from the first to the second, then the tape label pops.
   const segment: readonly MapPoint[] | null =
@@ -503,6 +534,7 @@ export function SlotGridMap({
         selectedId: selectedSlotId,
         highlightedIds: highlightedSlotIds,
         draft: stableDraft,
+        withSize: true,
       }),
     [sceneSlots, selectedSlotId, highlightedSlotIds, stableDraft],
   );
@@ -524,6 +556,17 @@ export function SlotGridMap({
   const selectedBearing = selected
     ? (drafting?.bearing ?? effectiveBearing(selected, selectedStreet))
     : 0;
+
+  // Flat map, zoomed in far enough to read slots as rectangles (see FOOTPRINT_ZOOM).
+  const showFootprints = !raised && viewport.zoom >= FOOTPRINT_ZOOM;
+  // The selected slot's two measurements, at the middle of the sides they measure.
+  const edgeLabels = useMemo(
+    () =>
+      showFootprints && selected && selectedAt
+        ? slotEdgeLabels({ ...selected, ...selectedAt }, selectedBearing)
+        : NO_EDGE_LABELS,
+    [showFootprints, selected, selectedAt, selectedBearing],
+  );
 
   const toggleRaised = () => {
     const next = !raised;
@@ -660,6 +703,22 @@ export function SlotGridMap({
     }),
     [zoneAreas, activeZoneId],
   );
+  const limitData = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: zoneAreas.flatMap((zone) =>
+        (zone.limits ?? []).map((line) => ({
+          type: 'Feature' as const,
+          properties: { active: zone.zoneId === activeZoneId },
+          geometry: {
+            type: 'LineString' as const,
+            coordinates: line.map((p) => [p.longitude, p.latitude]),
+          },
+        })),
+      ),
+    }),
+    [zoneAreas, activeZoneId],
+  );
   const accuracy = myLocation?.accuracy;
   const axisData = useMemo(
     () =>
@@ -692,8 +751,12 @@ export function SlotGridMap({
         mapStyle={raised ? sceneMapStyle : mapStyle}
         goongApiAccessToken={env.goongMaptilesKey}
         onError={onError}
-        interactiveLayerIds={raised ? SLOT_TAP_LAYERS : undefined}
+        interactiveLayerIds={
+          raised ? SLOT_TAP_LAYERS : showFootprints ? SLOT_PAD_TAP_LAYERS : undefined
+        }
         onViewportChange={(v: SceneViewport) => camera.onUserMove(v)}
+        // A view asked for before the map had loaded is overwritten by its first viewport report.
+        onLoad={applyFocus}
         onClick={(event: MapEvent & { features?: { properties?: { slotId?: number } }[] }) => {
           const hit = event.features?.find((f) => f.properties?.slotId != null);
           const slot = hit ? slots.find((s) => s.slotId === hit.properties!.slotId) : undefined;
@@ -724,6 +787,20 @@ export function SlotGridMap({
                 'line-width': ['case', ['get', 'active'], 2, 1],
                 'line-opacity': ['case', ['get', 'active'], 0.9, 0.45],
                 'line-dasharray': [3, 2],
+              }}
+            />
+          </Source>
+        )}
+
+        {zoneAreas.length > 0 && (
+          <Source id="ward-zone-limits" type="geojson" data={limitData}>
+            <Layer
+              id="ward-zone-limits-line"
+              type="line"
+              paint={{
+                'line-color': palette.light.primary,
+                'line-width': ['case', ['get', 'active'], 2.5, 1.5],
+                'line-opacity': ['case', ['get', 'active'], 0.95, 0.55],
               }}
             />
           </Source>
@@ -761,7 +838,8 @@ export function SlotGridMap({
 
         <SlotBlocks data={blocks} raised={raised} />
         <ObstacleBlocks data={obstacles} visible={raised} />
-        <SlotPins data={pinData} visible={raised} />
+        <SlotPins data={pinData} visible={raised} labelsVisible={raised || showFootprints} />
+        <SlotEdgeLabels data={edgeLabels} />
 
         {myLocation && accuracy != null && accuracy > 0 && accuracyData && (
           <Source id="ward-gps-accuracy" type="geojson" data={accuracyData}>
@@ -825,7 +903,13 @@ export function SlotGridMap({
                 }}
                 aria-pressed={zone.zoneId === activeZoneId}
                 title={`Khu ${zone.zoneName}: bấm để chọn khu này`}
-                className={`-translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-sm py-0.5 text-body-xs font-semibold shadow-card ring-1 ${
+                className={`${
+                  zone.labelSide === 'above'
+                    ? '-translate-x-1/2 -translate-y-[calc(100%+6px)]'
+                    : zone.labelSide === 'right'
+                      ? 'translate-x-[6px] -translate-y-1/2'
+                      : '-translate-x-1/2 -translate-y-1/2'
+                } whitespace-nowrap rounded-full px-sm py-0.5 text-body-xs font-semibold shadow-card ring-1 ${
                   zone.zoneId === activeZoneId
                     ? 'bg-primary text-on-primary ring-primary'
                     : 'bg-card/90 text-primary ring-primary/40 hover:bg-card'
@@ -852,7 +936,7 @@ export function SlotGridMap({
         {/* In 3D the blocks are the slots (tap one to select it); only the selected slot keeps its dot, as the drag handle. */}
         {slots.map((s) => {
           const isSelected = s.slotId === selectedSlotId;
-          if (raised && !isSelected) return null;
+          if ((raised || showFootprints) && !isSelected) return null;
           const highlighted = highlightedSlotIds?.has(s.slotId) ?? false;
           const at = isSelected && selectedAt ? selectedAt : s;
           return (
@@ -866,7 +950,10 @@ export function SlotGridMap({
               ring={highlighted ? palette.light.primary : undefined}
               beacon={isSelected}
               title={`${s.slotCode} · ${slotStatusLabels[s.status]}${isSelected && editable && onMoveSlot ? ' · kéo để dời ô' : ''}`}
-              onSelect={() => onSelectSlot(s)}
+              // Letting go of a dragged dot also clicks it: that must not drop the move just made.
+              onSelect={() => {
+                if (!(isSelected && editable && onMoveSlot)) onSelectSlot(s);
+              }}
               onDragEnd={
                 isSelected && editable && onMoveSlot ? (p) => onMoveSlot(editable, p) : undefined
               }
@@ -880,6 +967,7 @@ export function SlotGridMap({
             bearing={selectedBearing}
             lengthMeters={editable.lengthMeters ?? PLACEHOLDER_LENGTH_METERS}
             streetBearing={selectedStreet}
+            zoom={viewport.zoom}
             onTurn={(b) => onTurnSlot(editable, b)}
           />
         )}

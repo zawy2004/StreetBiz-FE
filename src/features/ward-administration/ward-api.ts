@@ -1,4 +1,5 @@
 import { apiGet, apiGetBlob, apiPathFromFileUrl, apiPost, apiPut, apiUpload } from '@/core/api';
+import type { SlotSurvey } from '@/core/api/side-api';
 import type { PlacementIssue } from './ward-config-api';
 
 // Business-registration review ("registrations") is NOT a CaseKind: it goes through
@@ -29,6 +30,59 @@ export type WardCase = {
   documents: WardDocument[] | null;
   /** REG-06: flagged for expedited handling. */
   fastTrack: boolean;
+  /** Transfers only: the contract being handed over, both households and its money (WARD-12). */
+  transfer?: WardTransferDetail | null;
+};
+
+/** WARD-12: what the officer reads beside a transfer request before deciding it. */
+export type WardTransferDetail = {
+  contractId: number;
+  contractStatus: string;
+  startDate: string;
+  endDate: string;
+  termDays: number;
+  contractCreatedAt: string;
+  acceptedAt: string | null;
+  slot: {
+    slotId: number;
+    slotCode: string;
+    zoneName: string;
+    zoneCode: string | null;
+    latitude: number;
+    longitude: number;
+    widthMeters: number | null;
+    lengthMeters: number | null;
+    bearingDegrees: number | null;
+    openFrom: string | null;
+    openTo: string | null;
+    businessCategory: string | null;
+    rentalMode: string;
+    pricePerDay: number;
+    monthlyPrice: number;
+    priceSetForSlot: boolean;
+  };
+  from: WardTransferParty;
+  to: WardTransferParty;
+  money: {
+    feesBilled: number;
+    feesPaid: number;
+    feesOutstanding: number;
+    overdueInstalments: number;
+    deposit: number;
+    penaltiesUnpaid: number;
+  };
+  instalments: { dueDate: string; amount: number; depositAmount: number; status: string }[];
+  violationCount: number;
+};
+
+export type WardTransferParty = {
+  vendorId: number;
+  fullName: string | null;
+  phone: string | null;
+  businessName: string | null;
+  vendorType: string | null;
+  registrationStatus: string | null;
+  businessAddress: string | null;
 };
 export type WardDocument = {
   evidenceType: string;
@@ -65,6 +119,9 @@ export const wardApi = {
   list: (kind: CaseKind, page: number) => apiGet<CasePage>(`/ward/cases/${kind}?page=${page}`),
   get: (kind: CaseKind, id: string) =>
     apiGet<WardCase>(`/ward/cases/${kind}/${encodeURIComponent(id)}`),
+  /** WARD-12: the rental contract a transfer request hands over, as the household's .docx. */
+  transferContractDocument: (id: string) =>
+    apiGetBlob(`/ward/cases/transfers/${encodeURIComponent(id)}/contract-document`),
   decide: (record: WardCase, decision: string, reason: string) =>
     apiPost<WardCase>(`/ward/cases/${record.kind}/${record.id}/decision`, {
       decision,
@@ -132,7 +189,141 @@ export type WardEnrollmentItem = {
   /** The real vendor_id a violation record (recordViolation's vendorId) must use -- not `id`
    * above, which is the registration id. */
   vendorId: number;
+  /** When the current filing was received, and the day its result is due (03 working days).
+   * Absent from servers older than the registration procedure. */
+  submittedAt?: string | null;
+  resultDueOn?: string | null;
+  isOverdue?: boolean;
+  /** Bước 4: the receipt given at reception ({mã phường}-{yyMMdd}-{0001}). */
+  receiptNumber?: string | null;
+  receivedAt?: string | null;
+  /** Working days left until resultDueOn (negative once overdue); null when not with the ward. */
+  workingDaysLeft?: number | null;
+  /** Bước 5: the specialist reviewing the file. */
+  assignedTo?: number | null;
 };
+
+// ---- Bước 5: tiếp nhận -> phân công -> thẩm định -> quyết định ----
+
+export type WardFunction = 'RECEPTION' | 'SPECIALIST' | 'APPROVER';
+
+export const WARD_FUNCTION_LABELS: Record<WardFunction, string> = {
+  RECEPTION: 'Tiếp nhận',
+  SPECIALIST: 'Chuyên viên thẩm định',
+  APPROVER: 'Lãnh đạo phê duyệt',
+};
+
+export type WardStaffMember = { userId: number; name: string; openFiles: number };
+
+export type WardStaffFunctions = {
+  userId: number;
+  functions: WardFunction[];
+  /** Two or more officers review or decide: the one who wrote the opinion cannot decide. */
+  separatedDuties: boolean;
+  specialists: WardStaffMember[];
+};
+
+export type SupplementItemInput = { code: string; label?: string | null; reason?: string | null };
+export type SupplementItem = { code: string; label: string; reason: string | null };
+
+export type RegistrationTimelineEntry = {
+  id: number;
+  step: string;
+  stepLabel: string;
+  outcome: string;
+  outcomeLabel: string;
+  officerId: number;
+  officerName: string;
+  opinion: string | null;
+  items: SupplementItem[];
+  singleOfficerDecision: boolean;
+  createdAt: string;
+};
+
+export type SupplementRequest = {
+  id: number;
+  code: string;
+  label: string;
+  reason: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type RegistrationWorkflowAction =
+  | 'receive'
+  | 'assign'
+  | 'claim'
+  | 'opinion'
+  | 'decide'
+  | 'return'
+  | 'confirm-identity'
+  | 'authorization-check';
+
+export type RegistrationWorkflow = {
+  status: string;
+  assignedTo: number | null;
+  assignedToName: string | null;
+  assignedAt: string | null;
+  timeline: RegistrationTimelineEntry[];
+  supplementRequests: SupplementRequest[];
+  allowedActions: RegistrationWorkflowAction[];
+};
+
+/** The items a ward can ask the vendor to add or correct (SupplementItems on the server). */
+export const SUPPLEMENT_ITEMS: { code: string; label: string }[] = [
+  { code: 'HKD-01', label: 'Thông tin chủ hộ và ảnh CCCD' },
+  { code: 'HKD-02', label: 'Giấy tờ pháp lý của cá nhân' },
+  { code: 'HKD-04', label: 'Tên hộ kinh doanh' },
+  { code: 'HKD-05', label: 'Địa chỉ trụ sở / giấy tờ chứng minh địa điểm' },
+  { code: 'HKD-06', label: 'Ngành, nghề kinh doanh' },
+  { code: 'HKD-08', label: 'Vốn kinh doanh, số lao động' },
+  { code: 'HKD-09', label: 'Thành viên hộ gia đình' },
+  { code: 'HKD-10', label: 'Văn bản ủy quyền / biên bản họp thành viên hộ' },
+  { code: 'HKD-13', label: 'Các cam kết trong Mẫu số 1' },
+  { code: 'HKD-16', label: 'Giấy chứng nhận đăng ký hộ kinh doanh đã có' },
+  { code: 'OTHER', label: 'Nội dung khác' },
+];
+
+/** The inbox tab of each step, and which function works it. */
+export const REGISTRATION_STAGES = [
+  { key: 'reception', label: 'Chờ tiếp nhận', status: 'SUBMITTED', fn: 'RECEPTION' },
+  { key: 'assign', label: 'Cần phân công', status: 'RECEIVED', fn: 'APPROVER' },
+  { key: 'review', label: 'Đang thẩm định', status: 'UNDER_REVIEW', fn: 'SPECIALIST' },
+  { key: 'decision', label: 'Chờ quyết định', status: 'PENDING_APPROVAL', fn: 'APPROVER' },
+] as const satisfies readonly { key: string; label: string; status: string; fn: WardFunction }[];
+
+export type RegistrationStage = (typeof REGISTRATION_STAGES)[number]['key'];
+
+/** One condition the office checks before issuing the certificate. */
+export type WardProcedureCheck = {
+  key: 'DOCUMENTS' | 'IDENTITY' | 'NAME' | 'BUSINESS_LINE' | 'FEE' | string;
+  label: string;
+  passed: boolean;
+  detail: string;
+};
+
+/** The registration procedure: receipt and due day, checks, fee, certificate. */
+export type WardEnrollmentProcedure = {
+  receiptNumber: string | null;
+  submittedAt: string | null;
+  resultDueOn: string | null;
+  isOverdue: boolean;
+  fee: {
+    status: 'PAID' | 'EXEMPT';
+    amount: number | null;
+    receiptNumber: string | null;
+    recordedAt: string;
+    recordedByName: string | null;
+  } | null;
+  certificateNumber: string | null;
+  certificateIssuedAt: string | null;
+  checks: WardProcedureCheck[];
+  /** Bước 4: when the ward received the file (status RECEIVED or later). */
+  receivedAt?: string | null;
+  workingDaysLeft?: number | null;
+};
+
+export type EnrollmentDocumentKind = 'receipt' | 'certificate' | 'notice';
 /** A contract in force (ACTIVE or SUSPENDED) that a violation can be recorded against. */
 export type WardViolationTargetSlot = {
   contractId: number;
@@ -158,7 +349,10 @@ export type WardViolationTargets = { items: WardViolationTarget[]; total: number
  */
 export const OPEN_REGISTRATION_STATUSES = new Set([
   'SUBMITTED',
+  'RECEIVED',
   'UNDER_REVIEW',
+  'PENDING_APPROVAL',
+  'AWAITING_TAX_CODE',
   'MORE_INFORMATION_REQUIRED',
 ]);
 
@@ -228,6 +422,13 @@ export type WardEnrollmentDetail = WardEnrollmentItem & {
   /** X01: drafted by the voice assistant and accepted by the vendor before filing. A label only
    * -- the review is the same. Absent from servers older than the voice assistant. */
   assistedByAi?: boolean;
+  /** Absent from servers older than the registration procedure. */
+  procedure?: WardEnrollmentProcedure | null;
+  /** Bước 6: NEW_REGISTRATION, EXISTING_CERTIFICATE (route A) or EXEMPT_ITINERANT. */
+  entryRoute?: string | null;
+  householdBusinessCode?: string | null;
+  certificateSource?: 'SIMULATED' | 'EXTERNAL' | null;
+  managingTaxOffice?: string | null;
 };
 
 export type WardRentalApplicationItem = {
@@ -290,6 +491,10 @@ export type InspectPermitResult = {
   /** False when the slot belongs to another ward: the permit's validity is shown, but the ids
    * to act on are withheld and acting on it is that ward's job (absent from an older server). */
   isOwnWard?: boolean;
+  /** Size, neighbours and fixed marks of the slot; own ward only. */
+  survey?: SlotSurvey | null;
+  /** This scan, for a record raised from it (own ward only). */
+  scanId?: number | null;
 };
 
 export type PenaltyScheduleItem = {
@@ -298,6 +503,11 @@ export type PenaltyScheduleItem = {
   violationTypeName: string;
   penaltyAmount: number;
   legalBasis: string | null;
+  /** What the cited provision allows besides the fine; older servers leave these out (= none). */
+  allowsWarning?: boolean;
+  permitSuspensionMinMonths?: number | null;
+  permitSuspensionMaxMonths?: number | null;
+  allowsConfiscation?: boolean;
 };
 /** Fields mirror Mau MBB01 (Nghi dinh 118/2021/NĐ-CP). legalBasis is always copied verbatim
  * from the ward's own PenaltyFeeSchedules row on the backend -- never AI-authored text. */
@@ -323,6 +533,85 @@ export type WardViolationItem = {
   recordedAt: string;
   recordedByName: string;
 };
+/** Điều 21 Luật XLVPHC: the main sanction a decision gives. */
+export type SanctionForm = 'WARNING' | 'FINE';
+
+/** Outer limits of a timed permit suspension, 1 to 24 months. */
+export const PERMIT_SUSPENSION_MONTHS = { min: 1, max: 24 } as const;
+
+/** Điều 125 khoản 1 Luật XLVPHC: why a thing is held. */
+export type ExhibitHoldGround = 'VERIFY' | 'PREVENT' | 'ENFORCE';
+
+/** Điều 125 khoản 8: an extension to 1 month (giải trình/xác minh) or 2 months (complex). */
+export type ExhibitHoldExtensionGround = 'EXPLANATION_OR_VERIFICATION' | 'COMPLEX';
+
+/** An exhibit (tang vật) held, as the officer describes it (Điều 125 khoản 1, 3, 9). */
+export type ViolationExhibitInput = {
+  description: string;
+  quantity: number;
+  unit: string;
+  /** A server file URL from uploadEvidence, never a browser blob: URL. */
+  photoUrl?: string;
+  /** Its condition when held. */
+  condition: string;
+  holdGround: ExhibitHoldGround;
+  /** Sealed in the violator's presence; otherwise `unsealedReason` says why. */
+  sealed: boolean;
+  unsealedReason?: string;
+  /** Held after the record only: the violator signed its hold record, or the witness who did. */
+  violatorSigned?: boolean;
+  witnessName?: string;
+};
+
+/** HELD until the decision (or an earlier return) settles it as CONFISCATED or RETURNED. */
+export type ViolationExhibit = {
+  exhibitId: number;
+  description: string;
+  quantity: number;
+  unit: string;
+  photoUrl: string | null;
+  status: 'HELD' | 'CONFISCATED' | 'RETURNED';
+  heldAt: string;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  /** Older servers leave the hold details out. */
+  condition?: string;
+  holdGround?: ExhibitHoldGround;
+  sealed?: boolean;
+  unsealedReason?: string | null;
+  heldWithRecord?: boolean;
+  violatorSigned?: boolean | null;
+  witnessName?: string | null;
+  /** Last day of the hold (yyyy-MM-dd): 7 working days from the day held, or as extended. */
+  holdUntil?: string;
+  holdDecisionNumber?: string | null;
+  holdDecidedAt?: string | null;
+  holdExtensionGround?: ExhibitHoldExtensionGround | null;
+  holdExtensionDecisionNumber?: string | null;
+  holdExtensionReason?: string | null;
+  /** Held over 24 hours with no hold decision: to be given back at once. */
+  holdDecisionOverdue?: boolean;
+  /** Held past its last day: to be given back unless extended. */
+  holdExpired?: boolean;
+};
+
+/** Extra parts of a sanction decision beyond its main form and rate (Điều 21 khoản 2 Luật XLVPHC). */
+export type SanctionDecisionExtras = {
+  sanctionForm?: SanctionForm;
+  /** Required for a WARNING: why a warning suffices (Điều 22). */
+  warningReason?: string;
+  /** Suspends the contract's permit for this many months from the decision day, inside the
+   * rate row's frame (Điều 25). */
+  permitSuspensionMonths?: number;
+  /** Required when the term is not the middle of the frame: the circumstances that moved it. */
+  permitSuspensionReason?: string;
+  /** Held exhibits the decision confiscates (each under a hold decision); every other held
+   * exhibit is returned. */
+  confiscatedExhibitIds?: number[];
+  /** Điều 26: the officer confirms a serious violation committed intentionally. */
+  confiscationIntentional?: boolean;
+};
+
 export type WardViolationDetail = WardViolationItem & {
   slotId: number | null;
   vendorId: number | null;
@@ -361,6 +650,64 @@ export type WardViolationDetail = WardViolationItem & {
   deliveryRefused: boolean;
   deliveryRefusalReason: string | null;
   complianceFlag: WardComplianceFlag;
+  /** Null until decided; older servers leave these out. */
+  sanctionForm?: SanctionForm | null;
+  warningReason?: string | null;
+  permitSuspensionMonths?: number | null;
+  /** Last day of the permit suspension the decision ordered, while it lasts. */
+  permitSuspendedUntil?: string | null;
+  exhibits?: ViolationExhibit[] | null;
+  permitSuspensionReason?: string | null;
+  /** Điều 22: 14 to under 16 on the violation day, so a warning is open whatever the rate row says. */
+  violatorIsMinorForWarning?: boolean;
+  /** The evidence chain and the deadlines it runs against; absent from older servers. */
+  evidence?: ViolationEvidence | null;
+};
+
+/** What the server knows of how one evidence file came in (EvidenceCaptures, append-only). */
+export type EvidenceCapture = {
+  fileUrl: string;
+  sha256: string;
+  /** The reference printed on the record ("mã đối chiếu"). */
+  shortHash: string;
+  captureMethod: 'CAMERA' | 'LIBRARY' | 'WEB' | (string & {});
+  captureMethodLabel: string;
+  uploaderRole: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  deviceCapturedAt: string | null;
+  receivedAt: string;
+};
+
+/** One link of the chain: a report, a scan, a photo, a verification, an explanation. */
+export type EvidenceItem = {
+  kind: 'REPORT' | 'SCAN' | 'PHOTO' | 'VERIFICATION' | 'EXPLANATION' | (string & {});
+  label: string;
+  origin: 'OFFICER' | 'CITIZEN' | 'VENDOR' | (string & {});
+  /** False for anything the ward did not capture itself: a lead, not a basis. */
+  verified: boolean;
+  fileUrl: string | null;
+  at: string;
+  byName: string | null;
+  distanceMeters: number | null;
+  capture: EvidenceCapture | null;
+  note: string | null;
+};
+
+export type ViolationEvidence = {
+  occurredAt: string;
+  occurredAtDeclared: boolean;
+  source: string;
+  sourceReportId: number | null;
+  inspectionScanId: number | null;
+  verificationNote: string | null;
+  /** yyyy-MM-dd: the last day a sanction may be decided (Điều 6, one year). */
+  limitationEndsOn: string;
+  /** yyyy-MM-dd: 7 working days from the record, a month when explained or verified (Điều 66). */
+  decisionDueOn: string;
+  items: EvidenceItem[];
+  warnings: string[];
 };
 
 /** Advisory only -- never blocks or auto-triggers anything (BR-41). Null thresholds mean the
@@ -542,8 +889,71 @@ export const complianceApi = {
     }),
   /** BR-41 KYC gate: officer confirms they compared the vendor against their physical/chip
    * CCCD. The backend refuses decideEnrollment's APPROVE until this has been called. */
-  confirmIdentity: (id: string, note: string) =>
-    apiPost<WardEnrollmentDetail>(`/ward/enrollments/${id}/confirm-identity`, { note }),
+  /** Records the registration fee: paid (amount + receipt number) or exempt. Required before APPROVE. */
+  recordEnrollmentFee: (
+    id: string,
+    fee: { exempt: boolean; amount: number | null; receiptNumber: string | null },
+  ) => apiPost<WardEnrollmentDetail>(`/ward/enrollments/${id}/fee`, fee),
+  /** Bước 4: receives a filed registration (SUBMITTED -> RECEIVED): receipt number and due day. */
+  receiveEnrollment: (id: string) =>
+    apiPost<WardEnrollmentDetail>(`/ward/enrollments/${id}/receive`),
+  /** Bước 5: the caller's functions and the ward's specialists. */
+  myFunctions: () => apiGet<WardStaffFunctions>('/ward/cases/registrations/my-functions'),
+  registrationTimeline: (id: string) =>
+    apiGet<RegistrationWorkflow>(`/ward/cases/registrations/${id}/timeline`),
+  receiveRegistration: (
+    id: string,
+    body: {
+      complete: boolean;
+      items?: SupplementItemInput[];
+      reason?: string;
+      expectedStatus: string;
+    },
+  ) => apiPost<RegistrationWorkflow>(`/ward/cases/registrations/${id}/receive`, body),
+  /** No assignee: the least-loaded specialist of the ward. */
+  assignRegistration: (id: string, assigneeId: number | null, expectedStatus: string) =>
+    apiPost<RegistrationWorkflow>(`/ward/cases/registrations/${id}/assign`, {
+      assigneeId,
+      expectedStatus,
+    }),
+  registrationOpinion: (
+    id: string,
+    body: {
+      opinion: 'APPROVE' | 'REJECT' | 'MORE_INFO';
+      reason: string;
+      items?: SupplementItemInput[];
+      expectedStatus: string;
+    },
+  ) => apiPost<RegistrationWorkflow>(`/ward/cases/registrations/${id}/opinion`, body),
+  decideRegistration: (
+    id: string,
+    body: {
+      decision: 'APPROVE' | 'REJECT' | 'MORE_INFO';
+      reason: string;
+      items?: SupplementItemInput[];
+      expectedStatus: string;
+      confirmedHouseholdCode?: string | null;
+    },
+  ) => apiPost<RegistrationWorkflow>(`/ward/cases/registrations/${id}/decide`, body),
+  /** Bước 7 (HKD-10): the officer's checklist of the household's authorisation; signatures are not verified by the system. */
+  authorizationCheck: (
+    id: string,
+    body: { allMembersSigned: boolean; notarized: boolean; note?: string | null },
+  ) => apiPost<RegistrationWorkflow>(`/ward/cases/registrations/${id}/authorization-check`, body),
+  returnRegistration: (id: string, reason: string, expectedStatus: string) =>
+    apiPost<RegistrationWorkflow>(`/ward/cases/registrations/${id}/return`, {
+      reason,
+      expectedStatus,
+    }),
+  /** The procedure documents (.docx): receipt, certificate or notice. */
+  enrollmentProcedureDocument: (id: string, kind: EnrollmentDocumentKind) =>
+    apiGetBlob(`/ward/enrollments/${id}/procedure-documents/${kind}`),
+  /** `idNumber`: the 12-digit number read off the original CCCD, sent only when the file has none. */
+  confirmIdentity: (id: string, note: string, idNumber?: string) =>
+    apiPost<WardEnrollmentDetail>(
+      `/ward/enrollments/${id}/confirm-identity`,
+      idNumber ? { note, idNumber } : { note },
+    ),
   /** Mẫu số 01 Phụ lục II, TT 68/2025/TT-BTC -- same content as the vendor's own copy, plus the
    * reviewing officer's name once approved. Watermarked "BẢN NHÁP" until then. */
   downloadEnrollmentDocument: (id: string, format: 'docx' | 'pdf'): Promise<Blob> =>
@@ -600,14 +1010,16 @@ export const complianceApi = {
     }),
   permitAction: (
     permitId: number,
-    action: 'SUSPEND' | 'REINSTATE' | 'REVOKE',
+    /** Revocation goes through the two-step revocation screen; the server refuses REVOKE here. */
+    action: 'SUSPEND' | 'REINSTATE',
     reason: string,
-    basedOnComplianceThreshold = false,
+    /** SUSPEND only: 1-24 months; the server lifts the suspension the day after. Omitted = until reinstated. */
+    suspensionMonths?: number,
   ) =>
     apiPost<boolean>(`/ward/permits/${permitId}/action`, {
       action,
       reason,
-      basedOnComplianceThreshold,
+      suspensionMonths: action === 'SUSPEND' ? suspensionMonths : undefined,
     }),
 
   /** Rates in force on `asOf` (yyyy-MM-dd, Vietnam date); default today. Sanctioning must use the violation date. */
@@ -639,7 +1051,42 @@ export const complianceApi = {
      * VIOLATION_RECORDED in the same transaction; a second record for it is refused (409).
      */
     sourceReportId?: number;
+    /** Exhibits held at the scene (at most 20); listed in item 9 of the record. */
+    exhibits?: ViolationExhibitInput[];
+    /** ISO instant the violation happened, if not now: never later than the record, at most a year back. */
+    occurredAt?: string;
+    /** The officer's own QR scan at the slot (InspectPermitResult.scanId), within 12 hours. */
+    inspectionScanId?: number;
+    /** Điều 59: the written verification (30–2000 characters) when there is no scan. */
+    verificationNote?: string;
   }) => apiPost<WardViolationDetail>('/ward/violations', request),
+  /** An exhibit held after the record was made; refused once the case is decided. */
+  addExhibit: (id: number, exhibit: ViolationExhibitInput) =>
+    apiPost<WardViolationDetail>(`/ward/violations/${id}/exhibits`, exhibit),
+  /** Gives a held exhibit back before the decision, with the reason. */
+  returnExhibit: (id: number, exhibitId: number, note: string) =>
+    apiPost<WardViolationDetail>(`/ward/violations/${id}/exhibits/${exhibitId}/return`, { note }),
+  /** Điều 125 khoản 2: the hold decision, within 24 hours of the hold (sanction authority only). */
+  decideExhibitHold: (id: number, decisionNumber: string, exhibitIds: number[]) =>
+    apiPost<WardViolationDetail>(`/ward/violations/${id}/exhibits/hold-decision`, {
+      decisionNumber,
+      exhibitIds,
+    }),
+  /** Điều 125 khoản 8: extends the hold by decision (sanction authority only). */
+  extendExhibitHold: (
+    id: number,
+    request: {
+      exhibitIds: number[];
+      ground: ExhibitHoldExtensionGround;
+      /** yyyy-MM-dd */
+      until: string;
+      decisionNumber: string;
+      reason: string;
+    },
+  ) => apiPost<WardViolationDetail>(`/ward/violations/${id}/exhibits/extend-hold`, request),
+  /** Biên bản tạm giữ (.docx) of an exhibit held after the record. */
+  downloadExhibitHoldDocument: (id: number, exhibitId: number): Promise<Blob> =>
+    apiGetBlob(`/ward/violations/${id}/exhibits/${exhibitId}/document`),
   /** Điều 61 Luật XLVPHC: records the violator's giải trình before a sanction may issue. */
   recordExplanation: (id: number, content: string) =>
     apiPost<WardViolationDetail>(`/ward/violations/${id}/explanation`, { content }),
@@ -658,6 +1105,9 @@ export const complianceApi = {
   /** Mẫu biên bản số 01 (NĐ 118/2021/NĐ-CP), filled with this violation's data, as a .docx blob. */
   downloadViolationDocument: (id: number): Promise<Blob> =>
     apiGetBlob(`/ward/violations/${id}/document`),
+  /** Quyết định xử phạt VPHC (Mẫu quyết định số 02, NĐ 118/2021/NĐ-CP) of a decided record, as a .docx blob. */
+  downloadPenaltyDecisionDocument: (id: number): Promise<Blob> =>
+    apiGetBlob(`/ward/violations/${id}/decision-document`),
   // Signer is never sent from here: the server takes it from the authenticated officer's own
   // account (UserAccounts.sanction_authority_title), never from client input.
   sanctionViolation: (
@@ -670,6 +1120,7 @@ export const complianceApi = {
     amountOverride?: { amount: number; reason: string },
     /** Điều 73 Luật XLVPHC: days the decision gives to pay (10 to 180); omitted = 10. */
     paymentDueDays?: number,
+    extras: SanctionDecisionExtras = {},
   ) =>
     apiPost<WardViolationDetail>(`/ward/violations/${id}/sanction`, {
       penaltyScheduleId,
@@ -679,6 +1130,7 @@ export const complianceApi = {
       amountOverride: amountOverride?.amount,
       amountReason: amountOverride?.reason,
       paymentDueDays,
+      ...extras,
     }),
 
   riskQueue: () => apiGet<WardRiskQueueItem[]>('/ward/insights/risk-queue'),
@@ -751,7 +1203,12 @@ export const actionLabels: Record<string, string> = {
 export const statusLabels: Record<string, string> = {
   PENDING: 'Chờ xử lý',
   SUBMITTED: 'Chờ xét duyệt',
-  UNDER_REVIEW: 'Đang xét duyệt',
+  RECEIVED: 'Đã tiếp nhận',
+  UNDER_REVIEW: 'Đang thẩm định',
+  PENDING_APPROVAL: 'Chờ phê duyệt',
+  AWAITING_TAX_CODE: 'Đang cấp mã số',
+  SUSPENDED: 'Tạm ngừng kinh doanh',
+  TERMINATED: 'Đã chấm dứt',
   MORE_INFORMATION_REQUIRED: 'Chờ bổ sung giấy tờ',
   ACCEPTED_BY_RECEIVER: 'Bên nhận đã đồng ý',
   APPROVED: 'Đã duyệt',
@@ -760,11 +1217,13 @@ export const statusLabels: Record<string, string> = {
 };
 
 /**
- * UNDER_REVIEW means "under review" for a registration but "queued for the slot"
- * for an address conflict, so the label depends on the case kind.
+ * UNDER_REVIEW is "Đang thẩm định" for a registration (statusLabels), "under review" for the
+ * other cases and "queued for the slot" for an address conflict, so the label depends on the case kind.
  */
 export function statusLabel(kind: CaseKind, status: string): string {
   if (kind === 'conflicts' && status === 'UNDER_REVIEW') return 'Trong danh sách chờ';
+  // "Đang thẩm định" is the registration step (Bước 5); other cases keep their old word.
+  if (status === 'UNDER_REVIEW') return 'Đang xét duyệt';
   return statusLabels[status] ?? status;
 }
 

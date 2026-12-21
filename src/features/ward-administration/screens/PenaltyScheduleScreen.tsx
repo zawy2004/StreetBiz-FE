@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, formatVnd, Icon } from '@/components/common';
@@ -477,6 +477,9 @@ function PenaltyTypeCard({
                   {current.bracketMax.toLocaleString('vi-VN')}đ
                 </p>
               )}
+              {sanctionOptionWords(current) ? (
+                <p className="text-body-sm text-muted">{sanctionOptionWords(current)}</p>
+              ) : null}
               {!type.scheduled && (
                 <p className="text-body-sm text-muted">
                   Hiệu lực từ {formatDateVn(current.effectiveFrom)}
@@ -621,6 +624,30 @@ function RateForm({
   const [min, setMin] = useState<number | null>(type.current?.bracketMin ?? null);
   const [max, setMax] = useState<number | null>(type.current?.bracketMax ?? null);
   const [effectiveFrom, setEffectiveFrom] = useState(today);
+  // What the cited provision allows besides the fine, read from the decree (all off by default).
+  const [allowsWarning, setAllowsWarning] = useState(type.current?.allowsWarning ?? false);
+  const [allowsSuspension, setAllowsSuspension] = useState(
+    type.current?.permitSuspensionMinMonths != null,
+  );
+  const [suspensionMin, setSuspensionMin] = useState<number | null>(
+    type.current?.permitSuspensionMinMonths ?? null,
+  );
+  const [suspensionMax, setSuspensionMax] = useState<number | null>(
+    type.current?.permitSuspensionMaxMonths ?? null,
+  );
+  const [allowsConfiscation, setAllowsConfiscation] = useState(
+    type.current?.allowsConfiscation ?? false,
+  );
+
+  const frameError = !allowsSuspension
+    ? undefined
+    : suspensionMin == null || suspensionMax == null
+      ? 'Nhập đủ khung thời hạn tước giấy phép.'
+      : suspensionMin < 1 || suspensionMax > 24
+        ? 'Khung tước giấy phép từ 1 đến 24 tháng.'
+        : suspensionMax < suspensionMin
+          ? 'Thời hạn tối đa không được nhỏ hơn thời hạn tối thiểu.'
+          : undefined;
 
   const bracketError =
     min != null && max != null && max < min
@@ -634,6 +661,7 @@ function RateForm({
     clause.trim() &&
     behavior.trim() &&
     midpoint != null &&
+    !frameError &&
     effectiveFrom >= today;
 
   const save = useMutation({
@@ -697,6 +725,49 @@ function RateForm({
         helperText="Chọn ngày sau hôm nay để hẹn áp dụng; mức hiện tại giữ nguyên đến ngày đó."
       />
 
+      <fieldset className="flex flex-col gap-xs">
+        <legend className="mb-xs text-body-md font-semibold text-text">
+          Hình thức khác điều khoản quy định cho hành vi này
+        </legend>
+        <p className="text-body-sm text-muted">
+          Chỉ đánh dấu khi chính điều khoản trên quy định. Quyết định xử phạt chỉ được dùng hình
+          thức đã đánh dấu.
+        </p>
+        <RateOption checked={allowsWarning} onChange={setAllowsWarning}>
+          Cảnh cáo (Điều 22 Luật XLVPHC)
+        </RateOption>
+        <RateOption checked={allowsSuspension} onChange={setAllowsSuspension}>
+          Tước quyền sử dụng giấy phép có thời hạn (Điều 25)
+        </RateOption>
+        {allowsSuspension ? (
+          <p className="text-body-md text-text">
+            Từ
+            <NumberField
+              label="Tước giấy phép tối thiểu (tháng)"
+              value={suspensionMin}
+              onChange={setSuspensionMin}
+              invalid={Boolean(frameError)}
+            />
+            đến
+            <NumberField
+              label="Tước giấy phép tối đa (tháng)"
+              value={suspensionMax}
+              onChange={setSuspensionMax}
+              invalid={Boolean(frameError)}
+            />
+            tháng
+            {frameError ? (
+              <span role="alert" className="block text-body-sm text-danger">
+                {frameError}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+        <RateOption checked={allowsConfiscation} onChange={setAllowsConfiscation}>
+          Tịch thu tang vật, phương tiện vi phạm (Điều 26)
+        </RateOption>
+      </fieldset>
+
       <div className="flex flex-col gap-sm rounded-[16px] bg-card p-md ring-1 ring-border">
         <div className="flex flex-col gap-1">
           <BracketRuler
@@ -741,11 +812,50 @@ function RateForm({
             bracketMax: max!,
             effectiveFrom,
             expectedCurrentScheduleId: openRowId,
+            allowsWarning,
+            permitSuspensionMinMonths: allowsSuspension ? suspensionMin : null,
+            permitSuspensionMaxMonths: allowsSuspension ? suspensionMax : null,
+            allowsConfiscation,
           })
         }
       />
     </div>
   );
+}
+
+/** One sanction the cited provision provides, ticked by the officer reading the decree. */
+function RateOption({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex min-h-12 cursor-pointer items-center gap-sm rounded-[14px] border-[1.5px] border-border bg-card px-sm py-sm hover:border-text/30 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
+      <input
+        type="checkbox"
+        className="h-5 w-5 shrink-0 accent-[rgb(var(--c-primary))]"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="text-body-md text-text">{children}</span>
+    </label>
+  );
+}
+
+/** "Cảnh cáo · Tước giấy phép 1-3 tháng" -- what a rate allows besides the fine, or null. */
+function sanctionOptionWords(rate: PenaltyRate): string | null {
+  const parts = [
+    rate.allowsWarning ? 'Cảnh cáo' : null,
+    rate.permitSuspensionMinMonths != null && rate.permitSuspensionMaxMonths != null
+      ? `Tước giấy phép ${rate.permitSuspensionMinMonths}-${rate.permitSuspensionMaxMonths} tháng`
+      : null,
+    rate.allowsConfiscation ? 'Tịch thu tang vật' : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 function RateHistory({ violationType }: { violationType: string }) {

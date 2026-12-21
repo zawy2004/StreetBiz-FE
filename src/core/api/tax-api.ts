@@ -20,12 +20,7 @@ export type TaxPeriodType = 'YEAR' | 'HALF' | 'QUARTER';
 
 /** TaxPeriodStatuses. */
 export type TaxPeriodStatus =
-  | 'NOT_YET'
-  | 'OPEN'
-  | 'DUE_SOON'
-  | 'OVERDUE'
-  | 'FILED'
-  | 'NOT_REQUIRED';
+  'NOT_YET' | 'OPEN' | 'DUE_SOON' | 'OVERDUE' | 'FILED' | 'NOT_REQUIRED';
 
 export type TaxEstimateBasis = 'ACTUAL' | 'PROJECTED' | 'CUSTOM';
 
@@ -301,7 +296,13 @@ export type ConfirmTaxFilingRequest = {
 
 // ---------------------------------------------------------------------------------- ward
 
-export type TaxGroupCountsDto = { g1: number; g2: number; g3: number; g4: number; noRevenue: number };
+export type TaxGroupCountsDto = {
+  g1: number;
+  g2: number;
+  g3: number;
+  g4: number;
+  noRevenue: number;
+};
 
 export type WardTaxDashboardDto = {
   taxYear: number;
@@ -404,7 +405,8 @@ function queryString(params: Record<string, string | number | undefined>): strin
 
 /** A household's own tax picture (`/vendor/tax`). */
 export const taxApi = {
-  overview: (year?: number) => apiGet<TaxOverviewDto>(`/vendor/tax/overview${queryString({ year })}`),
+  overview: (year?: number) =>
+    apiGet<TaxOverviewDto>(`/vendor/tax/overview${queryString({ year })}`),
 
   ledger: (year: number, month: number) =>
     apiGet<RevenueLedgerDto>(`/vendor/tax/ledger${queryString({ year, month })}`),
@@ -449,11 +451,14 @@ export const taxApi = {
     apiGetBlob(`/vendor/tax/revenue-book/export${queryString({ year })}`),
 
   /** The year's revenue summary as a PDF. */
-  exportSummary: (year?: number) => apiGetBlob(`/vendor/tax/summary/export${queryString({ year })}`),
+  exportSummary: (year?: number) =>
+    apiGetBlob(`/vendor/tax/summary/export${queryString({ year })}`),
 
   /** The figures and steps for filing one period with the tax office (StreetBiz files nothing). */
   filingSheet: (year: number, periodType: TaxPeriodType, periodNo: number) =>
-    apiGet<TaxFilingSheetDto>(`/vendor/tax/filing-sheet${queryString({ year, periodType, periodNo })}`),
+    apiGet<TaxFilingSheetDto>(
+      `/vendor/tax/filing-sheet${queryString({ year, periodType, periodNo })}`,
+    ),
 
   /** The same sheet as a PDF draft to keep beside eTax (not a tax form). */
   exportFilingSheet: (year: number, periodType: TaxPeriodType, periodNo: number) =>

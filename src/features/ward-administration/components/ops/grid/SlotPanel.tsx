@@ -45,6 +45,16 @@ function Note({ children }: { children: string }) {
   );
 }
 
+/** Why the server keeps a slot where it is: only a free one may be moved, turned or resized. */
+const GEOMETRY_LOCKED: Record<WardSlot['status'], string> = {
+  ACTIVE:
+    'Ô đang cho thuê: không dời, xoay hay đổi cỡ được vì hợp đồng ghi vị trí này. Chỉ sửa tiện ích và ngành hàng.',
+  PENDING_APPLICATION:
+    'Ô đang có đơn chờ duyệt: không dời, xoay hay đổi cỡ được vì đơn xin đúng vị trí này. Chỉ sửa tiện ích và ngành hàng.',
+  SUSPENDED: 'Ô đang tạm ngưng: mở lại (Trống) rồi mới dời, xoay hay đổi cỡ được.',
+  AVAILABLE: 'Ô này không sửa được vị trí.',
+};
+
 export function SlotPanel({
   slot,
   zones,
@@ -107,7 +117,14 @@ export function SlotPanel({
     l !== slot.lengthMeters ||
     bearingChanged ||
     code.trim() !== slot.slotCode;
-  const check = usePlacementCheck(zoneId, geometryChanged ? position : null, w, l, slot.slotId);
+  const check = usePlacementCheck(
+    zoneId,
+    geometryChanged ? position : null,
+    w,
+    l,
+    slot.slotId,
+    bearingChanged ? turning : undefined,
+  );
   const issues = geometryChanged ? (check.data?.issues ?? []) : [];
   const onError = (error: unknown) => {
     showToast(errorMessage(error));
@@ -191,9 +208,7 @@ export function SlotPanel({
         </p>
       )}
       {readOnly && <Note>Ô do hộ đề xuất: xử lý ở luồng duyệt đề xuất, không sửa tại đây.</Note>}
-      {!readOnly && !slot.canEditGeometry && (
-        <Note>Ô không còn Trống: chỉ sửa được tiện ích và ngành hàng.</Note>
-      )}
+      {!readOnly && !slot.canEditGeometry && <Note>{GEOMETRY_LOCKED[slot.status]}</Note>}
       {!readOnly && (
         <>
           <SheetRule>Ảnh ô</SheetRule>

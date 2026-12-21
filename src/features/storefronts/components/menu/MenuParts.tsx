@@ -94,7 +94,7 @@ function Plate({ dish, fresh }: { dish: PlateDish; fresh: boolean }) {
         ) : null}
       </span>
       <span
-        className="w-full truncate text-center text-[13px] font-semibold text-text"
+        className="line-clamp-2 w-full text-center text-[13px] font-semibold leading-tight text-text"
         title={dish.name}
       >
         {dish.name}

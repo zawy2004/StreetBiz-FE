@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button, formatVnd } from '@/components/common';
 import { TextField } from '@/components/forms';
 import { AppHeader, Screen, Section } from '@/components/layout';
-import { AiHint, StatusChip } from '@/components/status';
+import { AiHint, DishStatusChip } from '@/components/status';
 import { EmptyState, showToast } from '@/components/feedback';
 import { env, isLiveApi } from '@/core/config/env';
 import { menuItemPhotos, type FoodPhoto } from '@/features/buyer-discovery/food-photos';
@@ -173,7 +173,7 @@ function MockMenuScreen() {
                         <span className="line-clamp-2 min-w-0 font-editorial text-[22px] font-semibold leading-tight text-text md:text-[24px]">
                           {item.name}
                         </span>
-                        <StatusChip code={item.availability_status} />
+                        <DishStatusChip code={item.availability_status} />
                       </div>
                       {item.nameEn ? (
                         <p lang="en" className="-mt-xs text-body-md italic text-muted">

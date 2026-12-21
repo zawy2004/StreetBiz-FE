@@ -130,8 +130,20 @@ function renderGrid(over: Partial<Parameters<typeof SlotGridMap>[0]> = {}) {
 }
 
 describe('ward slot grid map', () => {
-  it('draws a dot per slot and feature, and a tap on a dot selects that slot', () => {
+  // The map opens at zoom 18, where slots are drawn as rectangles; this is the zoomed-out view.
+  const zoomOut = () =>
+    call('onViewportChange', {
+      latitude: 16.0609,
+      longitude: 108.2177,
+      zoom: 16,
+      pitch: 0,
+      bearing: 0,
+    });
+
+  it('draws a dot per slot and feature when zoomed out, and a tap on a dot selects that slot', () => {
     const { onSelectSlot } = renderGrid();
+    zoomOut();
+    expect(map.last.interactiveLayerIds).toBeUndefined();
 
     expect(
       screen.getByRole('img', { name: 'Trụ nước chữa cháy: Trụ nước · cấm kinh doanh' }),
@@ -171,6 +183,28 @@ describe('ward slot grid map', () => {
 
     fireEvent.click(within(rail).getByRole('button', { name: 'Về bản đồ phẳng (2D)' }));
     expect(map.last.pitch).toBe(0);
+    // Back on the flat map at zoom 18: slots are rectangles again, and a tap reads from them.
+    expect(map.last.interactiveLayerIds).toEqual(['scene-slot-pads']);
+  });
+
+  it('from zoom 18 draws slots as rectangles: no dots but the selected one, taps read from them', () => {
+    const { onSelectSlot } = renderGrid({ selectedSlotId: 1 });
+
+    expect(map.last.zoom).toBe(18);
+    expect(map.last.interactiveLayerIds).toEqual(['scene-slot-pads']);
+    // The selected slot keeps its dot: it is the handle to drag it with.
+    expect(screen.getByRole('button', { name: /^NVL-01/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^NVL-02/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^NVL-03/ })).not.toBeInTheDocument();
+    // Street furniture keeps its marker.
+    expect(screen.getByRole('img', { name: /^Trụ nước chữa cháy/ })).toBeInTheDocument();
+
+    call('onClick', { lngLat: [108.2, 16.0], features: [{ properties: { slotId: 3 } }] });
+    expect(onSelectSlot).toHaveBeenCalledWith(SLOTS[2]);
+
+    // Zoomed out, the dots come back and the rectangles are no longer tapped.
+    zoomOut();
+    expect(screen.getByRole('button', { name: /^NVL-02/ })).toBeInTheDocument();
     expect(map.last.interactiveLayerIds).toBeUndefined();
   });
 
@@ -229,6 +263,32 @@ describe('ward slot grid map', () => {
     // Close to the street's 90 degrees: snapped onto it.
     act(() => (handle.onDragEnd as (e: unknown) => void)({ lngLat: [108.218, 16.06091] }));
     expect(onTurnSlot).toHaveBeenLastCalledWith(SLOTS[0], 90);
+  });
+
+  it('keeps the handle clear of the dot it would otherwise cover when zoomed in', () => {
+    renderGrid({ selectedSlotId: 1 });
+    call('onViewportChange', {
+      latitude: 16.061,
+      longitude: 108.218,
+      zoom: 18,
+      pitch: 0,
+      bearing: 0,
+    });
+
+    const handle = map.markers.filter((m) => typeof m.onDrag === 'function').at(-1)!;
+    const metersEast =
+      ((handle.longitude as number) - SLOTS[0]!.longitude) *
+      111320 *
+      Math.cos((16.061 * Math.PI) / 180);
+    const metersNorth = ((handle.latitude as number) - SLOTS[0]!.latitude) * 111320;
+    // 44 px at zoom 18 is about 12.6 m; the slot's own end is only a couple of metres out.
+    expect(Math.hypot(metersEast, metersNorth)).toBeGreaterThan(12);
+  });
+
+  it('does not select the dragged slot again when letting go clicks its dot', () => {
+    const { onSelectSlot } = renderGrid({ selectedSlotId: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /kéo để dời ô/ }));
+    expect(onSelectSlot).not.toHaveBeenCalled();
   });
 
   it('gives a rented slot no drag and no handle', () => {

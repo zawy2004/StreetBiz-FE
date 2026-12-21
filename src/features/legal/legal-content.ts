@@ -772,7 +772,7 @@ export const LEGAL_BASIS: LegalDocument = {
   updatedAt: UPDATED,
   highlights: [
     'Việc cho phép dùng hè phố kinh doanh thuộc thẩm quyền của chính quyền địa phương; StreetBiz chỉ hỗ trợ thực hiện thủ tục.',
-    'Thủ tục trên StreetBiz không thay thế đăng ký hộ kinh doanh khi pháp luật yêu cầu.',
+    'Phường là cơ quan đăng ký kinh doanh cấp xã: hồ sơ đăng ký hộ kinh doanh nộp trên StreetBiz được tiếp nhận, hẹn trả kết quả trong 03 ngày làm việc và cấp giấy chứng nhận hoặc thông báo bằng văn bản.',
     'Tiền phạt nộp Kho bạc Nhà nước; phí thuê ô nộp theo quy định về phí, lệ phí.',
     'Thuế: StreetBiz không khai, không nộp, không thu thuế thay hộ kinh doanh; số liệu chỉ để tham khảo và tự đối chiếu.',
     'Văn bản pháp luật có thể thay đổi: luôn đối chiếu văn bản đang có hiệu lực.',
@@ -835,8 +835,8 @@ export const LEGAL_BASIS: LegalDocument = {
         {
           kind: 'note',
           tone: 'info',
-          title: 'Thủ tục trên StreetBiz không thay đăng ký hộ kinh doanh',
-          text: 'Việc thẩm định điểm bán vỉa hè xác nhận điều kiện trật tự đô thị, an toàn giao thông và vệ sinh môi trường tại địa bàn phường. Hộ kinh doanh thuộc diện phải đăng ký vẫn đăng ký riêng, theo Mẫu số 01 (giấy đề nghị đăng ký hộ kinh doanh) ban hành kèm Thông tư 68/2025/TT-BTC.',
+          title: 'Quy trình đăng ký hộ kinh doanh trên StreetBiz',
+          text: 'Bước 1: phường tiếp nhận hồ sơ (Mẫu số 01 kèm Thông tư 68/2025/TT-BTC) và cấp Giấy tiếp nhận hồ sơ, hẹn trả kết quả. Bước 2: trong 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ, phường kiểm tra hồ sơ, tên hộ kinh doanh (không trùng trong phường), ngành nghề (không thuộc danh mục cấm đầu tư kinh doanh) và việc nộp lệ phí. Bước 3: nếu đủ điều kiện, phường cấp Giấy chứng nhận đăng ký hộ kinh doanh; nếu chưa, phường thông báo bằng văn bản nội dung cần sửa đổi, bổ sung hoặc lý do từ chối. Sau khi được cấp giấy, hộ kinh doanh làm việc với cơ quan thuế, treo biển hiệu và xin giấy phép con nếu ngành nghề có điều kiện.',
         },
       ],
     },
@@ -999,6 +999,86 @@ export const LEGAL_BASIS: LegalDocument = {
           tone: 'warn',
           title: 'Cần đối chiếu văn bản gốc',
           text: 'Thông tin thuế tổng hợp từ cơ quan thuế và các báo chính thống, chưa đối chiếu toàn văn; hạn quyết toán thuế thu nhập cá nhân và nhóm ngành của dịch vụ ăn uống còn cần xác nhận. Luôn đối chiếu văn bản đang có hiệu lực hoặc hỏi cơ quan thuế quản lý.',
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------------------------
+/**
+ * Bước 10: "Chính sách xử lý dữ liệu" for the household business registration (Luật Bảo vệ dữ
+ * liệu cá nhân 91/2025/QH15, Nghị định 356/2025). Its version is the consent_text_version every
+ * ConsentRecords row carries (DataPolicy.Version in the backend): change both together.
+ */
+export const DATA_POLICY_VERSION = '2026-12';
+
+export const DATA_POLICY_ROUTE = '/legal/data-policy';
+
+export const DATA_POLICY: LegalDocument = {
+  title: 'Chính sách xử lý dữ liệu cá nhân',
+  summary: `Dữ liệu StreetBiz thu thập khi đăng ký hộ kinh doanh, mục đích, thời gian lưu và quyền của bạn. Phiên bản ${DATA_POLICY_VERSION}.`,
+  updatedAt: '10/12/2026',
+  highlights: [
+    'Mỗi mục đích xử lý có một lần đồng ý riêng; bạn rút lại được bất cứ lúc nào ở cuối trang này.',
+    'Số định danh luôn hiển thị dạng che với cán bộ; chỉ cán bộ đang thụ lý hồ sơ được xem đầy đủ, phải ghi mục đích và mỗi lần xem đều được ghi nhật ký.',
+    'Ảnh CCCD và ảnh chân dung chỉ mở qua đường dẫn tạm thời (hết hạn sau 5 phút), không có đường dẫn công khai.',
+    'Trang tra cứu QR, bản đồ và trang quầy không bao giờ hiển thị số định danh, ngày sinh, dân tộc hay địa chỉ cư trú.',
+  ],
+  sections: [
+    {
+      id: 'du-lieu',
+      title: 'Dữ liệu thu thập và mục đích',
+      blocks: [
+        {
+          kind: 'table',
+          head: ['Dữ liệu', 'Mục đích', 'Đồng ý'],
+          rows: [
+            [
+              'Họ tên, ngày sinh, giới tính, quốc tịch, số định danh, địa chỉ thường trú và liên lạc, ngành nghề, vốn, thành viên hộ',
+              'Lập và xử lý hồ sơ đăng ký hộ kinh doanh (Mẫu số 1–6 Thông tư 68/2025), cấp mã số hộ kinh doanh',
+              'REGISTRATION_PROCESSING',
+            ],
+            ['Ảnh hai mặt CCCD', 'Để phường đối chiếu với bản chính', 'ID_IMAGE_STORAGE'],
+            ['Dân tộc', 'Ghi vào Mẫu số 1 (dữ liệu cá nhân nhạy cảm)', 'ETHNICITY'],
+            ['Ảnh chân dung', 'Đối chiếu khuôn mặt với ảnh CCCD (tùy chọn)', 'SELFIE'],
+          ],
+        },
+      ],
+    },
+    {
+      id: 'luu-giu',
+      title: 'Thời gian lưu',
+      blocks: [
+        {
+          kind: 'list',
+          items: [
+            'Ảnh CCCD và ảnh chân dung của hồ sơ bị từ chối hoặc đã rút: xóa sau 90 ngày.',
+            'Ảnh của hồ sơ nháp bỏ dở quá 30 ngày: xóa.',
+            'Hồ sơ đã được cấp Giấy chứng nhận: lưu theo thời hạn lưu trữ hồ sơ hành chính.',
+            'Mỗi lần xóa theo thời hạn đều được ghi nhật ký.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'quyen',
+      title: 'Quyền của bạn',
+      blocks: [
+        {
+          kind: 'list',
+          items: [
+            'Được biết dữ liệu nào được xử lý và vì sao (trang này).',
+            'Rút lại đồng ý: rút "Dân tộc" thì giá trị dân tộc bị xóa và Mẫu số 1 để trống ô này; rút "Ảnh chân dung" thì ảnh bị xóa.',
+            'Xem và sửa thông tin hồ sơ của mình; yêu cầu thay đổi qua thủ tục Mẫu số 2.',
+            'Khiếu nại về việc xử lý dữ liệu cá nhân tới UBND phường nơi nộp hồ sơ.',
+          ],
+        },
+        {
+          kind: 'note',
+          tone: 'info',
+          title: 'Rút lại đồng ý xử lý hồ sơ',
+          text: 'Phường không thể xét hồ sơ khi không còn được phép xử lý dữ liệu của bạn; hãy dừng thủ tục (Mẫu số 6) nếu không muốn tiếp tục.',
         },
       ],
     },

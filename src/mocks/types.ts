@@ -205,7 +205,7 @@ export type VendorReport = {
   created_at: string;
   report_type?: 'GENERAL' | 'OVERCHARGE' | 'PRICE_NOT_POSTED';
   due_at?: string;
-  resolution?: 'DISMISSED' | 'MEDIATED' | 'VIOLATION_RECORDED';
+  resolution?: 'DISMISSED' | 'MEDIATED' | 'NOT_CONFIRMED' | 'VIOLATION_RECORDED';
   resolution_note?: string;
   refund_amount?: number;
   reviewed_at?: string;

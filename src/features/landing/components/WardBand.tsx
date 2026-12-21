@@ -88,12 +88,10 @@ function SamplePermit() {
       <div className="relative -rotate-1 overflow-hidden rounded-[28px] bg-card shadow-sheet ring-1 ring-border">
         <span className="sb-kerb block" />
         <div className="p-md md:p-lg">
-          <div className="flex items-center justify-between gap-sm">
+          {/* The stamp in the corner says "Mẫu minh hoạ"; a second tag here sat under it. */}
+          <div className="flex items-center gap-sm">
             <span className="flex h-11 items-center rounded-[8px] bg-card px-sm font-sign text-[26px] font-extrabold leading-none tracking-[0.03em] text-text ring-[2.5px] ring-text [font-stretch:66%]">
               A-04
-            </span>
-            <span className="rounded-full bg-sunken px-sm py-1 text-[12px] font-semibold text-[#2B3640] dark:text-[#C5D0DA]">
-              Mẫu minh hoạ
             </span>
           </div>
           <p className="mt-md font-editorial text-[26px] font-semibold leading-[32px] text-text">

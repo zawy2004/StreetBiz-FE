@@ -1,4 +1,5 @@
 import { Icon } from '@/components/common';
+import { mapPlacing } from './map-placing';
 import { ModeGlyph } from './ModePalette';
 import type { GridMode } from './placement';
 import { HelpLine } from '@/components/forms';
@@ -134,7 +135,9 @@ export function IdleInspector() {
         <HelpLine
           label="Cách chọn"
           text={
-            'Chạm hai đầu một đoạn vỉa hè để đặt ô trên đoạn đó, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
+            mapPlacing.enabled
+              ? 'Chạm hai đầu một đoạn vỉa hè để đặt ô trên đoạn đó, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
+              : 'Chạm hai điểm dọc đường để thêm đoạn vào một khu, hoặc chạm một ô (trên bản đồ hay trong danh sách bên dưới) để sửa.'
           }
           className="text-body-sm text-muted"
         />

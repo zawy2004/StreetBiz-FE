@@ -6,12 +6,7 @@ import { apiGet, apiGetBlob, apiPost, apiPut } from './client';
  * records the department's result.
  */
 export type FoodSafetyStatus =
-  | 'SUBMITTED'
-  | 'MORE_INFORMATION_REQUIRED'
-  | 'FORWARDED'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'WITHDRAWN';
+  'SUBMITTED' | 'MORE_INFORMATION_REQUIRED' | 'FORWARDED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 
 /**
  * The dossier of Điều 36 NĐ 15/2018/NĐ-CP (sửa bởi NĐ 155/2018): the first five are required,
@@ -28,11 +23,7 @@ export type FoodSafetyEvidenceType =
   | 'OTHER';
 
 export type FoodSafetyDecision =
-  | 'FORWARD'
-  | 'REQUEST_INFO'
-  | 'REJECT'
-  | 'RECORD_APPROVED'
-  | 'RECORD_REJECTED';
+  'FORWARD' | 'REQUEST_INFO' | 'REJECT' | 'RECORD_APPROVED' | 'RECORD_REJECTED';
 
 export type FoodSafetyApplication = {
   applicationId: number;
@@ -99,7 +90,8 @@ export const FOOD_SAFETY_EVIDENCE_HINTS: Partial<Record<FoodSafetyEvidenceType, 
 export const foodSafetyApi = {
   mine: () => apiGet<FoodSafetyApplication[]>('/vendor/food-safety'),
   get: (id: number) => apiGet<FoodSafetyApplication>(`/vendor/food-safety/${id}`),
-  submit: (input: FoodSafetySubmitInput) => apiPost<FoodSafetyApplication>('/vendor/food-safety', input),
+  submit: (input: FoodSafetySubmitInput) =>
+    apiPost<FoodSafetyApplication>('/vendor/food-safety', input),
   resubmit: (id: number, input: FoodSafetySubmitInput) =>
     apiPut<FoodSafetyApplication>(`/vendor/food-safety/${id}`, input),
   withdraw: (id: number) => apiPost<FoodSafetyApplication>(`/vendor/food-safety/${id}/withdraw`),

@@ -38,7 +38,7 @@ export function overviewBearing(streetBearing: number | null): number {
 }
 
 const AREA_MS = 700;
-const AREA_MIN_ZOOM = 14;
+const AREA_MIN_ZOOM = 11; // the widest demo ward spreads about 9 km
 const AREA_MAX_ZOOM = 19;
 /** A map tile is 512 px wide at zoom 0 (Web Mercator, as goong-js draws it). */
 const TILE_PX = 512;

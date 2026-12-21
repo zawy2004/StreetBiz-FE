@@ -17,6 +17,7 @@ const g = (regular: IconType, fill?: IconType, duotone?: IconType): Glyph => ({
 const ICON_MAP: Record<string, Glyph> = {
   'view-dashboard-outline': g(Pi.PiSquaresFour, Pi.PiSquaresFourFill, Pi.PiSquaresFourDuotone),
   'inbox-outline': g(Pi.PiTray, Pi.PiTrayFill, Pi.PiTrayDuotone),
+  'package-variant': g(Pi.PiPackage, Pi.PiPackageFill, Pi.PiPackageDuotone),
   'map-marker-radius-outline': g(Pi.PiMapPinArea, Pi.PiMapPinAreaFill, Pi.PiMapPinAreaDuotone),
   'map-marker-outline': g(Pi.PiMapPin, Pi.PiMapPinFill, Pi.PiMapPinDuotone),
   directions: g(Pi.PiNavigationArrow, Pi.PiNavigationArrowFill),

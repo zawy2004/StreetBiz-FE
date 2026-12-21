@@ -4,7 +4,14 @@ import { Button, formatVnd, Icon, KerbTag, type IconName } from '@/components/co
 import { HelpLine, HelpTip } from '@/components/forms';
 import { StatusChip } from '@/components/status';
 import type { PenaltyListDto, VendorViolationDto, VendorWardPenaltyScheduleDto } from '@/core/api';
-import { fineUrgency, hcmDay, SOURCE_LABEL, weekRangeLabel, type WeekBucket } from '../finance-view';
+import {
+  fineUrgency,
+  hcmDay,
+  isWarning,
+  SOURCE_LABEL,
+  weekRangeLabel,
+  type WeekBucket,
+} from '../finance-view';
 import { EASE_OUT, INK, RULE } from './finance-styles';
 
 type BoardProps = {
@@ -317,7 +324,9 @@ export function ViolationSheet({ violation }: { violation: VendorViolationDto })
             <div className="flex flex-wrap items-center gap-sm md:flex-col md:items-end md:gap-1.5">
               {violation.penaltyAmount !== null ? (
                 <span className="whitespace-nowrap font-sign text-[18px] font-bold leading-6 tabular-nums text-text">
-                  {formatVnd(violation.penaltyAmount)}
+                  {isWarning(violation.penaltyStatus)
+                    ? 'Cảnh cáo'
+                    : formatVnd(violation.penaltyAmount)}
                 </span>
               ) : null}
               {violation.penaltyStatus ? <StatusChip code={violation.penaltyStatus} /> : null}

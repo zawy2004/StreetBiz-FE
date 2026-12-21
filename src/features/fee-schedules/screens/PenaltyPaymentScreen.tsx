@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/common';
 import { AppHeader, Screen, StickyActions } from '@/components/layout';
 import { ErrorState, Skeleton, showToast } from '@/components/feedback';
-import { errorMessage } from '@/core/api';
+import { errorMessage, financeApi } from '@/core/api';
 import { isLiveApi } from '@/core/config/env';
 import { useMockDb } from '@/mocks/db';
 import { usePenaltyTreasury } from '../useFinance';
@@ -34,10 +34,33 @@ function LivePenaltyPaymentScreen() {
   const penaltyId = Number(id);
   const navigate = useNavigate();
   const treasury = usePenaltyTreasury(penaltyId);
+  const [downloading, setDownloading] = useState(false);
+
+  // Điều 70 Luật XLVPHC: the decision is delivered to the violator; this is the household's copy.
+  const downloadDecision = async (decisionNumber: string) => {
+    setDownloading(true);
+    try {
+      const blob = await financeApi.penaltyDecisionDocument(penaltyId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `QD_XuPhat_${decisionNumber.replace(/\//g, '-')}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(errorMessage(err));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const toFinance = (
     <StickyActions>
-      <Button label="Về trang Tài chính" variant="outline" onPress={() => navigate('/vendor/finance')} />
+      <Button
+        label="Về trang Tài chính"
+        variant="outline"
+        onPress={() => navigate('/vendor/finance')}
+      />
     </StickyActions>
   );
 
@@ -72,6 +95,19 @@ function LivePenaltyPaymentScreen() {
             issuedAt={fine.issuedAt}
             status={fine.penaltyStatus}
           />
+          {fine.decisionNumber ? (
+            <div>
+              <Button
+                label={
+                  downloading ? 'Đang tải...' : `Tải quyết định xử phạt số ${fine.decisionNumber}`
+                }
+                variant="outline"
+                fullWidth={false}
+                disabled={downloading}
+                onPress={() => downloadDecision(fine.decisionNumber!)}
+              />
+            </div>
+          ) : null}
           {fine.latestReceipt ? <ReceiptStatus receipt={fine.latestReceipt} /> : null}
           {paid ? (
             <p role="status" className="text-body-md text-text/80">

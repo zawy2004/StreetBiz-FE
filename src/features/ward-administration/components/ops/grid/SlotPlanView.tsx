@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 
 import { Button, Icon } from '@/components/common';
 import { ConfirmDialog, LoadingState, showToast } from '@/components/feedback';
+import { zoneStreetBearings } from '@/features/sidewalk-slots/slot-3d';
 import type { MapFocus, MapPoint } from '../../SlotGridMap';
 import {
   errorMessage,
@@ -20,10 +21,22 @@ import { GridWorkbench, MapLoading } from './GridWorkbench';
 import { NewSlotForm } from './NewSlotForm';
 import { hasBlock } from './placement';
 import { SlotPanel } from './SlotPanel';
-import { outsideAreaHint, pointInsideZone, stretchInsideZone, zoneAreaShapes } from './zone-areas';
+import {
+  keepOnOwnStretch,
+  joinToZone,
+  nearestEnd,
+  overlapHint,
+  overlapOf,
+  OWN_STRETCH_ONLY,
+  outsideAreaHint,
+  pointInsideZone,
+  stretchInsideZone,
+  zoneAreaShapes,
+} from './zone-areas';
 import {
   axisFrame,
   axisFromPins,
+  CURB_OFFSET_METERS,
   featureCross,
   MIN_STRETCH_METERS,
   sideOf,
@@ -42,11 +55,17 @@ import {
 } from './StreetDesigner';
 import {
   firstFreeBay,
+  facingExtents,
+  freeSpot,
   layoutOnAxis,
   shareOut,
   nearestBay,
   planRow,
+  rowKerbMeters,
   SLOT_TEMPLATES,
+  SPLIT_GAP_METERS,
+  splitPieces,
+  stretchCuts,
   type SlotTemplate,
 } from './street-plan-model';
 import { HelpLine } from '@/components/forms';
@@ -101,6 +120,7 @@ export function SlotPlanView({
   // Every zone's area, as on the map screen: the one shown stands out, the rest are faint.
   const zoneAreas = useMemo(() => zoneAreaShapes(zones), [zones]);
   const zoneSlots = useMemo(() => slots.filter((s) => s.zoneId === zoneId), [slots, zoneId]);
+  const streetBearings = useMemo(() => zoneStreetBearings(slots), [slots]);
   const zoneFeatures = useMemo(
     () => features.filter((f) => f.zoneId === zoneId),
     [features, zoneId],
@@ -131,6 +151,11 @@ export function SlotPlanView({
     () => zoneSlots.find((s) => s.slotId === initialSlotId) ?? null,
   );
   const [movePoint, setMovePoint] = useState<MapPoint | null>(null);
+  // The slot last added or moved: the next new one goes beside it.
+  const [anchorSlotId, setAnchorSlotId] = useState<number | null>(initialSlotId ?? null);
+  // The turn being tried on a slot: the panel's field and the map's turn handle move together.
+  const [turn, setTurn] = useState<{ slotId: number; bearing: number } | null>(null);
+  const draftBearing = turn && turn.slotId === selected?.slotId ? turn.bearing : null;
   // Bumped on every new action, so its form starts over with what was dropped.
   const [actionKey, setActionKey] = useState(0);
   const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -160,12 +185,29 @@ export function SlotPlanView({
   }, [zone?.versionToken]);
 
   const picking = drawing !== null || (segments.length === 0 && !suggested);
+  // A new stretch of a zone that has some: where it touches the zone's head or tail it is joined
+  // there (turned to run the way the zone's line does); anywhere else it stands on its own.
+  // A zone with a square of its own keeps its stretches inside it instead (checked per tap below).
+  const joinsZone =
+    drawing?.mode === 'new' && !!zone && !zone.areaAxis && segments.length > 0;
+  const drawnPins =
+    axisPins && axisPins.length === 2 ? (joinsZone ? joinToZone(zone!, axisPins) : axisPins) : null;
   // Two taps on (nearly) the same spot are not a street: wait for a real second end.
   const pickedAxis =
-    axisPins &&
-    axisPins.length === 2 &&
-    axisFrame(axisFromPins(axisPins[0]!, axisPins[1]!)).lengthMeters >= 1
-      ? axisFromPins(axisPins[0]!, axisPins[1]!)
+    drawnPins && axisFrame(axisFromPins(drawnPins[0]!, drawnPins[1]!)).lengthMeters >= 1
+      ? axisFromPins(drawnPins[0]!, drawnPins[1]!)
+      : null;
+  // The stretch it would lie along, if any: the line stays unsaved until it does not.
+  const overlap =
+    pickedAxis && drawing
+      ? overlapOf(
+          [
+            { latitude: pickedAxis.startLatitude, longitude: pickedAxis.startLongitude },
+            { latitude: pickedAxis.endLatitude, longitude: pickedAxis.endLongitude },
+          ],
+          zones,
+          drawing.mode === 'redraw' ? (current?.segmentId ?? null) : null,
+        )
       : null;
   // Drawn, but shorter than the server saves.
   const pickedTooShort =
@@ -204,12 +246,19 @@ export function SlotPlanView({
     () =>
       frame && layout
         ? {
-            A: planRow(layout, 'A', frame.lengthMeters, plannedA),
-            B: planRow(layout, 'B', frame.lengthMeters, plannedB),
+            A: planRow(layout, 'A', frame.lengthMeters, plannedA, anchorSlotId),
+            B: planRow(layout, 'B', frame.lengthMeters, plannedB, anchorSlotId),
           }
         : null,
-    [frame, layout, plannedA, plannedB],
+    [frame, layout, plannedA, plannedB, anchorSlotId],
   );
+
+  // Where the saved stretch could be cut so each cluster of slots has its own plan.
+  const cuts = useMemo(
+    () => (frame && layout && saved && !drawing ? stretchCuts(layout, frame.lengthMeters) : []),
+    [frame, layout, saved, drawing],
+  );
+  const [splitting, setSplitting] = useState(false);
 
   const saveAxis = useMutation({
     mutationFn: (next: ZoneStreetAxis) => {
@@ -243,6 +292,7 @@ export function SlotPlanView({
     setAction(null);
     setSelected(null);
     setMovePoint(null);
+    setTurn(null);
   };
   const begin = (next: Action) => {
     clearWork();
@@ -329,6 +379,32 @@ export function SlotPlanView({
     }
   };
 
+  /** Cuts the shown stretch at the gaps between its clusters: one stretch, and one plan, each. */
+  const splitStretch = async () => {
+    if (!current || !frame || !layout || splitting || busy() || blockedWhileDrawing()) return;
+    const pieces = splitPieces(frame, layout, cuts, { a: plannedA, b: plannedB });
+    setSplitting(true);
+    try {
+      const live = latestRef.current ?? zone;
+      const liveSegment =
+        (live.streetSegments ?? []).find((s) => s.segmentId === current.segmentId) ?? current;
+      latestRef.current = await wardConfigApi.splitStreetSegment(
+        zone.zoneId,
+        liveSegment.segmentId,
+        pieces,
+        live.versionToken,
+      );
+      showToast(`Đã tách đoạn ${index + 1} thành ${pieces.length} đoạn`);
+      clearWork();
+    } catch (error) {
+      latestRef.current = null;
+      showToast(errorMessage(error));
+    } finally {
+      setSplitting(false);
+      onRefresh();
+    }
+  };
+
   const busy = () => {
     if (!pending && !clearing && !deletingRef.current) return false;
     showToast('Đang lưu mục trước, đợi một chút.');
@@ -382,6 +458,7 @@ export function SlotPlanView({
       });
       showToast(`Đã thêm ô ${result.slot.slotCode}`);
       setSelected(result.slot);
+      setAnchorSlotId(result.slot.slotId);
       onRefresh();
     });
 
@@ -444,6 +521,7 @@ export function SlotPlanView({
       });
       showToast(`Đã dời ô ${slot.slotCode}`);
       setSelected(result.slot);
+      setAnchorSlotId(result.slot.slotId);
       onRefresh();
     });
   };
@@ -467,25 +545,45 @@ export function SlotPlanView({
       onRefresh();
     });
 
+  // What the plan adds or moves lines up with the slots already standing on that side.
+  const kerbOf = (side: Side) =>
+    (layout ? rowKerbMeters(layout, side) : null) ?? CURB_OFFSET_METERS;
+  // A free position stands for the longest size; what is put there is placed for its own length.
+  const spotFor = (side: Side, alongSizeMeters: number, ignoreSlotId?: number) => {
+    const items = (rows?.[side].bays ?? [])
+      .flatMap((b) => b.item ?? [])
+      .filter((it) => it.kind !== 'slot' || it.placed.item.slotId !== ignoreSlotId);
+    return freeSpot(
+      items,
+      frame?.lengthMeters ?? 0,
+      alongSizeMeters,
+      anchorSlotId,
+      layout ? facingExtents(layout, side) : [],
+    );
+  };
   const addSlot = (side: Side, along: number, template: SlotTemplate) => {
     if (!frame || blockedWhileDrawing()) return;
-    void placeSlot(frame.toPoint(along, slotCross(side, template.depthMeters)), template);
+    const free = rows ? firstFreeBay(rows[side])?.centerMeters : undefined;
+    const meters = along === free ? spotFor(side, template.alongMeters) : along;
+    const cross = slotCross(side, template.depthMeters, kerbOf(side));
+    void placeSlot(frame.toPoint(meters, cross), template);
   };
   const addFeature = (side: Side, along: number, type: StreetFeatureType) => {
     if (!frame || blockedWhileDrawing()) return;
-    void placeFeature(frame.toPoint(along, featureCross(side)), type);
+    void placeFeature(frame.toPoint(along, featureCross(side, kerbOf(side))), type);
   };
-  // A tray item pressed instead of dragged goes where row A's "+" cell is; a full row says so
-  // rather than stacking items at the end of the street.
-  const nextInRowA = () => {
-    const free = rows ? firstFreeBay(rows.A) : null;
+  // A tray item pressed instead of dragged goes where the "+" cell of the anchor's row is (row A
+  // without one); a full row says so rather than stacking items at the end of the street.
+  const nextInRow = () => {
+    const side: Side = layout?.slots.find((p) => p.item.slotId === anchorSlotId)?.side ?? 'A';
+    const free = rows ? firstFreeBay(rows[side]) : null;
     if (!free) {
       showToast(
-        'Dãy A đã kín vị trí: tăng số vị trí ở thẻ "Số vị trí mỗi dãy", hoặc kéo vào chỗ muốn đặt.',
+        `Dãy ${side} đã kín vị trí: tăng số vị trí ở thẻ "Số vị trí mỗi dãy", hoặc kéo vào chỗ muốn đặt.`,
       );
       return null;
     }
-    return free.centerMeters;
+    return { side, along: free.centerMeters };
   };
 
   const askDeleteSlot = (slot: WardSlot) => {
@@ -586,22 +684,36 @@ export function SlotPlanView({
     }
   };
 
+  const keptOnStretch = (slot: WardSlot, point: MapPoint) => {
+    const kept = keepOnOwnStretch(zone, slot, point);
+    if (kept.clamped) showToast(OWN_STRETCH_ONLY);
+    return kept.point;
+  };
+
   const onDrop = (payload: DragPayload, target: DropTarget) => {
     if (!frame || blockedWhileDrawing()) return;
     // On the plan the row decides how far from the kerb it stands; on the map, the exact spot.
-    const at = (cross: (side: Side) => number, snap = false): MapPoint | null => {
+    const at = (
+      cross: (side: Side) => number,
+      slotSize?: { alongMeters: number; slotId?: number },
+    ): MapPoint | null => {
       if (target.kind === 'map') return unprojectRef.current?.(target.x, target.y) ?? null;
-      // A slot let go on the plan takes the position nearest to where it was dropped.
-      const bay = snap && rows ? nearestBay(rows[target.side], target.alongMeters) : null;
-      return frame.toPoint(bay?.centerMeters ?? target.alongMeters, cross(target.side));
+      // An item let go on the plan takes the position nearest to where it was dropped.
+      const bay = rows ? nearestBay(rows[target.side], target.alongMeters) : null;
+      const meters =
+        bay && !bay.item && slotSize
+          ? spotFor(target.side, slotSize.alongMeters, slotSize.slotId)
+          : bay?.centerMeters;
+      return frame.toPoint(meters ?? target.alongMeters, cross(target.side));
     };
-    const slotAt = (depth: number) => at((side) => slotCross(side, depth), true);
-    const featureAt = () => at(featureCross, true);
+    const slotAt = (depth: number, alongMeters: number, slotId?: number) =>
+      at((side) => slotCross(side, depth, kerbOf(side)), { alongMeters, slotId });
+    const featureAt = () => at((side) => featureCross(side, kerbOf(side)));
     let point: MapPoint | null;
     switch (payload.kind) {
       case 'new-slot':
         setTool({ kind: 'slot', template: payload.template });
-        point = slotAt(payload.template.depthMeters);
+        point = slotAt(payload.template.depthMeters, payload.template.alongMeters);
         if (point) void placeSlot(point, payload.template);
         break;
       case 'new-feature':
@@ -610,8 +722,18 @@ export function SlotPlanView({
         if (point) void placeFeature(point, payload.type);
         break;
       case 'slot':
-        point = slotAt(payload.slot.widthMeters ?? 2);
-        if (point) void moveSlot(payload.slot, point);
+        point = slotAt(
+          payload.slot.widthMeters ?? 2,
+          payload.slot.lengthMeters ?? 2,
+          payload.slot.slotId,
+        );
+        if (point) {
+          // Dropped on the plan it is already on the stretch; on the map it may not be.
+          void moveSlot(
+            payload.slot,
+            target.kind === 'map' ? keptOnStretch(payload.slot, point) : point,
+          );
+        }
         break;
       case 'feature':
         point = featureAt();
@@ -641,6 +763,12 @@ export function SlotPlanView({
       // refused at once, and so is a second point whose line leaves the area.
       const redrawn = mode === 'redraw' ? (segments[index]?.segmentId ?? null) : null;
       const startOver = pins.length !== 1;
+      if (joinsZone && zone) {
+        // Anywhere on the street; a first tap close to an end of the zone is set on that end.
+        const end = startOver ? nearestEnd(zone, point) : null;
+        setDrawing({ mode, pins: startOver ? [end?.point ?? point] : [pins[0]!, point] });
+        return;
+      }
       if (zone && !pointInsideZone(zone, point, redrawn)) {
         showToast(`Điểm này nằm ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)}`);
         return;
@@ -656,7 +784,7 @@ export function SlotPlanView({
     }
     // A dot on the map is an item at exactly that spot; the plan places it by its coordinates.
     if (selected?.canEditGeometry) {
-      setMovePoint(point);
+      setMovePoint(keptOnStretch(selected, point));
       scrollToForm();
       return;
     }
@@ -712,8 +840,10 @@ export function SlotPlanView({
       {picking ? (
         <>
           <p className="text-body-md text-text">
-            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo
-            tim đường. Dãy A là bên trái khi đi từ đầu đến cuối đoạn.
+            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo tim
+            đường.
+            {joinsZone && ' Chạm gần đầu hoặc cuối khu thì đoạn được nối liền vào khu.'} Dãy A là
+            bên trái khi đi từ đầu đến cuối đoạn.
           </p>
           <p className="font-tabular text-body-sm text-muted">
             {axisPins?.length === 2
@@ -724,14 +854,15 @@ export function SlotPlanView({
                 ? 'Đã có điểm đầu, chạm điểm cuối.'
                 : 'Chưa chọn điểm nào.'}
           </p>
+          {overlap && <p className="text-body-sm text-danger">{overlapHint(overlap)}</p>}
           <div className="flex flex-wrap gap-xs">
             <Button
               label="Lưu đoạn"
               variant="approve"
               fullWidth={false}
-              disabled={!pickedAxis || pickedTooShort}
+              disabled={!pickedAxis || pickedTooShort || !!overlap}
               loading={saveAxis.isPending}
-              onPress={() => pickedAxis && saveAxis.mutate(pickedAxis)}
+              onPress={() => pickedAxis && !overlap && saveAxis.mutate(pickedAxis)}
             />
             {(segments.length > 0 || suggested) && (
               <Button
@@ -796,10 +927,18 @@ export function SlotPlanView({
           slot={selected}
           zones={zones}
           newPosition={selected.canEditGeometry ? movePoint : null}
+          streetBearing={streetBearings.get(selected.zoneId) ?? null}
+          draftBearing={draftBearing}
+          onDraftBearing={(bearing) =>
+            setTurn(bearing == null ? null : { slotId: selected.slotId, bearing })
+          }
           onClose={clearWork}
           onChanged={(slot) => {
+            if (slot.latitude !== selected.latitude || slot.longitude !== selected.longitude)
+              setAnchorSlotId(slot.slotId);
             setSelected(slot);
             setMovePoint(null);
+            setTurn(null);
             onRefresh();
           }}
         />
@@ -816,8 +955,9 @@ export function SlotPlanView({
             widthMeters: action.template.depthMeters,
             lengthMeters: action.template.alongMeters,
           }}
-          onCreated={() => {
+          onCreated={(slot) => {
             clearWork();
+            setAnchorSlotId(slot.slotId);
             onRefresh();
           }}
         />
@@ -881,13 +1021,13 @@ export function SlotPlanView({
               <DesignerPalette
                 onAddSlot={(template) => {
                   setTool({ kind: 'slot', template });
-                  const along = nextInRowA();
-                  if (along != null) addSlot('A', along, template);
+                  const next = nextInRow();
+                  if (next) addSlot(next.side, next.along, template);
                 }}
                 onAddFeature={(type) => {
                   setTool({ kind: 'feature', type });
-                  const along = nextInRowA();
-                  if (along != null) addFeature('A', along, type);
+                  const next = nextInRow();
+                  if (next) addFeature(next.side, next.along, type);
                 }}
               />
             )}
@@ -967,6 +1107,22 @@ export function SlotPlanView({
                 )}
               </div>
             )}
+            {cuts.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-xs rounded-[14px] bg-sunken px-sm py-xs text-body-sm text-text">
+                <span>
+                  Giữa các ô có {cuts.length} khoảng trống trên {SPLIT_GAP_METERS} m, nên dãy hiện
+                  liền nhau.
+                </span>
+                <Button
+                  label={`Tách thành ${cuts.length + 1} đoạn`}
+                  variant="ghost"
+                  fullWidth={false}
+                  loading={splitting}
+                  disabled={!!pending || clearing}
+                  onPress={() => void splitStretch()}
+                />
+              </div>
+            )}
             {frame && layout ? (
               <StreetDesigner
                 frame={frame}
@@ -1015,13 +1171,21 @@ export function SlotPlanView({
                   zoneAreas={zoneAreas}
                   activeZoneId={zoneId}
                   unprojectRef={unprojectRef}
+                  streetBearings={streetBearings}
                   draft={
                     selected?.canEditGeometry
-                      ? { slotId: selected.slotId, position: movePoint, bearing: null }
+                      ? { slotId: selected.slotId, position: movePoint, bearing: draftBearing }
                       : null
                   }
                   onMoveSlot={
-                    selected?.canEditGeometry ? (_slot, point) => setMovePoint(point) : undefined
+                    selected?.canEditGeometry
+                      ? (slot, point) => setMovePoint(keptOnStretch(slot, point))
+                      : undefined
+                  }
+                  onTurnSlot={
+                    selected?.canEditGeometry
+                      ? (slot, bearing) => setTurn({ slotId: slot.slotId, bearing })
+                      : undefined
                   }
                   onMapClick={onMapClick}
                   onSelectSlot={(slot) => {

@@ -32,6 +32,7 @@ import {
   type WardCase,
 } from '../ward-api';
 import { CaseDocuments } from '../components/CaseDocuments';
+import { TransferContractPanel } from '../components/review/TransferContractPanel';
 
 const ACTION_ICONS: Record<string, IconName> = {
   APPROVE: 'check-circle-outline',
@@ -336,6 +337,9 @@ function CaseContent({ kind, id }: { kind: CaseKind; id: string }) {
 
           {data.blockers.length > 0 && <CaseBlockers blockers={data.blockers} />}
           {kind === 'transfers' && <TransferProgress status={data.status} />}
+          {kind === 'transfers' && data.transfer ? (
+            <TransferContractPanel transferId={data.id} detail={data.transfer} />
+          ) : null}
 
           <section aria-labelledby={`${slipId}-facts`} className="flex flex-col gap-sm">
             <h2 id={`${slipId}-facts`} className="font-sign text-[18px] font-bold text-text">
@@ -442,8 +446,8 @@ function CaseContent({ kind, id }: { kind: CaseKind; id: string }) {
                       color="currentColor"
                       className="mt-0.5 shrink-0"
                     />
-                    Ô cũ được trả sau thời gian ân hạn và chỉ khi hộ không còn nợ phí hay tiền phạt. Gia hạn
-                    cho thêm 7 ngày; giữ nguyên ô thì hộ không phải trả ô.
+                    Ô cũ được trả sau thời gian ân hạn và chỉ khi hộ không còn nợ phí hay tiền phạt.
+                    Gia hạn cho thêm 7 ngày; giữ nguyên ô thì hộ không phải trả ô.
                   </p>
                 ) : null}
                 {data.actions.includes('QUEUE') ? (

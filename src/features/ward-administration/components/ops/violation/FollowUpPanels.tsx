@@ -204,8 +204,9 @@ export function RevocationAdvisory({ flag }: { flag: WardComplianceFlag }) {
           </p>
         ) : null}
         <p className="mt-1 text-body-sm">
-          Chỉ là gợi ý — cán bộ tự quyết định có thu hồi giấy phép sử dụng tạm thời hè phố hay
-          không, tại màn hình quản lý giấy phép tương ứng.
+          Chỉ là gợi ý. Nếu thu hồi, người có thẩm quyền gửi thông báo dự kiến thu hồi để hộ giải
+          trình rồi mới quyết định (mục Tiền phạt & khiếu nại → Thu hồi ô). Vi phạm có quyết định
+          đang bị khiếu nại không được tính vào ngưỡng.
         </p>
       </div>
     </div>
