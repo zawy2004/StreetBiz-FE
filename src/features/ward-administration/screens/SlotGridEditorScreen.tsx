@@ -41,8 +41,10 @@ import {
   SegmentCard,
   type SegmentAction,
 } from '../components/ops/grid/SegmentCard';
-import { axisFromPins, MIN_STRETCH_METERS, pathPieces } from '../components/ops/grid/street-axis';
+import { MIN_STRETCH_METERS, pathPieces } from '../components/ops/grid/street-axis';
 import { ZONE_LIMITS } from '../components/ops/schedule/zone-limits';
+import { AreaCard, FirstAreaPointCard } from '../components/ops/grid/AreaCard';
+import { axisOfEnds } from '../components/ops/grid/area-redraw';
 import {
   snapToPath,
   type GpsFix,
@@ -52,12 +54,7 @@ import {
 import { SlotPanel } from '../components/ops/grid/SlotPanel';
 import {
   nearestZoneId,
-  insideOwnSquare,
-  joinToZone,
   keepOnOwnStretch,
-  overlapHint,
-  outsideSquareHint,
-  overlapOf,
   OWN_STRETCH_ONLY,
   zoneAreaShapes,
 } from '../components/ops/grid/zone-areas';
@@ -89,8 +86,11 @@ type Mode = GridMode;
 
 const SLOTS_PER_PAGE = 20;
 
-/** The most straight pieces one pick may add: the server keeps up to 20 stretches per zone. */
+/** The most straight pieces one pick may have. */
 const MAX_PIECES = 20;
+
+/** The zone id the area being drawn is shown under on the map, until it is saved. */
+const DRAFT_ZONE_ID = -1;
 
 /** WARD-01: the ward's slot grid on the map, plus the street features slots must keep clear of. */
 export function SlotGridEditorScreen() {
@@ -116,16 +116,17 @@ function SlotGridContent() {
   // First the stretch of sidewalk (two taps, or more along a street that bends), then what to do on it.
   const [segment, setSegment] = useState<MapPoint[]>([]);
   const [segmentAction, setSegmentAction] = useState<SegmentAction | null>(null);
-  // The zone form open for a new zone: a zone is made on its own, stretches are added to it after.
-  // "Tạo khu vực" elsewhere (Giá & khung giờ) opens it here (?newZone=1): a zone is made on the map,
-  // its two taps being its centre line.
+  // The map draws zones (Bản đồ), the plan draws a zone's stretches inside its area (Sơ đồ). On
+  // the map two taps are a zone's centre line: a new zone, or the new area of one that exists.
+  const [area, setArea] = useState<MapPoint[]>([]);
+  // The zone form open for a new zone. "Tạo khu vực" elsewhere (Giá & khung giờ) opens it here
+  // (?newZone=1): a zone is made on the map, its two taps being its centre line.
   const [openParams] = useSearchParams();
   const [newZone, setNewZone] = useState(() => openParams.get('newZone') === '1');
-  // While the new-zone form is open, the taps mark where its street starts and ends (names only).
+  // The zone whose area is being redrawn ("Mở rộng khu có sẵn"): its form is open on the new line.
+  const [extendZoneId, setExtendZoneId] = useState<number | null>(null);
+  // While a zone form is open, the taps are its centre line (and name its two ends).
   const [zoneEnds, setZoneEnds] = useState<MapPoint[]>([]);
-  // A new zone made of a picked line ("Tạo khu vực mới cho đoạn này"): its pieces become the zone's
-  // stretches once it is saved. Its ends are the zone's centre line.
-  const [newZonePath, setNewZonePath] = useState<MapPoint[] | null>(null);
   const [confirmDeleteZone, setConfirmDeleteZone] = useState(false);
   const zoneHeadingId = useId();
   // One point: the spot being placed on the stretch, a feature's spot, or a selected slot's move.
@@ -153,8 +154,6 @@ function SlotGridContent() {
   // below would otherwise be immediately followed by a same-point duplicate -- in batch
   // mode that silently collapses the two picked pins into one point twice in a row.
   const lastClickRef = useRef<{ point: MapPoint; at: number } | null>(null);
-  // A stretch being added to a zone: a second press would add it twice.
-  const [addingStretch, setAddingStretch] = useState(false);
   // The zone last placed into from "Tất cả": the next spot offers it again.
   const [lastPlaceZoneId, setLastPlaceZoneId] = useState<number | null>(null);
   // The turn being tried on one slot (map handle and the panel's field share it); dropped on save.
@@ -257,14 +256,9 @@ function SlotGridContent() {
 
   /** A map tap and a GPS fix both land here, so "đứng tại chỗ bấm GPS" behaves exactly like a tap. */
   const placePin = (point: MapPoint) => {
-    // The new-zone form is open: a tap marks an end of its street (first "Đoạn từ", then "Đoạn đến").
-    // A zone is made without stretches, so nothing is drawn; a third tap starts over.
-    if (newZone) {
-      // Tapping new ends for a zone made of a line: the zone is now these taps, not the line.
-      if (newZonePath) {
-        setNewZonePath(null);
-        showToast('Đã bỏ đoạn đã chọn: khu mới lấy hai điểm vừa chạm làm đầu và cuối.');
-      }
+    // A zone form is open: a tap marks an end of its centre line (first "Đoạn từ", then "Đoạn
+    // đến"); a third tap starts over.
+    if (newZone || extendZoneId != null) {
       setZoneEnds((ends) => (ends.length >= 2 ? [point] : [...ends, point]));
       return;
     }
@@ -272,6 +266,21 @@ function SlotGridContent() {
     // A selected slot moves only along its own stretch.
     if (selected) {
       moveSelected(point);
+      return;
+    }
+    // The map draws zones: the tap is an end of a zone's centre line.
+    if (!mapPlacing.enabled) {
+      if (data.boundaryConfigured) {
+        wardApi.verify(point).then(
+          (result) =>
+            result.inside
+              ? addAreaPoint(point)
+              : showToast('Điểm này nằm ngoài phường của bạn: chỉ vẽ khu vực trong phường.'),
+          () => addAreaPoint(point),
+        );
+        return;
+      }
+      addAreaPoint(point);
       return;
     }
     // A street feature: the tap is that one point.
@@ -299,6 +308,14 @@ function SlotGridContent() {
     }
     addPoint(point);
   };
+  /** An end of the zone's centre line being drawn; a third tap starts a new one. */
+  const addAreaPoint = (point: MapPoint) => {
+    if (area.length === 1 && distanceMeters(area[0]!, point) < MIN_STRETCH_METERS) {
+      showToast(`Hai đầu khu phải cách nhau ít nhất ${MIN_STRETCH_METERS} m.`);
+      return;
+    }
+    setArea(area.length >= 2 ? [point] : [...area, point]);
+  };
   /** A point taken for the line being picked (or the start of a new one after a batch). */
   const addPoint = (point: MapPoint) => {
     setPreview(null);
@@ -316,7 +333,7 @@ function SlotGridContent() {
       return;
     }
     if (segment.length > MAX_PIECES) {
-      showToast(`Mỗi lần chọn tối đa ${MAX_PIECES} khúc. Thêm vào khu trước, rồi chọn tiếp.`);
+      showToast(`Mỗi lần chọn tối đa ${MAX_PIECES} khúc.`);
       return;
     }
     setSegment((s) => [...s, point]);
@@ -369,20 +386,22 @@ function SlotGridContent() {
     setBulkIds(new Set());
   };
   const focusOn = (point: MapPoint) => setFocus((f) => ({ point, key: (f?.key ?? 0) + 1 }));
-  /** The new-zone form: blank (two taps make its ends), or for a picked line (its ends, its pieces). */
-  const openNewZone = (path: readonly MapPoint[] | null = null) => {
+  /** A zone form on the map: blank (two taps make its centre line), or on the area just drawn. */
+  const openZoneForm = (zoneId: number | null, ends: readonly MapPoint[] = []) => {
     setView('MAP');
     exitBulk();
     setSelected(null);
     resetSegment();
-    setZoneEnds(path ? [path[0]!, path[path.length - 1]!] : []);
-    setNewZonePath(path ? [...path] : null);
-    setNewZone(true);
+    setArea([]);
+    setZoneEnds([...ends]);
+    setNewZone(zoneId == null);
+    setExtendZoneId(zoneId);
   };
+  const openNewZone = () => openZoneForm(null);
   const closeNewZone = () => {
     setNewZone(false);
+    setExtendZoneId(null);
     setZoneEnds([]);
-    setNewZonePath(null);
   };
   const shownZone = zones.data.find((z) => z.zoneId === zoneFilter) ?? null;
   const askDeleteZone = () => {
@@ -409,6 +428,8 @@ function SlotGridContent() {
   };
   /** Pick a zone (chip or its name on the map): on the map, fly to its area. */
   const pickZone = (zoneId: number | null) => {
+    // The area being drawn is labelled on the map too, but it is no zone yet.
+    if (zoneId != null && zoneId < 0) return;
     setZoneFilter(zoneId);
     setSelected(null);
     setBulkIds(new Set());
@@ -420,57 +441,14 @@ function SlotGridContent() {
     if (area.length > 0) setFocus((f) => ({ area, key: (f?.key ?? 0) + 1 }));
     else if (zoneId != null) setFrameZoneId(zoneId);
   };
-  /** Each straight piece of a picked line becomes one stretch of the zone, in order, all in one save. */
-  const saveStretches = async (zone: WardZone, path: readonly MapPoint[]) => {
-    const axes = pathPieces(path).map(([from, to]) => axisFromPins(from, to));
-    try {
-      await wardConfigApi.addStreetSegments(zone.zoneId, axes, zone.versionToken);
-      return { added: axes.length, error: null as unknown };
-    } catch (error) {
-      return { added: 0, error };
-    }
-  };
-  /** The picked line added to a zone: one more plan in Sơ đồ per piece. */
-  const addStretches = async (zone: WardZone, path: readonly MapPoint[]) => {
-    if (addingStretch) return;
-    const joined = joinToZone(zone, path);
-    if (!insideOwnSquare(zone, joined)) {
-      showToast(outsideSquareHint(zone));
-      return;
-    }
-    const clash = overlapOf(joined, zones.data ?? []);
-    if (clash) {
-      showToast(overlapHint(clash));
-      return;
-    }
-    setAddingStretch(true);
-    try {
-      const { added, error } = await saveStretches(zone, joined);
-      if (error) showToast(errorMessage(error));
-      else {
-        showToast(`Đã thêm ${added} đoạn cho ${zone.zoneName}, xem ở Sơ đồ.`);
-        resetSegment();
-      }
-      await refresh();
-    } finally {
-      setAddingStretch(false);
-    }
-  };
-  /** A zone just made: shown. Made of a picked line, that line is saved as its stretches. */
-  const onZoneCreated = async (zone: WardZone) => {
-    const path = newZonePath;
+  /** A zone just made, or its area redrawn: shown, and framed on its area. */
+  const onZoneSaved = async (zone: WardZone) => {
     closeNewZone();
     setZoneFilter(zone.zoneId);
     setSlotPage(1);
-    if (path) {
-      const { added, error } = await saveStretches(zone, path);
-      if (error)
-        showToast(`Đã tạo khu vực, nhưng chưa lưu được đoạn đường: ${errorMessage(error)}`);
-      else showToast(`Đã tạo khu vực ${zone.zoneName} với ${added} đoạn, xem ở Sơ đồ.`);
-    }
     await refresh();
-    // The new zone has no slots for the map to frame: bring its line back into view.
-    if (path) setFocus((f) => ({ area: path, key: (f?.key ?? 0) + 1 }));
+    const shape = zoneAreaShapes([zone])[0];
+    if (shape) setFocus((f) => ({ area: shape.rectangles.flat(), key: (f?.key ?? 0) + 1 }));
   };
 
   const query = slotQuery.trim().toLowerCase();
@@ -486,45 +464,50 @@ function SlotGridContent() {
 
   const guidance = bulkMode
     ? 'Chạm các ô trên bản đồ hoặc trong danh sách để chọn/bỏ chọn.'
-    : !mapPlacing.enabled && segment.length === 0
-      ? 'Chạm hai điểm dọc đường để thêm đoạn vào một khu hoặc tạo khu vực mới từ đoạn đó, hoặc chạm một ô để sửa. Thêm ô ở tab Sơ đồ.'
+    : !mapPlacing.enabled
+      ? area.length === 0
+        ? 'Chạm hai điểm dọc tim đường để vẽ vùng khu: tạo khu vực mới hoặc mở rộng khu có sẵn. Chạm một ô để sửa. Đoạn đường và ô thêm ở tab Sơ đồ.'
+        : area.length === 1
+          ? 'Đã có đầu khu. Chạm điểm cuối khu dọc tim đường.'
+          : 'Đã vẽ vùng khu. Tạo khu vực mới hoặc mở rộng khu có sẵn ở khung bên phải; chạm lần nữa để vẽ lại.'
       : mode === 'feature'
-      ? 'Chạm lên bản đồ để đặt vị trí.'
-      : segment.length === 0
-        ? 'Chọn đoạn vỉa hè: chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM ĐẦU.'
-        : segment.length === 1
-          ? 'Đã có điểm đầu. Chạm điểm tiếp theo dọc đường; đường cong thì chạm nhiều điểm theo đường.'
-          : segmentAction === 'single'
-            ? 'Chạm vào chỗ cần đặt trên đoạn, rồi chọn đặt gì vào: ô sạp hay chướng ngại vật.'
-            : segmentAction === 'batch'
-              ? 'Đã chọn đoạn vỉa hè. Chạm lần nữa để chọn lại từ đầu.'
-              : 'Đã chọn đoạn vỉa hè. Chạm tiếp để nối thêm điểm, hoặc chọn việc cần làm ở khung bên phải.';
+        ? 'Chạm lên bản đồ để đặt vị trí.'
+        : segment.length === 0
+          ? 'Chọn đoạn vỉa hè: chạm (hoặc bấm Vị trí của tôi) tại ĐIỂM ĐẦU.'
+          : segment.length === 1
+            ? 'Đã có điểm đầu. Chạm điểm tiếp theo dọc đường; đường cong thì chạm nhiều điểm theo đường.'
+            : segmentAction === 'single'
+              ? 'Chạm vào chỗ cần đặt trên đoạn, rồi chọn đặt gì vào: ô sạp hay chướng ngại vật.'
+              : segmentAction === 'batch'
+                ? 'Đã chọn đoạn vỉa hè. Chạm lần nữa để chọn lại từ đầu.'
+                : 'Đã chọn đoạn vỉa hè. Chạm tiếp để nối thêm điểm, hoặc chọn việc cần làm ở khung bên phải.';
   // The picked line, once it has two points or more.
   const segmentPath = segment.length >= 2 ? segment : null;
-  // The line may not lie along a stretch of any zone, so it can be added to a zone only when it does not.
-  const segmentClash = segmentPath ? overlapOf(segmentPath, zones.data) : null;
-  const joinableZones =
-    segmentPath && !segmentClash
-      ? zones.data.filter((z) => insideOwnSquare(z, segmentPath))
-      : [];
-  const segmentNote = segmentClash
-    ? overlapHint(segmentClash)
-    : segmentPath && zones.data.length > 0 && joinableZones.length === 0
-      ? 'Đoạn này không nằm trong hình chữ nhật của khu nào: tạo khu vực mới cho đoạn này, hoặc chạm lại hai điểm trong hình chữ nhật của khu cần thêm.'
-      : null;
-  // A zone made of the line has the line's two ends as its centre line: a curve that bends further
-  // from it than the default half width will not fit until the area is made wider in the form.
-  const newZoneNote =
-    segmentPath &&
-    !insideOwnSquare(
-      {
-        areaHalfWidthMeters: ZONE_LIMITS.defaultAreaHalfWidth,
-        areaAxis: axisFromPins(segmentPath[0]!, segmentPath[segmentPath.length - 1]!),
-      } as WardZone,
-      segmentPath,
-    )
-      ? `Đường cong này lệch hơn ${ZONE_LIMITS.defaultAreaHalfWidth} m so với đường nối hai đầu: khi tạo khu, tăng bề rộng vùng cho đủ.`
-      : null;
+  // The zone form open, and the centre line drawn so far: shown on the map as the area it makes.
+  const formOpen = newZone || extendZoneId != null;
+  const extendZone = zones.data.find((z) => z.zoneId === extendZoneId) ?? null;
+  const drawnEnds = formOpen ? zoneEnds : mapPlacing.enabled ? [] : area;
+  const drawnAxis = drawnEnds.length === 2 ? axisOfEnds(drawnEnds) : null;
+  const shownAreas = !drawnAxis
+    ? zoneAreas
+    : extendZone
+      ? zoneAreaShapes(
+          zones.data.map((z) =>
+            z.zoneId === extendZone.zoneId ? { ...z, areaAxis: drawnAxis } : z,
+          ),
+        )
+      : [
+          ...zoneAreas,
+          ...zoneAreaShapes([
+            {
+              zoneId: DRAFT_ZONE_ID,
+              zoneName: 'Vùng đang vẽ',
+              areaAxis: drawnAxis,
+              areaHalfWidthMeters: ZONE_LIMITS.defaultAreaHalfWidth,
+              streetSegments: [],
+            } as unknown as WardZone,
+          ]),
+        ];
   const placing = !bulkMode && mode === 'segment' && segmentAction === 'single' && !selected;
   const emptyGrid =
     data.slots.length === 0 && data.features.length === 0 && segment.length === 0 && !bulkMode;
@@ -548,6 +531,7 @@ function SlotGridContent() {
               setView(next);
               switchMode('segment');
               exitBulk();
+              setArea([]);
               // The plan is one street: open it on a zone rather than on "Tất cả".
               if (next === 'PLAN' && zoneFilter == null && zones.data[0])
                 setZoneFilter(zones.data[0].zoneId);
@@ -598,6 +582,10 @@ function SlotGridContent() {
           features={data.features}
           initialSlotId={addedSlotId}
           onRefresh={() => void refresh()}
+          onDrawArea={() => {
+            setView('MAP');
+            setArea([]);
+          }}
         />
       ) : (
         <GridWorkbench
@@ -634,7 +622,15 @@ function SlotGridContent() {
                     placePin({ latitude: fix.latitude, longitude: fix.longitude });
                   }}
                 />
-                {emptyGrid && <EmptyMapHint text="Chạm điểm đầu của đoạn vỉa hè cần đặt ô." />}
+                {emptyGrid && area.length === 0 && (
+                  <EmptyMapHint
+                    text={
+                      mapPlacing.enabled
+                        ? 'Chạm điểm đầu của đoạn vỉa hè cần đặt ô.'
+                        : 'Chạm đầu khu vực cần vẽ.'
+                    }
+                  />
+                )}
                 <Suspense
                   fallback={<MapLoading label={<LoadingState label="Đang tải bản đồ" />} />}
                 >
@@ -643,10 +639,28 @@ function SlotGridContent() {
                     features={data.features}
                     selectedSlotId={selected?.slotId ?? null}
                     highlightedSlotIds={bulkMode ? bulkIds : undefined}
-                    pins={newZone ? zoneEnds : mode === 'segment' ? [...segment, ...pins] : pins}
-                    segment={mode === 'segment' ? segmentPath : undefined}
-                    zoneAreas={zoneAreas}
-                    activeZoneId={zoneFilter}
+                    pins={
+                      formOpen
+                        ? zoneEnds
+                        : !mapPlacing.enabled
+                          ? [...area, ...pins]
+                          : mode === 'segment'
+                            ? [...segment, ...pins]
+                            : pins
+                    }
+                    segment={
+                      formOpen
+                        ? undefined
+                        : !mapPlacing.enabled
+                          ? drawnAxis
+                            ? area
+                            : undefined
+                          : mode === 'segment'
+                            ? segmentPath
+                            : undefined
+                    }
+                    zoneAreas={shownAreas}
+                    activeZoneId={drawnAxis ? (extendZoneId ?? DRAFT_ZONE_ID) : zoneFilter}
                     onPickZone={pickZone}
                     candidates={preview?.candidates ?? []}
                     focus={focus}
@@ -686,14 +700,14 @@ function SlotGridContent() {
             </>
           }
           inspector={
-            newZone ? (
+            formOpen ? (
               <ZoneEditor
-                key="new-zone"
-                zone={null}
+                key={extendZone ? `extend-${extendZone.zoneId}` : 'new-zone'}
+                zone={extendZone}
                 ends={zoneEnds}
                 headingId={zoneHeadingId}
                 onClose={closeNewZone}
-                onSaved={(_id, zone) => void onZoneCreated(zone)}
+                onSaved={(_id, zone) => void onZoneSaved(zone)}
                 onConflict={() => undefined}
               />
             ) : (
@@ -730,38 +744,43 @@ function SlotGridContent() {
                     }}
                   />
                 )}
-                {!bulkMode && mode === 'segment' && !selected && segmentPath && (
-                  <SegmentCard
-                    canPlace={mapPlacing.enabled}
-                    // A point added or dropped: the zone offered first is worked out again.
-                    key={segmentPath.length}
-                    pieceMeters={pathPieces(segmentPath).map(([a, b]) => distanceMeters(a, b))}
-                    action={segmentAction}
-                    onChoose={(next) => {
-                      setSegmentAction(next);
-                      setPins([]);
-                      setPreview(null);
-                      setSlotDetails(null);
-                    }}
-                    onReset={resetSegment}
-                    onUndo={undoPoint}
-                    zones={joinableZones}
-                    defaultZoneId={
-                      joinableZones.some((z) => z.zoneId === zoneFilter)
-                        ? zoneFilter
-                        : nearestZoneId(joinableZones, segmentPath)
-                    }
-                    onAddToZone={(zoneId) => {
-                      const zone = zones.data.find((z) => z.zoneId === zoneId);
-                      if (zone) void addStretches(zone, segmentPath);
-                    }}
-                    adding={addingStretch}
-                    blockedNote={segmentNote}
-                    // A line along a stretch belongs to no new zone either.
-                    onNewZone={segmentClash ? undefined : () => openNewZone(segmentPath)}
-                    newZoneNote={newZoneNote}
+                {!bulkMode && !mapPlacing.enabled && !selected && area.length === 1 && (
+                  <FirstAreaPointCard onUndo={() => setArea([])} />
+                )}
+                {!bulkMode && !mapPlacing.enabled && !selected && area.length === 2 && (
+                  <AreaCard
+                    // A new line: the zone offered first is worked out again.
+                    key={area.map((p) => `${p.latitude},${p.longitude}`).join('|')}
+                    ends={[area[0]!, area[1]!]}
+                    zones={zones.data}
+                    slots={data.slots}
+                    defaultZoneId={zoneFilter ?? nearestZoneId(zones.data, area)}
+                    onNewZone={() => openZoneForm(null, area)}
+                    onExtend={(zoneId) => openZoneForm(zoneId, area)}
+                    onReset={() => setArea([])}
                   />
                 )}
+                {!bulkMode &&
+                  mapPlacing.enabled &&
+                  mode === 'segment' &&
+                  !selected &&
+                  segmentPath && (
+                    <SegmentCard
+                      canPlace
+                      // A point added or dropped: the card starts over.
+                      key={segmentPath.length}
+                      pieceMeters={pathPieces(segmentPath).map(([a, b]) => distanceMeters(a, b))}
+                      action={segmentAction}
+                      onChoose={(next) => {
+                        setSegmentAction(next);
+                        setPins([]);
+                        setPreview(null);
+                        setSlotDetails(null);
+                      }}
+                      onReset={resetSegment}
+                      onUndo={undoPoint}
+                    />
+                  )}
                 {placing && pins[0] && slotDetails && (
                   <NewSlotForm
                     key={`${pins[0].latitude},${pins[0].longitude}`}
@@ -800,9 +819,11 @@ function SlotGridContent() {
                     onCancel={() => setPins([])}
                   />
                 )}
-                {!bulkMode && mode === 'segment' && !selected && segment.length === 0 && (
-                  <IdleInspector />
-                )}
+                {!bulkMode &&
+                  mode === 'segment' &&
+                  !selected &&
+                  segment.length === 0 &&
+                  area.length === 0 && <IdleInspector />}
                 {!bulkMode && mode === 'segment' && !selected && segment.length === 1 && (
                   <FirstPointCard onUndo={undoPoint} />
                 )}

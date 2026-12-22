@@ -23,8 +23,6 @@ import { hasBlock } from './placement';
 import { SlotPanel } from './SlotPanel';
 import {
   keepOnOwnStretch,
-  joinToZone,
-  nearestEnd,
   overlapHint,
   overlapOf,
   OWN_STRETCH_ONLY,
@@ -107,6 +105,7 @@ export function SlotPlanView({
   features,
   initialSlotId = null,
   onRefresh,
+  onDrawArea,
 }: {
   zones: WardZone[];
   zoneId: number | null;
@@ -115,6 +114,8 @@ export function SlotPlanView({
   /** Open with this slot selected (the one just added on the map), if it is in this zone. */
   initialSlotId?: number | null;
   onRefresh: () => void;
+  /** Back to the map to draw the zone's area (a zone without one gets no new stretch). */
+  onDrawArea?: () => void;
 }) {
   const zone = zones.find((z) => z.zoneId === zoneId);
   // Every zone's area, as on the map screen: the one shown stands out, the rest are faint.
@@ -185,13 +186,11 @@ export function SlotPlanView({
   }, [zone?.versionToken]);
 
   const picking = drawing !== null || (segments.length === 0 && !suggested);
-  // A new stretch of a zone that has some: where it touches the zone's head or tail it is joined
-  // there (turned to run the way the zone's line does); anywhere else it stands on its own.
-  // A zone with a square of its own keeps its stretches inside it instead (checked per tap below).
-  const joinsZone =
-    drawing?.mode === 'new' && !!zone && !zone.areaAxis && segments.length > 0;
-  const drawnPins =
-    axisPins && axisPins.length === 2 ? (joinsZone ? joinToZone(zone!, axisPins) : axisPins) : null;
+  // Stretches are drawn inside the zone's area: a zone without one (made before areas, or never
+  // drawn) has its area drawn on the map first. Redrawing a stretch it already has stays open.
+  const needsArea = !!zone && !zone.areaAxis && drawing?.mode !== 'redraw';
+  // Every new stretch lies inside the zone's area (checked per tap below).
+  const drawnPins = axisPins && axisPins.length === 2 ? axisPins : null;
   // Two taps on (nearly) the same spot are not a street: wait for a real second end.
   const pickedAxis =
     drawnPins && axisFrame(axisFromPins(drawnPins[0]!, drawnPins[1]!)).lengthMeters >= 1
@@ -757,18 +756,18 @@ export function SlotPlanView({
       return;
     }
     if (picking) {
+      if (needsArea) {
+        showToast(
+          `Khu ${zone!.zoneName} chưa có vùng khu: vẽ vùng ở Bản đồ trước rồi mới thêm đoạn.`,
+        );
+        return;
+      }
       const pins = drawing?.pins ?? [];
       const mode = drawing?.mode ?? 'new';
       // A stretch of a zone that has others must lie inside the zone's area: a tap outside it is
       // refused at once, and so is a second point whose line leaves the area.
       const redrawn = mode === 'redraw' ? (segments[index]?.segmentId ?? null) : null;
       const startOver = pins.length !== 1;
-      if (joinsZone && zone) {
-        // Anywhere on the street; a first tap close to an end of the zone is set on that end.
-        const end = startOver ? nearestEnd(zone, point) : null;
-        setDrawing({ mode, pins: startOver ? [end?.point ?? point] : [pins[0]!, point] });
-        return;
-      }
       if (zone && !pointInsideZone(zone, point, redrawn)) {
         showToast(`Điểm này nằm ngoài vùng của khu ${zone.zoneName}: ${outsideAreaHint(zone)}`);
         return;
@@ -837,13 +836,36 @@ export function SlotPlanView({
           ? `Đoạn ${segments.length + 1} (mới)`
           : 'Đoạn đường'}
       </h2>
-      {picking ? (
+      {picking && needsArea ? (
         <>
           <p className="text-body-md text-text">
-            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo tim
-            đường.
-            {joinsZone && ' Chạm gần đầu hoặc cuối khu thì đoạn được nối liền vào khu.'} Dãy A là
-            bên trái khi đi từ đầu đến cuối đoạn.
+            Khu {zone!.zoneName} chưa có vùng khu. Đoạn đường chỉ vẽ được bên trong vùng: vẽ vùng
+            (hoặc mở rộng khu) ở Bản đồ trước.
+          </p>
+          <div className="flex flex-wrap gap-xs">
+            {onDrawArea && (
+              <Button
+                label="Vẽ vùng ở Bản đồ"
+                variant="outline"
+                fullWidth={false}
+                onPress={onDrawArea}
+              />
+            )}
+            {(segments.length > 0 || suggested) && (
+              <Button
+                label="Huỷ"
+                variant="ghost"
+                fullWidth={false}
+                onPress={() => setDrawing(null)}
+              />
+            )}
+          </div>
+        </>
+      ) : picking ? (
+        <>
+          <p className="text-body-md text-text">
+            Chạm bản đồ nhỏ tại <strong>đầu đoạn</strong> rồi tại <strong>cuối đoạn</strong>, theo
+            tim đường. Dãy A là bên trái khi đi từ đầu đến cuối đoạn.
           </p>
           <p className="font-tabular text-body-sm text-muted">
             {axisPins?.length === 2
@@ -1363,7 +1385,13 @@ function PlannedSlotsCard({
         {note('A', na, filledA)} · {note('B', nb, filledB)}
       </p>
       {(plannedA == null || plannedB == null) && (
-        <HelpLine label="Về vị trí trên dãy" text={"Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối."} className="text-body-xs text-muted" />
+        <HelpLine
+          label="Về vị trí trên dãy"
+          text={
+            'Mỗi vị trí là một ô sạp hoặc chướng ngại vật. Chưa đặt thì mỗi dãy chỉ có một “+” ở cuối.'
+          }
+          className="text-body-xs text-muted"
+        />
       )}
     </section>
   );

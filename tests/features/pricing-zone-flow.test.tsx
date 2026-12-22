@@ -281,6 +281,7 @@ describe('pricing zones', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /Đường Nguyễn Văn Linh/ }));
     type('Tên khu vực', 'Đường NVL mới');
+    type('Lý do thay đổi', 'Đổi tên theo biển đường');
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
     await waitFor(() =>
       expect(toast()).toBe(

@@ -367,7 +367,8 @@ export function ZoneEditor({
   onConflict,
 }: {
   zone: WardZone | null;
-  /** A new zone: the points tapped on the map for where its street starts and ends. */
+  /** The points tapped on the map for the zone's centre line: a new zone's, or the new area of
+   * the zone being edited ("Mở rộng khu có sẵn"). Null keeps an existing zone's area. */
   ends?: readonly MapPoint[] | null;
   headingId: string;
   conflictNotice?: boolean;
@@ -376,6 +377,8 @@ export function ZoneEditor({
   onConflict: () => void;
 }) {
   const isNew = zone === null;
+  // An existing zone opened on a line drawn on the map: its area is redrawn on save.
+  const redrawsArea = !isNew && ends != null;
   const [draft, setDraft] = useState<Draft>(() => draftOf(zone));
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<{ key: string; data: ZoneImpactPreview } | null>(null);
@@ -386,10 +389,10 @@ export function ZoneEditor({
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
   const endPoints: readonly MapPoint[] | null = ends ?? streetEnds(zone);
-  // A new zone made on the map is its two taps: they are its centre line, so its square is drawn
-  // from the first moment.
+  // A zone made (or redrawn) on the map is its two taps: they are its centre line, so its square is
+  // drawn from the first moment.
   const areaAxis =
-    isNew && ends?.length === 2
+    ends?.length === 2
       ? {
           startLatitude: ends[0]!.latitude,
           startLongitude: ends[0]!.longitude,
@@ -398,13 +401,14 @@ export function ZoneEditor({
         }
       : null;
   // A new zone needs its two ends on the map: without them it would have no area of its own.
-  const areaEndsError = !isNew
-    ? undefined
-    : !ends || ends.length < 2
-      ? 'Chạm hai điểm trên bản đồ: đầu và cuối khu. Hai điểm này là tim khu, vùng khu là hình chữ nhật dọc theo đó.'
-      : distanceMeters(ends[0]!, ends[1]!) < MIN_STRETCH_METERS
-        ? `Hai đầu khu phải cách nhau ít nhất ${MIN_STRETCH_METERS} m.`
-        : undefined;
+  const areaEndsError =
+    !isNew && !redrawsArea
+      ? undefined
+      : !ends || ends.length < 2
+        ? 'Chạm hai điểm trên bản đồ: đầu và cuối khu. Hai điểm này là tim khu, vùng khu là hình chữ nhật dọc theo đó.'
+        : distanceMeters(ends[0]!, ends[1]!) < MIN_STRETCH_METERS
+          ? `Hai đầu khu phải cách nhau ít nhất ${MIN_STRETCH_METERS} m.`
+          : undefined;
   const fromNames = useEndNames(endPoints?.[0]);
   const toNames = useEndNames(endPoints?.[1]);
   const fromTip = endPoints?.[0] ? ENDS_TIP : ends ? TAP_FROM_TIP : undefined;
@@ -477,7 +481,8 @@ export function ZoneEditor({
   const previewCurrent = preview?.key === previewKey;
   // Only price, discount, hours or fee components change what a pending application/renewal
   // is billed (the real fee schedule includes fee components, not just the rent) -- a pure
-  // metadata edit (name, segment, permitting document) needs no impact review or reason.
+  // metadata edit (name, segment, permitting document, area) needs no impact review. Every
+  // change of a zone still needs a reason: the server keeps one in the audit log for each.
   const amountOrHoursChanged =
     !isNew &&
     (zone!.pricePerDay !== dayPrice ||
@@ -551,7 +556,9 @@ export function ZoneEditor({
         ? wardConfigApi.createZone(request())
         : wardConfigApi.updateZone(zone.zoneId, request()),
     onSuccess: (saved) => {
-      showToast(isNew ? 'Đã tạo khu vực' : 'Đã lưu thay đổi khu vực');
+      showToast(
+        isNew ? 'Đã tạo khu vực' : redrawsArea ? 'Đã đổi vùng khu vực' : 'Đã lưu thay đổi khu vực',
+      );
       void client.invalidateQueries({ queryKey: ['ward', userId] });
       onSaved(saved.zoneId, saved);
     },
@@ -593,8 +600,18 @@ export function ZoneEditor({
               tabIndex={-1}
               className="break-words font-sign text-[24px] font-bold leading-tight tracking-[-0.01em] text-text md:text-[26px]"
             >
-              {isNew ? 'Tạo khu vực mới' : `Sửa khu vực ${zone.zoneName}`}
+              {isNew
+                ? 'Tạo khu vực mới'
+                : redrawsArea
+                  ? `Mở rộng khu vực ${zone.zoneName}`
+                  : `Sửa khu vực ${zone.zoneName}`}
             </h2>
+            {redrawsArea && (
+              <p className="mt-1 text-body-sm text-muted">
+                Vùng khu đổi theo hai điểm vừa vẽ trên bản đồ (chạm lại để vẽ lại). Mọi đoạn và ô
+                của khu phải còn nằm trong vùng mới.
+              </p>
+            )}
           </div>
           <Button label="Đóng" variant="ghost" fullWidth={false} onPress={onClose} />
         </div>
@@ -821,7 +838,10 @@ export function ZoneEditor({
               </div>
             )}
             <TextField
-              label={amountOrHoursChanged ? 'Lý do thay đổi' : 'Lý do thay đổi (không bắt buộc)'}
+              label="Lý do thay đổi"
+              helperText={
+                redrawsArea ? 'Ví dụ: Mở rộng khu đến hết dãy phố theo quyết định mới.' : undefined
+              }
               value={reason}
               onChangeText={setReason}
               multiline
@@ -832,7 +852,9 @@ export function ZoneEditor({
 
         <SaveDock
           hint={
-            !isNew && amountOrHoursChanged && !previewCurrent ? (
+            !isNew && !reason.trim() ? (
+              <p className="text-body-sm font-medium text-muted">Nhập lý do thay đổi để lưu.</p>
+            ) : !isNew && amountOrHoursChanged && !previewCurrent ? (
               <p className="flex items-center gap-xs text-body-sm font-medium text-[#6B4100] dark:text-[#FFD27A]">
                 <Icon
                   name="alert-circle-outline"
@@ -849,7 +871,7 @@ export function ZoneEditor({
             label={isNew ? 'Tạo khu vực' : 'Lưu thay đổi'}
             variant="approve"
             disabled={
-              !valid || (!isNew && amountOrHoursChanged && (!previewCurrent || !reason.trim()))
+              !valid || (!isNew && (!reason.trim() || (amountOrHoursChanged && !previewCurrent)))
             }
             loading={save.isPending}
             onPress={() => save.mutate()}
