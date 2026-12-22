@@ -81,15 +81,16 @@ export function RoleShell({
   return (
     <RoleGuard role={role} allowGuest={allowGuest}>
       {/* data-surface picks the role variant of the design system (heading face, density).
-          relative + overflow-hidden: absolutely positioned descendants (sr-only labels inside
-          the screen's scroller) would otherwise anchor to the page and make the document
-          taller than the viewport, so an overscroll drags the whole shell up. */}
+          relative + shell-clip: absolutely positioned descendants (sr-only labels inside the
+          screen's scroller) would otherwise anchor to the page and make the document taller
+          than the viewport, so an overscroll drags the whole shell up. Clip, not hidden: a
+          hidden box can still be scrolled by scrollIntoView/focus and the shell slid sideways. */}
       <div
         data-surface={role}
         className={
           sideNav
-            ? 'relative flex h-screen overflow-hidden bg-bg'
-            : 'relative flex h-screen flex-col overflow-hidden bg-bg'
+            ? 'shell-clip relative flex h-screen bg-bg'
+            : 'shell-clip relative flex h-screen flex-col bg-bg'
         }
       >
         <a
@@ -100,14 +101,14 @@ export function RoleShell({
         </a>
         {sideNav ? <RoleTabBar roleLabel={roleLabel} items={navItems} bell={ownBell} /> : null}
         {topNav ? <ConsumerTopNav items={navItems} /> : null}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="shell-clip flex min-h-0 min-w-0 flex-1 flex-col">
           {header}
           {!isDesktop && ownBell ? <PhoneTopBar roleLabel={roleLabel} /> : null}
           <OfflineNote />
           <main
             id="main-content"
             tabIndex={-1}
-            className="min-h-0 flex-1 overflow-hidden outline-none"
+            className="shell-clip min-h-0 flex-1 outline-none"
           >
             {/* Screens are lazy chunks; only the content area waits, the navigation stays. */}
             <ScreenFooterProvider value={screenFooter}>
