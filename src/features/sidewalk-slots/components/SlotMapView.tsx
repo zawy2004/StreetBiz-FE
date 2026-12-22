@@ -5,8 +5,9 @@ import '@goongmaps/goong-js/dist/goong-js.css';
 import { Button, Icon } from '@/components/common';
 import { env } from '@/core/config/env';
 import { palette } from '@/theme';
-import { SideApiError, type SidewalkSlot } from '@/core/api/side-api';
+import { SideApiError, type SidewalkSlot, type SlotViewerRelation } from '@/core/api/side-api';
 import { DEFAULT_CENTER } from '../map-constants';
+import { OWN_LABELS } from '../slot-ownership';
 import { baseMapRail, clampZoom } from '../map-rail';
 import {
   GOONG_MAP_DEFAULT_PROPS,
@@ -37,6 +38,8 @@ type ZoneGroup = {
   longitude: number;
   totalCount: number;
   availableCount: number;
+  /** The vendor's own slots on this route (rented, applied for, held). */
+  own: { slotCode: string; relation: SlotViewerRelation }[];
 };
 
 type Props = {
@@ -126,6 +129,9 @@ export function SlotMapView({
       longitude: zoneSlots.reduce((sum, s) => sum + s.longitude, 0) / zoneSlots.length,
       totalCount: zoneSlots.length,
       availableCount: zoneSlots.filter((s) => s.slotStatus === 'AVAILABLE').length,
+      own: zoneSlots.flatMap((s) =>
+        s.viewerRelation ? [{ slotCode: s.slotCode, relation: s.viewerRelation }] : [],
+      ),
     }));
   }, [slots]);
 
@@ -161,7 +167,7 @@ export function SlotMapView({
               <div
                 role="button"
                 tabIndex={0}
-                aria-label={`${zone.zoneName}: ${zone.totalCount} ô`}
+                aria-label={`${zone.zoneName}: ${zone.totalCount} ô${zone.own.length > 0 ? `, có ${zone.own.length} ô của bạn` : ''}`}
                 onClick={() => setSelectedZoneId(zone.zoneId)}
                 onKeyDown={(e) => e.key === 'Enter' && setSelectedZoneId(zone.zoneId)}
                 style={{
@@ -184,9 +190,20 @@ export function SlotMapView({
                   cursor: 'pointer',
                   transform: selected ? 'scale(1.08)' : undefined,
                   transition: 'transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms',
+                  position: 'relative',
                 }}
               >
                 {zone.totalCount}
+                {/* The vendor's own slots on the route: a star badge on the plate's corner. */}
+                {zone.own.length > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-2.5 -top-2.5 inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded-full bg-indigo px-1 text-[12px] font-bold text-on-indigo ring-2 ring-white"
+                  >
+                    <Icon name="star" size={11} color="currentColor" weight="fill" />
+                    {zone.own.length}
+                  </span>
+                ) : null}
               </div>
             </Marker>
           );
@@ -207,6 +224,19 @@ export function SlotMapView({
               <span className="text-body-sm text-muted">
                 {selectedZone.totalCount} ô · {selectedZone.availableCount} còn trống
               </span>
+              {selectedZone.own.length > 0 ? (
+                <ul aria-label="Ô của bạn trên tuyến" className="flex flex-col gap-0.5">
+                  {selectedZone.own.map((o) => (
+                    <li
+                      key={o.slotCode}
+                      className="flex items-center gap-1 text-body-sm font-semibold text-indigo"
+                    >
+                      <Icon name="star" size={13} color="currentColor" weight="fill" />
+                      {o.slotCode} · {OWN_LABELS[o.relation].short}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <Button label="Xem sơ đồ" onPress={() => onViewZoneDiagram(selectedZone.zoneId)} />
             </div>
           </Popup>

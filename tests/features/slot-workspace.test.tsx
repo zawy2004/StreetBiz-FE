@@ -88,7 +88,7 @@ beforeEach(() => {
 });
 
 describe('SlotCard', () => {
-  const base = { selected: false, mine: false, matchesFilters: true, widthPx: 136, nowMs: NOW, onSelect: vi.fn() };
+  const base = { selected: false, own: null, matchesFilters: true, widthPx: 136, nowMs: NOW, onSelect: vi.fn() };
 
   it('shows the monthly price on an available fixed slot and reports a click', async () => {
     const onSelect = vi.fn();
@@ -112,7 +112,7 @@ describe('SlotCard', () => {
     const { rerender } = render(<SlotCard {...base} slot={held} state="HELD" />);
     expect(screen.getByText('Giữ chỗ: 12:00')).toBeInTheDocument();
 
-    rerender(<SlotCard {...base} slot={held} state="HELD" mine />);
+    rerender(<SlotCard {...base} slot={held} state="HELD" own="HOLDING" />);
     expect(screen.getByText('Bạn giữ chỗ: 12:00')).toBeInTheDocument();
   });
 
@@ -124,6 +124,30 @@ describe('SlotCard', () => {
     expect(screen.getByText('Trà sữa Toco')).toBeInTheDocument();
     expect(screen.getByText('ĐÃ CHO THUÊ')).toBeInTheDocument();
     expect(screen.queryByText(/\/ngày/)).not.toBeInTheDocument();
+  });
+
+  it('marks a slot the caller rents as theirs instead of naming the tenant', () => {
+    const rented = makeSlot({ slotCode: 'NVL-07', latitude: 1, longitude: 1, slotStatus: 'ACTIVE', tenantName: 'Xe banh mi' });
+
+    render(<SlotCard {...base} slot={rented} state="ACTIVE" own="RENTING" />);
+
+    expect(screen.getByText('Ô CỦA BẠN')).toBeInTheDocument();
+    expect(screen.getByText('Ô của bạn')).toBeInTheDocument();
+    expect(screen.getByText('BẠN ĐANG THUÊ')).toBeInTheDocument();
+    expect(screen.queryByText('ĐÃ CHO THUÊ')).not.toBeInTheDocument();
+    expect(screen.getByTestId('slot-card-NVL-07')).toHaveAttribute('data-own', 'RENTING');
+  });
+
+  it('marks a slot the caller applied for, and leaves other people\'s slots unmarked', () => {
+    const pending = makeSlot({ slotCode: 'NVL-08', latitude: 1, longitude: 1, slotStatus: 'PENDING_APPLICATION' });
+
+    const { rerender } = render(<SlotCard {...base} slot={pending} state="PENDING" own="APPLIED" />);
+    expect(screen.getAllByText('ĐƠN CỦA BẠN')).toHaveLength(2);
+
+    rerender(<SlotCard {...base} slot={pending} state="PENDING" />);
+    expect(screen.queryByText('ĐƠN CỦA BẠN')).not.toBeInTheDocument();
+    expect(screen.getByText('ĐANG XỬ LÝ')).toBeInTheDocument();
+    expect(screen.getByTestId('slot-card-NVL-08')).not.toHaveAttribute('data-own');
   });
 
   it('marks the selected card and says the size is unknown rather than guessing', () => {
@@ -150,6 +174,32 @@ describe('FeatureCard', () => {
 });
 
 describe('SlotApplyForm', () => {
+  it('tells the vendor a slot is already theirs and links to the contract, not to a new application', () => {
+    const rented = makeSlot({ slotId: 11, slotCode: 'NVL-07', latitude: 1, longitude: 1, slotStatus: 'ACTIVE', viewerRelation: 'RENTING' });
+    renderWithProviders(<SlotApplyForm slot={rented} />);
+
+    expect(screen.getByText('Bạn đang thuê ô này.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Xem hợp đồng/ })).toHaveAttribute('href', '/vendor/slots/contracts');
+    expect(screen.queryByText('Ô này đã có người thuê.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Nộp đơn thuê ô/ })).not.toBeInTheDocument();
+  });
+
+  it('tells the vendor their own application is waiting and links to it', () => {
+    const pending = makeSlot({ slotId: 12, slotCode: 'NVL-08', latitude: 1, longitude: 1, slotStatus: 'PENDING_APPLICATION', viewerRelation: 'APPLIED' });
+    renderWithProviders(<SlotApplyForm slot={pending} />);
+
+    expect(screen.getByText('Bạn đã nộp đơn thuê ô này, đang chờ phường duyệt.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Xem đơn/ })).toHaveAttribute('href', '/vendor/slots/rental-applications');
+  });
+
+  it('still says a slot someone else rents is taken', () => {
+    const theirs = makeSlot({ slotId: 13, slotCode: 'NVL-09', latitude: 1, longitude: 1, slotStatus: 'ACTIVE' });
+    renderWithProviders(<SlotApplyForm slot={theirs} />);
+
+    expect(screen.getByText('Ô này đã có người thuê.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Xem hợp đồng/ })).not.toBeInTheDocument();
+  });
+
   it('keeps "nộp hồ sơ" disabled until the one agreement is ticked, then submits with it accepted', async () => {
     api.submitOpenSlotApplication.mockResolvedValue({ message: 'ok', data: { applicationId: 1 } });
     renderWithProviders(<SlotApplyForm slot={slot} />);

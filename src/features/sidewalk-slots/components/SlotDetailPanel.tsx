@@ -7,6 +7,7 @@ import type { IconName } from '@/components/common/Icon';
 import type { SidewalkSlot, SidewalkZone } from '@/core/api/side-api';
 import { reverseGeocode } from '@/services/map/reverse-geocode';
 import { formatAreaSqm, formatHours, formatSize, rentPrice } from '../slot-format';
+import { OWN_LABELS } from '../slot-ownership';
 import { BUSINESS_CATEGORY_LABELS, slotDisplayState, type SlotDisplayState } from '../slot-stats';
 import { DISPLAY_STATE_LABELS, SLOT_TONES } from '../slot-visuals';
 import { useNow } from '../useNow';
@@ -228,7 +229,15 @@ export function SlotDetailPanel({ slot, zone, variant = 'docked', onBackToPlan }
           <h2 className="font-sign text-[24px] font-extrabold leading-tight text-text [font-stretch:80%]">
             Ô {slot.slotCode}
           </h2>
-          <StateChip state={state} />
+          <span className="flex flex-wrap items-center gap-xs">
+            {slot.viewerRelation ? (
+              <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[6px] bg-indigo px-2 text-badge text-on-indigo">
+                <Icon name="star" size={13} color="currentColor" weight="fill" />
+                {OWN_LABELS[slot.viewerRelation].tag}
+              </span>
+            ) : null}
+            <StateChip state={state} />
+          </span>
         </div>
         <div className="order-2">{media}</div>
         <div className="order-3">{place}</div>

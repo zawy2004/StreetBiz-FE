@@ -106,9 +106,18 @@ export type SlotFilters = {
   shift: Shift | 'ALL';
   power: boolean;
   water: boolean;
+  /** Only the vendor's own slots (rented, applied for, held). Absent in filters saved before it. */
+  mine?: boolean;
 };
 
-export const NO_FILTERS: SlotFilters = { state: 'ALL', category: 'ALL', shift: 'ALL', power: false, water: false };
+export const NO_FILTERS: SlotFilters = {
+  state: 'ALL',
+  category: 'ALL',
+  shift: 'ALL',
+  power: false,
+  water: false,
+  mine: false,
+};
 
 export function hasActiveFilters(filters: SlotFilters): boolean {
   return (
@@ -116,7 +125,8 @@ export function hasActiveFilters(filters: SlotFilters): boolean {
     filters.category !== 'ALL' ||
     filters.shift !== 'ALL' ||
     filters.power ||
-    filters.water
+    filters.water ||
+    !!filters.mine
   );
 }
 
@@ -126,6 +136,7 @@ export function slotMatchesFilters(slot: SidewalkSlot, filters: SlotFilters, now
   if (filters.shift !== 'ALL' && !overlapsShift(slot, filters.shift)) return false;
   if (filters.power && !slot.hasPower) return false;
   if (filters.water && !slot.hasWater) return false;
+  if (filters.mine && !slot.viewerRelation) return false;
   return true;
 }
 

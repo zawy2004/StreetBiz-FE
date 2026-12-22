@@ -404,6 +404,24 @@ describe('vendor slot map (route view)', () => {
     expect(onViewZoneDiagram).toHaveBeenCalledWith(1);
   });
 
+  it('stars a route holding the vendor\'s own slots and lists them when opened', () => {
+    const mine: SidewalkSlot[] = [
+      { ...slots[0]!, viewerRelation: 'APPLIED' },
+      { ...slots[1]!, viewerRelation: 'RENTING' },
+      makeSlot({ slotId: 3, slotCode: 'B-01', latitude: 16.07, longitude: 108.22, zoneId: 2, zoneName: 'Bạch Đằng' }),
+    ];
+    render(
+      <SlotMapView slots={mine} onBoundsChange={vi.fn()} error={null} onRetry={vi.fn()} onViewZoneDiagram={vi.fn()} />,
+    );
+
+    // Another vendor's route has no star.
+    expect(screen.getByRole('button', { name: 'Bạch Đằng: 1 ô' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Nguyễn Văn Linh: 2 ô, có 2 ô của bạn' }));
+    const list = screen.getByRole('list', { name: 'Ô của bạn trên tuyến' });
+    expect(list).toHaveTextContent('A-01 · đã nộp đơn');
+    expect(list).toHaveTextContent('A-02 · đang thuê');
+  });
+
   it('asks to pan when there is no route around, shows an error with retry, and zooms', () => {
     const onRetry = vi.fn();
     const { rerender } = render(

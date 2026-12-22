@@ -61,6 +61,12 @@ export function SlotFilterBar({ filters, onChange, matchCount }: Props) {
         onChange={(shift) => onChange({ ...filters, shift })}
       />
       <ChipToggle
+        icon="star"
+        label="Ô của tôi"
+        on={!!filters.mine}
+        onToggle={() => onChange({ ...filters, mine: !filters.mine })}
+      />
+      <ChipToggle
         icon="flash-outline"
         label="Có điện"
         on={filters.power}
@@ -128,7 +134,7 @@ function ChipToggle({
   on,
   onToggle,
 }: {
-  icon: 'flash-outline' | 'water-outline';
+  icon: 'flash-outline' | 'water-outline' | 'star';
   label: string;
   on: boolean;
   onToggle: () => void;
