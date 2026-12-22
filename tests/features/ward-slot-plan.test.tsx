@@ -718,9 +718,33 @@ describe('slot plan view', () => {
   });
 
   it('asks for the two ends of the street when there is nothing to read it from', () => {
-    renderView(zone, []);
+    renderView({ ...zone, areaAxis: EAST } as WardZone, []);
     expect(screen.getByText(/Khu này chưa có đoạn đường nào/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeDisabled();
+  });
+
+  it('sends a zone without an area to the map before any stretch is drawn', () => {
+    const drawArea = vi.fn();
+    useToastStore.setState(useToastStore.getInitialState());
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SlotPlanView
+          zones={[zone]}
+          zoneId={zone.zoneId}
+          slots={[]}
+          features={[]}
+          onRefresh={() => undefined}
+          onDrawArea={drawArea}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/chưa có vùng khu/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lưu đoạn' })).not.toBeInTheDocument();
+    // A tap on the small map draws nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'tap-in' }));
+    expect(JSON.stringify(useToastStore.getState())).toContain('vẽ vùng ở Bản đồ trước');
+    fireEvent.click(screen.getByRole('button', { name: 'Vẽ vùng ở Bản đồ' }));
+    expect(drawArea).toHaveBeenCalled();
   });
 
   it('saves a slot at once from a "+" cell when its spot is clear', async () => {
@@ -1061,7 +1085,7 @@ describe('slot plan view', () => {
   });
 
   it('starts a new stretch from "Thêm đoạn", drawn with two taps on the map', () => {
-    renderView(twoStretches, []);
+    renderView({ ...twoStretches, areaAxis: EAST } as WardZone, []);
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
 
     expect(screen.getByRole('tab', { name: 'Đoạn 3 (đang vẽ)' })).toBeInTheDocument();
@@ -1069,69 +1093,22 @@ describe('slot plan view', () => {
     expect(screen.getByRole('button', { name: 'Lưu đoạn' })).toBeDisabled();
   });
 
+  it('asks for the area first when a zone without one gets "Thêm đoạn"', () => {
+    renderView(twoStretches, []);
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
+    expect(screen.getByText(/chưa có vùng khu/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lưu đoạn' })).not.toBeInTheDocument();
+  });
+
   it("draws the zones' areas on the small map too", () => {
     renderView(twoStretches, []);
     expect(screen.getByLabelText('map-zone-areas')).toHaveTextContent('1');
   });
 
-  it("runs a new stretch on from the zone's head, drawn so it still ends there", async () => {
-    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(twoStretches);
-    useToastStore.setState(useToastStore.getInitialState());
-    renderView(twoStretches, []);
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
-
-    // A first tap near the head is set on the head.
-    fireEvent.click(screen.getByRole('button', { name: 'tap-head' }));
-    fireEvent.click(screen.getByRole('button', { name: 'tap-west' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn' }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(save.mock.calls[0]![1]).toMatchObject({
-      startLatitude: 16.07,
-      startLongitude: 108.219,
-      endLatitude: 16.07,
-      endLongitude: 108.22,
-    });
-  });
-
-  it("runs a new stretch on from the zone's tail, starting exactly on it", async () => {
-    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(twoStretches);
-    renderView(twoStretches, []);
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
-    fireEvent.click(screen.getByRole('button', { name: 'tap-tail' }));
-    fireEvent.click(screen.getByRole('button', { name: 'tap-beyond' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn' }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(save.mock.calls[0]![1]).toMatchObject({
-      startLatitude: 16.0718,
-      startLongitude: 108.220935,
-      endLongitude: 108.222,
-    });
-  });
-
-  it('takes a new stretch away from both ends of the zone as it is, a stretch of its own', async () => {
-    const save = vi.spyOn(wardConfigApi, 'addStreetSegment').mockResolvedValue(twoStretches);
-    useToastStore.setState(useToastStore.getInitialState());
-    renderView(twoStretches, []);
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
-    // ~55 m from the head, then far to the north-east: crosses the first stretch, lies along nothing.
-    fireEvent.click(screen.getByRole('button', { name: 'tap-near' }));
-    fireEvent.click(screen.getByRole('button', { name: 'tap-far-1' }));
-
-    expect(JSON.stringify(useToastStore.getState())).not.toContain('Chạm gần đầu hoặc cuối khu');
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đoạn' }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(save.mock.calls[0]![1]).toMatchObject({
-      startLatitude: 16.0701,
-      startLongitude: 108.2205,
-      endLatitude: 16.08,
-      endLongitude: 108.23,
-    });
-  });
-
   it('will not save a new stretch that lies along a stretch of the zone', () => {
-    renderView(twoStretches, []);
+    // An area from a little west of the head along the first stretch.
+    const area = { ...EAST, startLongitude: 108.2199 };
+    renderView({ ...twoStretches, areaAxis: area } as WardZone, []);
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn' }));
     fireEvent.click(screen.getByRole('button', { name: 'tap-head' }));
     // 21 m east of the head: back along the stretch it starts from.
@@ -1402,10 +1379,6 @@ describe('the square of a zone made with a centre line of its own', () => {
 });
 
 describe('what to do on a picked stretch', () => {
-  const zones = [
-    { zoneId: 1, zoneName: 'Bạch Đằng' },
-    { zoneId: 2, zoneName: 'Hoàng Diệu' },
-  ] as unknown as WardZone[];
   const renderCard = (over: Partial<Parameters<typeof SegmentCard>[0]> = {}) => {
     const props = {
       pieceMeters: [52.4],
@@ -1413,41 +1386,22 @@ describe('what to do on a picked stretch', () => {
       onChoose: vi.fn(),
       onReset: vi.fn(),
       onUndo: vi.fn(),
-      zones,
-      defaultZoneId: 1,
-      onAddToZone: vi.fn(),
       ...over,
     };
     render(<SegmentCard {...props} />);
     return props;
   };
 
-  it('offers spreading slots or placing them one by one, and never a new zone for the line', () => {
+  it('offers spreading slots or placing them one by one, and never a stretch or a zone', () => {
     const props = renderCard();
     expect(screen.getByText('Dài khoảng 52 m, đoạn thẳng')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Rải hàng loạt/ }));
     expect(props.onChoose).toHaveBeenCalledWith('batch');
     fireEvent.click(screen.getByRole('button', { name: /^Đặt từng ô/ }));
     expect(props.onChoose).toHaveBeenCalledWith('single');
-    expect(
-      screen.queryByRole('button', { name: 'Tạo khu vực mới cho đoạn này' }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('says why a line lying along a stretch cannot be added', () => {
-    renderCard({ zones: [], blockedNote: 'Đoạn này đè lên đoạn 1 của khu Bạch Đằng.' });
-    expect(screen.getByText('Đoạn này đè lên đoạn 1 của khu Bạch Đằng.')).toBeInTheDocument();
+    // The map never adds a stretch to a zone, nor makes a zone of the line.
     expect(screen.queryByLabelText('Thêm vào khu có sẵn')).not.toBeInTheDocument();
-  });
-
-  it('adds the line to the zone offered first, or to another one picked', () => {
-    const props = renderCard();
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn này vào Bạch Đằng' }));
-    expect(props.onAddToZone).toHaveBeenLastCalledWith(1);
-    fireEvent.click(screen.getByRole('combobox', { name: 'Thêm vào khu có sẵn' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Hoàng Diệu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm đoạn này vào Hoàng Diệu' }));
-    expect(props.onAddToZone).toHaveBeenLastCalledWith(2);
+    expect(screen.queryByRole('button', { name: /khu vực mới/ })).not.toBeInTheDocument();
   });
 
   it('counts the pieces of a line that bends, and spreads a batch on a straight one only', () => {
@@ -1455,19 +1409,12 @@ describe('what to do on a picked stretch', () => {
     expect(screen.getByText('Dài khoảng 105 m, 3 khúc thẳng')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Rải hàng loạt/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Đặt từng ô/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Thêm 3 đoạn vào Bạch Đằng' })).toBeEnabled();
   });
 
   it('drops the last point picked', () => {
     const props = renderCard({ pieceMeters: [40, 35] });
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ điểm cuối' }));
     expect(props.onUndo).toHaveBeenCalled();
-  });
-
-  it('keeps a stretch under 10 m from becoming part of a zone', () => {
-    renderCard({ pieceMeters: [6] });
-    expect(screen.getByRole('button', { name: 'Thêm đoạn này vào Bạch Đằng' })).toBeDisabled();
-    expect(screen.getByText(/phải dài ít nhất 10 m/)).toBeInTheDocument();
   });
 
   it('asks for another point when two taps landed on one spot', () => {
