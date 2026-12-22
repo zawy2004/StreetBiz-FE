@@ -86,6 +86,15 @@ describe('slotMatchesFilters', () => {
     expect(slotMatchesFilters(held, { ...NO_FILTERS, state: 'HELD' }, NOW)).toBe(true);
   });
 
+  it('keeps only the vendor\'s own slots when "Ô của tôi" is on', () => {
+    const mine = { ...NO_FILTERS, mine: true };
+    expect(hasActiveFilters(mine)).toBe(true);
+    expect(slotMatchesFilters(slot({ viewerRelation: 'RENTING' }), mine, NOW)).toBe(true);
+    expect(slotMatchesFilters(slot({ viewerRelation: 'APPLIED' }), mine, NOW)).toBe(true);
+    expect(slotMatchesFilters(slot({ viewerRelation: null }), mine, NOW)).toBe(false);
+    expect(slotMatchesFilters(slot(), mine, NOW)).toBe(false);
+  });
+
   it('filters by business category, excluding slots with none', () => {
     const filters = { ...NO_FILTERS, category: 'FOOD_BEVERAGE' as const };
     expect(slotMatchesFilters(slot({ businessCategory: 'FOOD_BEVERAGE' }), filters, NOW)).toBe(true);

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 
 import { Icon } from '@/components/common';
-import type { SidewalkSlot } from '@/core/api/side-api';
+import type { SidewalkSlot, SlotViewerRelation } from '@/core/api/side-api';
 import {
   formatCountdown,
   formatShortVnd,
@@ -10,14 +10,15 @@ import {
   secondsUntil,
 } from '../slot-format';
 import { BUSINESS_CATEGORY_LABELS, type SlotDisplayState } from '../slot-stats';
+import { OWN_LABELS } from '../slot-ownership';
 import { CATEGORY_ICONS, PENDING_HATCH, SLOT_TONES } from '../slot-visuals';
 
 type Props = {
   slot: SidewalkSlot;
   state: SlotDisplayState;
   selected: boolean;
-  /** The caller holds this slot themselves. */
-  mine: boolean;
+  /** How the signed-in vendor stands to this slot (rents, applied for, holds); null if not theirs. */
+  own: SlotViewerRelation | null;
   /** False dims the card: it does not match the active filters. */
   matchesFilters: boolean;
   widthPx: number;
@@ -28,9 +29,10 @@ type Props = {
 function footerText(
   slot: SidewalkSlot,
   state: SlotDisplayState,
-  mine: boolean,
+  own: SlotViewerRelation | null,
   nowMs: number,
 ): string {
+  if (own === 'RENTING' || own === 'APPLIED') return OWN_LABELS[own].footer;
   switch (state) {
     case 'AVAILABLE': {
       const price = rentPrice(slot);
@@ -38,7 +40,7 @@ function footerText(
     }
     case 'HELD': {
       const left = formatCountdown(secondsUntil(slot.holdExpiresAt!, nowMs));
-      return mine ? `Bạn giữ chỗ: ${left}` : `Giữ chỗ: ${left}`;
+      return own === 'HOLDING' ? `Bạn giữ chỗ: ${left}` : `Giữ chỗ: ${left}`;
     }
     case 'PENDING':
       return 'ĐANG XỬ LÝ';
@@ -53,13 +55,14 @@ function footerText(
  * One painted bay of the street plan. The wash, ink and glyph say its state;
  * a hold has a dashed edge, an application under review a faint hatching.
  * The selected bay keeps its colours and glows with an orange outline. A bay
- * with no recorded size gets a dotted inner paint line: its shape is not data.
+ * with no recorded size gets a dotted inner paint line: its shape is not data. The vendor's own
+ * bay (rented, applied for, held) wears an indigo tag on its top-left corner and an indigo ring.
  */
 export const SlotCard = memo(function SlotCard({
   slot,
   state,
   selected,
-  mine,
+  own,
   matchesFilters,
   widthPx,
   nowMs,
@@ -68,7 +71,9 @@ export const SlotCard = memo(function SlotCard({
   const tone = SLOT_TONES[state];
   const size = formatSize(slot.lengthMeters, slot.widthMeters);
   const title =
-    state === 'ACTIVE'
+    own === 'RENTING'
+      ? 'Ô của bạn'
+      : state === 'ACTIVE'
       ? (slot.tenantName ?? 'Đã cho thuê')
       : slot.businessCategory
         ? BUSINESS_CATEGORY_LABELS[slot.businessCategory]
@@ -79,6 +84,7 @@ export const SlotCard = memo(function SlotCard({
       type="button"
       data-testid={`slot-card-${slot.slotCode}`}
       aria-pressed={selected}
+      data-own={own ?? undefined}
       onClick={() => onSelect(slot)}
       style={{ width: widthPx }}
       className={[
@@ -91,6 +97,7 @@ export const SlotCard = memo(function SlotCard({
         selected
           ? 'border-solid border-brand shadow-[0_0_0_3px_rgb(var(--c-brand)/0.28),0_12px_24px_-12px_rgb(var(--c-brand)/0.7)]'
           : `${tone.edge} shadow-card`,
+        own && !selected ? 'ring-[3px] ring-indigo ring-offset-2 ring-offset-bg' : '',
         matchesFilters ? 'opacity-100' : 'opacity-[0.35]',
       ].join(' ')}
     >
@@ -106,6 +113,12 @@ export const SlotCard = memo(function SlotCard({
           className="pointer-events-none absolute inset-[5px] rounded-[7px] border-[1.5px] border-dotted border-current opacity-40"
         />
       )}
+      {own ? (
+        <span className="absolute -top-2.5 left-1.5 inline-flex items-center gap-0.5 rounded-[5px] bg-indigo px-1.5 py-px text-badge text-on-indigo shadow-card">
+          <Icon name="star" size={11} color="currentColor" weight="fill" />
+          {OWN_LABELS[own].tag}
+        </span>
+      ) : null}
       {selected ? (
         <>
           <span
@@ -143,7 +156,7 @@ export const SlotCard = memo(function SlotCard({
       <div className="relative flex items-center justify-between gap-1 pt-1">
         <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-current opacity-20" />
         <span className="truncate font-sign font-tabular text-[14px] font-bold leading-4 [font-stretch:76%]">
-          {footerText(slot, state, mine, nowMs)}
+          {footerText(slot, state, own, nowMs)}
         </span>
         {/* A hold already says so with its dashed edge and words; the clock text needs the room. */}
         {(selected && state === 'AVAILABLE') || state === 'HELD' ? null : (

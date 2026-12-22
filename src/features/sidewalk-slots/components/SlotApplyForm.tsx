@@ -9,6 +9,7 @@ import { AgreementCheckbox } from '@/features/legal/components/AgreementCheckbox
 import { LEGAL_ROUTES } from '@/features/legal/legal-content';
 import { useAuthStore } from '@/store/auth-store';
 import { formatCountdown, formatPercent, formatShortVnd, secondsUntil } from '../slot-format';
+import { OWN_LABELS } from '../slot-ownership';
 import { slotDisplayState } from '../slot-stats';
 import { SLOT_TONES } from '../slot-visuals';
 import { useHolds } from '../useHolds';
@@ -147,6 +148,31 @@ export function SlotApplyForm({ slot }: Props) {
       refresh();
     },
   });
+
+  // The vendor's own slot: where its contract or application is, never a second application.
+  if (slot.viewerRelation === 'RENTING' || slot.viewerRelation === 'APPLIED') {
+    const renting = slot.viewerRelation === 'RENTING';
+    return (
+      <div className="flex flex-col gap-sm rounded-[16px] bg-tint-indigo p-md ring-1 ring-inset ring-indigo/30">
+        <p className="flex items-center gap-sm text-body-md font-semibold text-indigo">
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo text-on-indigo shadow-card"
+          >
+            <Icon name="star" size={20} color="currentColor" weight="fill" />
+          </span>
+          {OWN_LABELS[slot.viewerRelation].note}
+        </p>
+        <Link
+          to={renting ? '/vendor/slots/contracts' : '/vendor/slots/rental-applications'}
+          className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-[12px] px-sm text-label font-semibold text-indigo transition-colors hover:bg-tint-indigo focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-indigo"
+        >
+          {renting ? 'Xem hợp đồng' : 'Xem đơn'}
+          <Icon name="chevron-right" size={18} color="currentColor" />
+        </Link>
+      </div>
+    );
+  }
 
   if (state !== 'AVAILABLE' && state !== 'HELD') {
     const tone = SLOT_TONES[state];

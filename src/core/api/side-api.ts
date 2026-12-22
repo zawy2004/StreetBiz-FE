@@ -34,6 +34,11 @@ export type SidewalkSlot = {
   businessCategory: BusinessCategory | null;
   /** Only present for a slot with an ACTIVE contract. */
   tenantName: string | null;
+  /**
+   * How the signed-in vendor stands to this slot: they rent it, have an open application for it,
+   * or hold it. Null (or absent from an older server) when it is not theirs, and for other roles.
+   */
+  viewerRelation?: SlotViewerRelation | null;
   /** UTC ISO time a live hold on this slot lapses; null when nobody holds it. */
   holdExpiresAt: string | null;
   /** The zone's rental-term model -- STANDARD zones offer a month quick-select, EVENT zones
@@ -52,6 +57,8 @@ export type SidewalkSlot = {
    */
   bearingDegrees?: number | null;
 };
+
+export type SlotViewerRelation = 'RENTING' | 'APPLIED' | 'HOLDING';
 
 export type BusinessCategory = 'FOOD_BEVERAGE' | 'RETAIL' | 'SERVICES' | 'CRAFTS' | 'GENERAL';
 

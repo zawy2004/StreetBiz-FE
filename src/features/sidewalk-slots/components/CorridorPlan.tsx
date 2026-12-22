@@ -7,6 +7,7 @@ import { slotDisplayState, slotMatchesFilters, type SlotFilters } from '../slot-
 import { PAVING } from '../slot-visuals';
 import { FeatureCard } from './FeatureCard';
 import { SlotCard } from './SlotCard';
+import { ownRelation } from '../slot-ownership';
 
 type Props = {
   corridor: Corridor;
@@ -74,7 +75,7 @@ export function CorridorPlan({
               slot={slot}
               state={state}
               selected={slot.slotId === selectedSlotId}
-              mine={myHeldSlotIds.has(slot.slotId)}
+              own={ownRelation(slot, myHeldSlotIds)}
               matchesFilters={slotMatchesFilters(slot, filters, nowMs)}
               widthPx={cardWidthPx}
               // Only a held bay shows a clock; the others skip the once-a-second re-render.
